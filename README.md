@@ -15,7 +15,7 @@
 - 原生 HTML / CSS / JavaScript，无构建步骤
 - `@tencent-ai/workbuddy-cloud-sdk`（CDN 引入，`@dev` 通道）
 - GSAP 3.13（CDN）：登录卡入场、模块切换、时间轴与相册的错落动画
-- WorkBuddy Cloud Service：PostgreSQL 数据库 + 对象存储 + WorkBuddy 账号登录（默认开启）+ 手机号验证码 / 微信登录（需在云服务管理页开启开关）
+- WorkBuddy Cloud Service：PostgreSQL 数据库 + 对象存储 + 手机号验证码 / 微信登录（需在云服务管理页开启开关）
 
 ## 视觉设计
 
@@ -71,7 +71,8 @@ python -m http.server 4173 --directory C:/footprints
 
 1. 开启「手机号登录」（用于验证码登录 / 注册）
 2. 如需微信登录，开启「微信登录」开关
-3. 检查应用域名已登记为发布域名
+3. 确认不需要「WorkBuddy 账号登录」——当前版本已移除该入口，仅保留手机号 / 微信登录
+4. 检查应用域名已登记为发布域名
 
 ## 安全
 

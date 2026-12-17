@@ -103,8 +103,6 @@
       var handler = null;
       if (provider === "wechat") {
         handler = cloud.auth.handleWechatWebCallback;
-      } else if (provider === "workbuddy") {
-        handler = cloud.auth.handleWorkBuddyCallback;
       } else {
         showLogin("登录回调缺少有效的登录方式，请重新登录。");
         return;
@@ -511,21 +509,6 @@
     await loadAll();
   }
 
-  async function workbuddyLogin() {
-    var back = new URL(location.href);
-    back.pathname = "/";
-    for (var key of ["code", "state", "provider"]) back.searchParams.delete(key);
-    var result = await cloud.auth.signInWithOAuth({
-      provider: "workbuddy",
-      redirectTo: back.toString(),
-    });
-    if (result.error) {
-      notice($("loginNotice"), result.error.message || "WorkBuddy 登录暂不可用。", "error");
-      return;
-    }
-    location.assign(result.data.url);
-  }
-
   async function wechatLogin() {
     notice($("loginNotice"), "正在跳转微信授权，请在打开的页面扫码或确认…", "ok");
     try {
@@ -564,7 +547,6 @@
   $("sendCodeBtn").addEventListener("click", sendCode);
   $("phoneForm").addEventListener("submit", submitPhone);
   $("wechatLoginBtn").addEventListener("click", wechatLogin);
-  $("workbuddyLoginBtn").addEventListener("click", workbuddyLogin);
   $("phone").addEventListener("input", function () { notice($("phoneError"), ""); });
 
   restoreAuth().catch(function (error) {
