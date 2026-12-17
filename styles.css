@@ -368,7 +368,7 @@ h3 { font-size: 18px; }
 .form-row { margin-bottom: 18px; }
 .form-row label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.03em; color: var(--muted); }
 
-input[type="text"], input[type="date"], input[type="tel"], textarea, select {
+input[type="text"], input[type="password"], input[type="date"], input[type="tel"], textarea, select {
   width: 100%;
   padding: 11px 14px;
   border-radius: var(--radius-sm);

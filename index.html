@@ -24,23 +24,20 @@
       <h1 class="hero-title">欢迎回来</h1>
       <p class="lede">这里只属于你和家人。登录后才能查看宝宝的成长记录。</p>
       <div id="loginNotice" class="notice hidden"></div>
-      <form id="phoneForm">
+      <form id="loginForm" novalidate>
         <div class="form-row">
-          <label for="phone">手机号</label>
-          <input id="phone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" />
+          <label for="username">账号</label>
+          <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="请输入账号" />
         </div>
         <div class="form-row">
-          <label for="code">验证码</label>
-          <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码" />
+          <label for="password">密码</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="请输入密码" />
         </div>
-        <div id="phoneError" class="notice error hidden"></div>
-        <div class="form-actions" style="justify-content: space-between;">
-          <button class="btn" type="button" id="sendCodeBtn">获取验证码</button>
-          <button class="btn primary" type="submit" id="phoneLoginBtn">登录 / 注册</button>
+        <div class="form-actions">
+          <button class="btn primary" type="submit" id="loginBtn" style="width: 100%;">登录</button>
         </div>
       </form>
-      <div class="login-divider">或</div>
-      <button class="btn" id="wechatLoginBtn" style="width: 100%;">微信登录</button>
+      <p class="login-hint">仅家人可见的私密空间。账号密码由家人统一管理，登录状态会在这台设备上保留 30 天。</p>
     </div>
   </div>
 
@@ -68,6 +65,7 @@
 
     <main>
       <section id="view-home">
+        <div id="appNotice" class="notice hidden"></div>
         <p class="eyebrow">Baby journal</p>
         <h1 id="homeTitle" class="hero-title">一步一步，记下你的成长</h1>
         <p class="lede" id="homeLede">那些细小的第一次，值得被好好保存。</p>
@@ -141,6 +139,27 @@
           <p class="lede" id="accountLabel" style="margin:0 0 16px;"></p>
           <button class="btn danger" id="signOut">退出登录</button>
         </div>
+        <div class="section-head">
+          <h2>修改密码</h2>
+        </div>
+        <div class="card glass">
+          <div class="form-row">
+            <label for="oldPassword">当前密码</label>
+            <input type="password" id="oldPassword" autocomplete="current-password" maxlength="128" placeholder="输入当前密码" />
+          </div>
+          <div class="form-row">
+            <label for="newPassword">新密码</label>
+            <input type="password" id="newPassword" autocomplete="new-password" maxlength="128" placeholder="至少 8 位" />
+          </div>
+          <div class="form-row">
+            <label for="confirmPassword">确认新密码</label>
+            <input type="password" id="confirmPassword" autocomplete="new-password" maxlength="128" placeholder="再次输入新密码" />
+          </div>
+          <div id="passwordNotice" class="notice hidden"></div>
+          <div class="form-actions">
+            <button class="btn primary" id="changePasswordBtn" type="button">更新密码</button>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -180,7 +199,7 @@
           <input type="text" id="entryTags" placeholder="走路, 户外, 第一次" />
         </div>
         <div class="form-row">
-          <label for="entryFiles">照片（可多选，单张不超过 10 MB）</label>
+          <label for="entryFiles">照片（可多选，一次最多 30 张，自动压缩后保存到云端）</label>
           <input type="file" id="entryFiles" accept="image/*" multiple />
         </div>
         <div id="editorNotice" class="notice hidden"></div>
