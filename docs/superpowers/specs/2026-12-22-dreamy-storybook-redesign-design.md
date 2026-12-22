@@ -69,6 +69,15 @@ footprints 是一个私密家庭宝宝成长站，**主要用途是上传和翻�
 
 ## 6. 设计决定（实现者按此执行；发现阻塞再提出）
 
+### 6.0 工程形态决定：不使用 Vue，按职责分模块
+
+- **不用 Vue**：效果取决于视觉与动效本身而非框架；现有云端登录/会话/RPC/压缩上传逻辑已验证可用，换成 Vue 等于重写并重新验证全部数据链路；`Vue SFC + Vite` 需要构建步骤会改变现有「改代码 → 本地 python http.server 预览 → 提交 → WorkBuddy 静态发布」的流程；Vue CDN 无构建写法又会引入运行时依赖，并与 GSAP ScrollTrigger 的 DOM 生命周期耦合（响应式重渲染需额外同步动画实例）。保持原生 HTML/CSS/JS、零构建。
+- **分模块**：按职责拆成多个经典脚本（无 ES Modules，见 §3）与多个样式文件，各自单一职责、共享 `window.Footprints*` 命名空间、按序加载：
+  - `js/lib.js`（纯函数，Node 可测）、`js/demo.js`（演示模式假数据源）、`js/api.js`（云端 RPC/会话/错误映射）、`js/media.js`（压缩/缩略图/上传/缓存/懒加载）、`js/motion.js`（GSAP 动效助手）、`js/views.js`（各视图 DOM 渲染）、`js/ui.js`（浮层/观片器/Toast）、`js/app.js`（启动、状态、事件、表单编排）。
+  - `css/base.css`（字体/令牌/基础组件）、`css/shell.css`（登录/顶栏/Dock/FAB/浮层/观片器）、`css/home.css`（首页长卷六章）、`css/views.css`（相册/时间轴/日记/设置）。
+  - 旧根目录 `styles.css` 与 `app.js` 移除（逻辑迁入上述模块）。`cloud-config.js`、`CNAME` 不动。
+- **演示模式**：URL 带 `?demo=1` 时，api 层改由内存假数据与 canvas 生成图驱动（自动登录、不发任何云端请求，可在无账号/无网络下预览全部界面与上传流程）；`?demo=1&empty=1` 为空数据（无宝宝资料、零记录），用于验证空状态。演示数据不落盘、刷新即重置，默认关闭、不影响真实用户。
+
 ### 6.1 美术方向：「云上童话绘本」
 
 - **概念**：一本温暖发光的精装儿童绘本——象牙纸底、柔和天空渐变、粉彩糖果色点缀、深梅紫墨色正文；分层插画云朵/星星/热气球/纸飞机/彩虹/山丘；"黏土贴纸"质感的圆角卡片（粗软底影）；拍立得配纸胶带；手绘下划线/荧光笔触作强调。
@@ -199,10 +208,12 @@ footprints 是一个私密家庭宝宝成长站，**主要用途是上传和翻�
 
 ### 6.15 代码结构与可测试性
 
-- 文件：`index.html`（结构 + 内联 SVG 素材）、`styles.css`（令牌与全部样式）、`lib.js`（新增：纯函数，浏览器挂 `window.FootprintsLib`，Node 下 `module.exports`）、`app.js`（状态、RPC、媒体缓存与懒加载、渲染、动效、事件）、`tests/*.test.cjs`（Node 内置 `node --test`，零 npm 依赖）、`README.md`（更新视觉/结构与测试说明）。
-- `lib.js` 纯函数清单（供 TDD）：`formatDate`、`monthAge(birth, date)`、`daysTogether(birth, today)`、`stats(records)`、`thumbId(id)`、`parseTags(str)`、`defaultPhotoTitle(dateISO)`、`monthKey/monthLabel`、`groupByMonth(records)`、`pickHomeData(records)`（最新照片 ≤12、里程碑 ≤6、日记 ≤2、计数，按 `happened_on` 降序）、`wallColumns(items, colCount)`（均衡分列）、`filterPhotosByMonth(items, monthKey)`。
-- 测试：先写失败测试再实现 `lib.js`（TDD）：`thumbId` 双射/UUID 格式/前 24 位不变、`monthAge` 边界（未满月、跨年、日期小于出生日）、`daysTogether`、`stats`、`groupByMonth` 分组与排序、`parseTags`、`defaultPhotoTitle`、`pickHomeData` 上限与排序、`wallColumns` 均衡性、月份筛选。
-- 浏览器手工验证：`python -m http.server 4173 --directory C:/footprints`，走通 登录 → 首页滚动各章节 → 照片墙 → 观片器（键盘/触摸）→ 快捷上传（含拖拽/失败提示）→ 时间轴 → 日记 → 设置（资料/导出/改密/退出）；检查 reduced-motion、窄屏视口、控制台无报错。
+- 文件：`index.html`（结构 + 内联 SVG 素材 + 按序脚本）、`css/{base,shell,home,views}.css`、`js/{lib,demo,api,media,motion,views,ui,app}.js`、`tests/*.test.cjs`（Node 内置 `node --test`，零 npm 依赖）、`README.md`（更新视觉/结构/测试/演示模式说明）。模块划分见 §6.0。
+- 约定：浏览器端模块各自挂到 `window.FootprintsLib / FootprintsDemo / FootprintsApi / FootprintsMedia / FootprintsMotion / FootprintsViews / FootprintsUI`；`lib.js`、`api.js`、`demo.js`、`media.js` 采用 UMD 风格（同时 `module.exports` 供 Node 测试，依赖通过工厂参数注入，不直接触碰浏览器 API）。
+- `lib.js` 纯函数清单（供 TDD）：`formatDate`、`monthAge(birth, date)`、`daysTogether(birth, today)`（出生当天记为第 1 天，非法或未出生返回 `null`）、`stats(records)`、`thumbId(id)`（仅接受小写 UUID，否则返回 `""`）、`parseTags(str)`、`defaultPhotoTitle(dateISO)`（空日期返回 `"照片"`）、`validateUploadBatch(files, maxCount=30)`（先查数量、再查非图片，返回 `{ok, message}`）、`sortByDateDesc(records)`（空日期排最后、稳定）、`monthKey/monthLabel`、`groupByMonth(records)`（按给定顺序把相邻同月记录分组）、`photoMonths(photos)`（月份降序 + 计数）、`pickHomeData(records)`（`{ stats, photos: [{record, mediaId}], milestones, diaries }`：照片按记录日期降序取前 12、里程碑前 6、日记前 2）、`wallColumns(items, colCount)`（轮转分列、总是返回 colCount 个数组）、`filterPhotosByMonth(photos, key)`（`"all"`/空返回全部）。
+- 测试：先写失败测试再实现（TDD）：以上全部纯函数（`thumbId` 双射/对合与 UUID 形态、前 24 位不变）、`api.js` 的 `friendlyError`/`isUnauthorized`/会话读写、`demo.js` 记录形与空模式、`media.js` 缩略图回退与后台补传队列（注入假 api 与假 `URL`）。运行 `node --test tests/`。
+- 测试命令固定为 `node --test tests/`（在 `C:/footprints` 下）。
+- 浏览器手工验证：`python -m http.server 4173 --directory C:/footprints`；用 `http://localhost:4173/?demo=1` 走通 首页滚动各章节 → 照片墙 → 观片器（键盘/触摸）→ 快捷上传（含拖拽/失败提示）→ 时间轴 → 日记 → 设置（资料/导出/改密/退出）；用 `http://localhost:4173/?demo=1&empty=1` 检查全部空状态；用无参数地址检查登录页与未登录拦截；检查 reduced-motion、窄屏视口、控制台无报错。真实云端登录链路无法在本地无凭据验证，按原 `app.js`（git 历史）逐项对照参数与分支。
 
 ### 6.16 关键文案（可润色，保持语气）
 
