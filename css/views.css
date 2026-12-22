@@ -1,14 +1,15 @@
 /* ═══════════════════════════════════════════════════════════════
    views.css — 内页视图（Task 13 起：相册页；Task 14 起：时间轴页「成长
-   小路」；Task 15 起：日记页「绘本手账」；后续设置的通用视图头部
-   .view-head 也在这里扩展）
-   复用：base.css 令牌 / .chip / .btn / .tag / .paper-lines；shell.css
-   .shell-main / .view；home.css 通用空状态 .empty-state 与睡前故事
-   纸卡 .diary-page（日记页只做 #view-diary / .diary-list 作用域内的
-   覆盖，不影响首页预览卡）。
+   小路」；Task 15 起：日记页「绘本手账」；Task 16 起：设置页
+   #view-settings / .settings-*）
+   复用：base.css 令牌 / .chip / .btn / .tag / .paper-lines / .paper-card；
+   shell.css .shell-main / .view；home.css 通用空状态 .empty-state 与
+   睡前故事纸卡 .diary-page（日记页只做 #view-diary / .diary-list 作用
+   域内的覆盖，不影响首页预览卡）。
    本文件只负责内页专属版式：视图头部、月份筛选胶囊条、相册照片墙
    .gallery-wall / .gallery-col、加载更多按钮、时间轴 .tl-* 组件、
-   日记页 .diary-list / .diary-entry 与空态间距。动效约定同 home.css：
+   日记页 .diary-list / .diary-entry 与空态间距、设置页 .settings-card /
+   .form-grid / .form-row / .form-actions。动效约定同 home.css：
    GSAP 只写 inline transform 并 clearProps 清空；卡片倾斜终态用
    transform，悬停位移用独立的 translate / rotate 属性，互不覆盖。
    ═══════════════════════════════════════════════════════════════ */
@@ -1253,5 +1254,184 @@
   .diary-list .diary-entry:hover {
     translate: none;
     box-shadow: 0 6px 0 rgba(180, 160, 220, .24), 0 20px 42px rgba(90, 70, 140, .13);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   设置页（Task 16）：#view-settings
+   结构：view-head 头部（SETTINGS / 站点设置 / 副句）→ 四张纸卡
+   .paper-card.settings-card（宝宝资料 / 数据备份 / 账号 / 修改密码）。
+   卡片内 .settings-title 带彩点（每张卡用 --settings-accent 区分
+   粉 / 蓝 / 奶黄 / 薰衣草）；表单用 .form-grid 两列（≤720px 单列）
+   与 .form-row 行（input 沿用 base.css 全局样式，label 样式在本作用域
+   内补齐），按钮行 .form-actions，提示条复用 base.css .notice。
+   ═══════════════════════════════════════════════════════════════ */
+
+#view-settings {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+#view-settings .view-head {
+  margin-bottom: clamp(18px, 2.8vw, 28px);
+}
+
+/* ── 纸卡：复用 .paper-card，只补内边距与卡片间距 ──────────────── */
+#view-settings .settings-card {
+  padding: clamp(20px, 3vw, 30px);
+}
+
+#view-settings .settings-card + .settings-card {
+  margin-top: clamp(16px, 2.4vw, 24px);
+}
+
+/* 每张卡片一个粉彩点缀色（仅用于标题圆点），不改纸卡本身 */
+#view-settings .settings-card-profile {
+  --settings-accent: linear-gradient(135deg, var(--rose), var(--coral));
+  --settings-accent-ring: rgba(255, 157, 190, .22);
+}
+
+#view-settings .settings-card-backup {
+  --settings-accent: linear-gradient(135deg, var(--sky), var(--lavender));
+  --settings-accent-ring: rgba(154, 216, 255, .3);
+}
+
+#view-settings .settings-card-account {
+  --settings-accent: linear-gradient(135deg, var(--butter), var(--coral));
+  --settings-accent-ring: rgba(255, 217, 122, .34);
+}
+
+#view-settings .settings-card-password {
+  --settings-accent: linear-gradient(135deg, var(--lavender), var(--rose));
+  --settings-accent-ring: rgba(195, 185, 255, .34);
+}
+
+/* ── 分区标题：文楷 + 粉彩圆点 ─────────────────────────────────── */
+#view-settings .settings-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2.2vw, 21px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .05em;
+  color: var(--ink);
+}
+
+#view-settings .settings-title::before {
+  content: "";
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--settings-accent, linear-gradient(135deg, var(--rose), var(--coral)));
+  box-shadow: 0 0 0 4px var(--settings-accent-ring, rgba(255, 157, 190, .22));
+}
+
+/* 说明文案 / 账号行：沿用 .lede，仅去掉默认外边距收紧字号 */
+#view-settings .settings-copy {
+  margin: 0;
+  font-size: 14px;
+}
+
+#view-settings #accountLabel {
+  overflow-wrap: anywhere;
+}
+
+/* ── 表单：两列网格（小名 / 出生日期并排）/ 单列堆叠的行 ───────── */
+#view-settings .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  align-items: start;
+}
+
+#view-settings .form-row {
+  min-width: 0;
+}
+
+#view-settings .form-row + .form-row {
+  margin-top: 14px;
+}
+
+/* 网格内由 gap 控制间距，抵消相邻行的 margin-top */
+#view-settings .form-grid > .form-row + .form-row {
+  margin-top: 0;
+}
+
+#view-settings .form-row-wide {
+  grid-column: 1 / -1;
+}
+
+#view-settings .form-row label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--ink-soft);
+}
+
+/* ── 按钮行 ────────────────────────────────────────────────────── */
+#view-settings .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+#view-settings .form-actions .btn {
+  min-height: 44px;
+  padding: 10px 24px;
+  font-family: var(--font-round);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+
+/* ── 窄屏（≤720px）：单列堆叠，卡片与标题收紧 ─────────────────── */
+@media (max-width: 720px) {
+  #view-settings .view-head {
+    margin-bottom: 18px;
+  }
+
+  #view-settings .settings-card {
+    padding: 20px 18px 22px;
+  }
+
+  #view-settings .settings-title {
+    margin-bottom: 14px;
+  }
+
+  #view-settings .form-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  #view-settings .form-row-wide {
+    grid-column: auto;
+  }
+
+  #view-settings .form-actions .btn {
+    min-height: 42px;
+    padding: 9px 20px;
+  }
+}
+
+/* ── 减少动效：设置页按钮无过渡、悬停不做位移（卡片显隐由
+   FootprintsMotion 跳过，视图切换直接可见） ──────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  #view-settings .btn {
+    transition: none !important;
+  }
+
+  #view-settings .btn:hover,
+  #view-settings .btn:active {
+    transform: none;
   }
 }

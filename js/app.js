@@ -63,6 +63,14 @@
     return user.displayName || user.username || "已登录";
   }
 
+  /* 设置页资料表单：与 state.profile 同步（资料为空则清空两框） */
+  function fillSettingsForm() {
+    var nameEl = $("babyName");
+    var birthEl = $("birthDate");
+    if (nameEl) nameEl.value = state.profile && state.profile.baby_name ? state.profile.baby_name : "";
+    if (birthEl) birthEl.value = state.profile && state.profile.birth_date ? state.profile.birth_date : "";
+  }
+
   function svgUse(symbolId, className, viewBox) {
     var NS = "http://www.w3.org/2000/svg";
     var svg = document.createElementNS(NS, "svg");
@@ -143,6 +151,9 @@
     if (whoami) whoami.textContent = userLabel();
     var accountLabel = $("accountLabel");
     if (accountLabel) accountLabel.textContent = "当前账号：" + userLabel();
+    fillSettingsForm();
+    notice($("profileNotice"), "");
+    notice($("passwordNotice"), "");
     switchView("home");
   }
 
@@ -524,6 +535,7 @@
       if (!state.session || state.session.token !== token) return;
       state.records = Array.isArray(records) ? records : [];
       state.profile = Array.isArray(profiles) && profiles.length ? profiles[0] : null;
+      fillSettingsForm();
       notice($("appNotice"), "");
       renderAll();
     } catch (error) {
@@ -783,6 +795,102 @@
     }
   }
 
+  /* ── 设置页：保存资料 / 导出记录 / 修改密码 ─────────────────── */
+  async function saveProfile() {
+    if (!state.session) return;
+    var button = $("saveProfile");
+    if (button) button.disabled = true;
+    notice($("profileNotice"), "正在保存…", "ok");
+    try {
+      var nameEl = $("babyName");
+      var birthEl = $("birthDate");
+      var saved = await api.saveProfile(
+        state.session.token,
+        nameEl ? nameEl.value.trim() : "",
+        birthEl && birthEl.value ? birthEl.value : null
+      );
+      state.profile = Array.isArray(saved) && saved.length ? saved[0] : state.profile;
+      notice($("profileNotice"), "资料已保存。", "ok");
+      renderAll();
+    } catch (error) {
+      if (handleUnauthorized(error)) return;
+      notice($("profileNotice"), "保存失败：" + api.friendlyError(error, "请稍后重试。"), "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  function exportData() {
+    var data = {
+      exportedAt: new Date().toISOString(),
+      profile: state.profile,
+      records: state.records
+    };
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "footprints-backup-" + todayLocal() + ".json";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+  }
+
+  async function changePassword() {
+    if (!state.session) return;
+    var oldEl = $("oldPassword");
+    var newEl = $("newPassword");
+    var confirmEl = $("confirmPassword");
+    var oldPassword = oldEl ? oldEl.value : "";
+    var newPassword = newEl ? newEl.value : "";
+    var confirmPassword = confirmEl ? confirmEl.value : "";
+    if (!oldPassword) {
+      notice($("passwordNotice"), "请输入当前密码。", "error");
+      if (oldEl) oldEl.focus();
+      return;
+    }
+    if (newPassword.length < 8) {
+      notice($("passwordNotice"), "新密码至少需要 8 位。", "error");
+      if (newEl) newEl.focus();
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      notice($("passwordNotice"), "两次输入的新密码不一致。", "error");
+      if (confirmEl) confirmEl.focus();
+      return;
+    }
+    if (newPassword === oldPassword) {
+      notice($("passwordNotice"), "新密码不能与当前密码相同。", "error");
+      if (newEl) newEl.focus();
+      return;
+    }
+    var button = $("changePasswordBtn");
+    if (button) button.disabled = true;
+    notice($("passwordNotice"), "正在更新密码…", "ok");
+    try {
+      var result = await api.changePassword(state.session.token, oldPassword, newPassword);
+      if (!result || !result.ok) {
+        var reasonText = {
+          wrong_old_password: "当前密码不正确。",
+          weak_password: "新密码至少需要 8 位，且不超过 128 位。",
+          same_password: "新密码不能与当前密码相同。",
+          invalid_input: "请完整填写密码信息。"
+        };
+        notice($("passwordNotice"), (result && reasonText[result.reason]) || "密码更新失败，请重试。", "error");
+        return;
+      }
+      if (oldEl) oldEl.value = "";
+      if (newEl) newEl.value = "";
+      if (confirmEl) confirmEl.value = "";
+      notice($("passwordNotice"), "密码已更新，其他设备上的登录已失效。", "ok");
+    } catch (error) {
+      if (handleUnauthorized(error)) return;
+      notice($("passwordNotice"), "密码更新失败，请稍后重试。", "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function submitLogin(event) {
     event.preventDefault();
     var usernameEl = $("username");
@@ -845,6 +953,16 @@
 
     var editorForm = $("editorForm");
     if (editorForm) editorForm.addEventListener("submit", submitEditor);
+
+    /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut / #signOutTop 共用） */
+    var saveProfileBtn = $("saveProfile");
+    if (saveProfileBtn) saveProfileBtn.addEventListener("click", saveProfile);
+
+    var exportDataBtn = $("exportData");
+    if (exportDataBtn) exportDataBtn.addEventListener("click", exportData);
+
+    var changePasswordBtn = $("changePasswordBtn");
+    if (changePasswordBtn) changePasswordBtn.addEventListener("click", changePassword);
 
     var quickDropzone = $("quickDropzone");
     if (quickDropzone) {
