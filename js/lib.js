@@ -104,6 +104,135 @@
     return result;
   }
 
+  var MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
+  var UNDATED_LABEL = "未注明日期";
+  var HOME_PHOTO_LIMIT = 12;
+  var HOME_MILESTONE_LIMIT = 6;
+  var HOME_DIARY_LIMIT = 2;
+
+  function sortByDateDesc(records) {
+    var list = Array.isArray(records) ? records : [];
+    var decorated = list.map(function (record, index) {
+      var parts = parseDateParts(record && record.happened_on);
+      return { record: record, index: index, key: parts ? parts.iso : "" };
+    });
+    decorated.sort(function (a, b) {
+      if (a.key !== "" && b.key !== "") {
+        if (a.key !== b.key) return a.key < b.key ? 1 : -1;
+        return a.index - b.index;
+      }
+      if (a.key === "" && b.key === "") return a.index - b.index;
+      return a.key === "" ? 1 : -1;
+    });
+    return decorated.map(function (item) {
+      return item.record;
+    });
+  }
+
+  function monthKey(dateStr) {
+    var parts = parseDateParts(dateStr);
+    return parts ? parts.iso.slice(0, 7) : "";
+  }
+
+  function monthLabel(key) {
+    var match = typeof key === "string" ? MONTH_KEY_RE.exec(key) : null;
+    if (!match) return UNDATED_LABEL;
+    var month = Number(match[2]);
+    if (month < 1 || month > 12) return UNDATED_LABEL;
+    return match[1] + " 年 " + match[2] + " 月";
+  }
+
+  function groupByMonth(records) {
+    var list = Array.isArray(records) ? records : [];
+    var groups = [];
+    var current = null;
+    for (var i = 0; i < list.length; i += 1) {
+      var record = list[i];
+      var key = monthKey(record && record.happened_on);
+      if (!current || current.key !== key) {
+        current = { key: key, label: monthLabel(key), records: [] };
+        groups.push(current);
+      }
+      current.records.push(record);
+    }
+    return groups;
+  }
+
+  function collectPhotos(records) {
+    var sorted = sortByDateDesc(records);
+    var photos = [];
+    for (var i = 0; i < sorted.length; i += 1) {
+      var record = sorted[i];
+      var media = record && Array.isArray(record.media_paths) ? record.media_paths : [];
+      for (var j = 0; j < media.length; j += 1) {
+        photos.push({ record: record, mediaId: media[j] });
+      }
+    }
+    return photos;
+  }
+
+  function filterByKind(records, kind) {
+    var list = Array.isArray(records) ? records : [];
+    var out = [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] && list[i].kind === kind) out.push(list[i]);
+    }
+    return out;
+  }
+
+  function pickHomeData(records) {
+    var list = Array.isArray(records) ? records : [];
+    return {
+      stats: stats(list),
+      photos: collectPhotos(list).slice(0, HOME_PHOTO_LIMIT),
+      milestones: sortByDateDesc(filterByKind(list, "milestone")).slice(0, HOME_MILESTONE_LIMIT),
+      diaries: sortByDateDesc(filterByKind(list, "diary")).slice(0, HOME_DIARY_LIMIT)
+    };
+  }
+
+  function photoMonths(photos) {
+    var list = Array.isArray(photos) ? photos : [];
+    var counts = {};
+    var keys = [];
+    for (var i = 0; i < list.length; i += 1) {
+      var photo = list[i];
+      var key = monthKey(photo && photo.record && photo.record.happened_on);
+      if (!Object.prototype.hasOwnProperty.call(counts, key)) {
+        counts[key] = 0;
+        keys.push(key);
+      }
+      counts[key] += 1;
+    }
+    keys.sort(function (a, b) {
+      if (a === b) return 0;
+      if (a === "") return 1;
+      if (b === "") return -1;
+      return a < b ? 1 : -1;
+    });
+    return keys.map(function (key) {
+      return { key: key, label: monthLabel(key), count: counts[key] };
+    });
+  }
+
+  function filterPhotosByMonth(photos, key) {
+    var list = Array.isArray(photos) ? photos : [];
+    if (!key || key === "all") return list.slice();
+    return list.filter(function (photo) {
+      return monthKey(photo && photo.record && photo.record.happened_on) === key;
+    });
+  }
+
+  function wallColumns(items, colCount) {
+    var count = typeof colCount === "number" && isFinite(colCount) && colCount >= 1 ? Math.floor(colCount) : 1;
+    var columns = [];
+    for (var c = 0; c < count; c += 1) columns.push([]);
+    var list = Array.isArray(items) ? items : [];
+    for (var i = 0; i < list.length; i += 1) {
+      columns[i % count].push(list[i]);
+    }
+    return columns;
+  }
+
   var api = {
     formatDate: formatDate,
     monthAge: monthAge,
@@ -112,7 +241,16 @@
     parseTags: parseTags,
     defaultPhotoTitle: defaultPhotoTitle,
     validateUploadBatch: validateUploadBatch,
-    stats: stats
+    stats: stats,
+    sortByDateDesc: sortByDateDesc,
+    monthKey: monthKey,
+    monthLabel: monthLabel,
+    groupByMonth: groupByMonth,
+    collectPhotos: collectPhotos,
+    pickHomeData: pickHomeData,
+    photoMonths: photoMonths,
+    filterPhotosByMonth: filterPhotosByMonth,
+    wallColumns: wallColumns
   };
 
   return api;
