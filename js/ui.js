@@ -8,6 +8,8 @@
    - initOverlays()：绑定（幂等）Esc、Tab 焦点圈闭、[data-overlay-close]
      点击、以及点击遮罩本身（事件目标为 [data-overlay] 容器）关闭。
    - showDragOverlay(on)：全页拖拽遮罩 #dragOverlay 显隐（不属于浮层栈）。
+   - initLightbox({ getThumbUrl, getFullUrl }) / openLightbox(items, startIndex)：
+     观片器；#lightbox 复用浮层栈（滚动锁 / 焦点 / Esc / 遮罩关闭）。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
@@ -157,6 +159,7 @@
     overlayStack.splice(index, 1);
     entry.el.classList.remove("open");
     entry.el.setAttribute("aria-hidden", "true");
+    onLightboxClosed(entry.el);
 
     if (!overlayStack.length) {
       if (doc.body) doc.body.classList.remove("overlay-open");
@@ -242,10 +245,391 @@
     el.setAttribute("aria-hidden", active ? "false" : "true");
   }
 
+  /* ── 观片器 Lightbox：initLightbox / openLightbox ────────────
+     #lightbox 复用浮层栈（.open / 滚动锁 / 焦点移入与恢复 / Esc / Tab 圈闭 /
+     遮罩点击关闭），本段只负责观片器自身：
+     - 先用缩略图占位，再拉原图；加载中 #lbSpinner 骨架微光，原图到位替换 src；
+       快速切图时用递增令牌丢弃过期响应。
+     - 预取相邻两张原图；#lbCount 为「(index+1) / 总数」。
+     - ←/→ 循环切图（焦点在输入控件时不拦截）；在 #lbFrame 上
+       pointerdown/pointerup 水平位移 > 40px 切图；#lbPrev/#lbNext 循环切图。
+     - 关闭（#lbClose / 遮罩 / Esc）由 initOverlays 走 closeOverlay，
+       经 onLightboxClosed 复位状态并清空说明卡文本。 */
+  var LB_SWIPE_MIN = 40;
+  var LB_SWIPE_GUARD_MS = 400;
+
+  var lb = {
+    bound: false,
+    getThumbUrl: null,
+    getFullUrl: null,
+    items: [],
+    index: 0,
+    token: 0,
+    isOpen: false,
+    desiredSrc: "",
+    desiredIsFull: false,
+    fullApplied: false,
+    img: null,
+    caption: null,
+    swipeGuard: false,
+    swipeGuardTimer: null
+  };
+
+  function lbById(id) {
+    var doc = getDoc();
+    return doc ? doc.getElementById(id) : null;
+  }
+
+  function lbSetText(el, text) {
+    if (el) el.textContent = text == null ? "" : String(text);
+  }
+
+  function lbShowSpinner() {
+    var el = lbById("lbSpinner");
+    if (el) el.classList.remove("hidden");
+  }
+
+  function lbHideSpinner() {
+    var el = lbById("lbSpinner");
+    if (el) el.classList.add("hidden");
+  }
+
+  function lbIsEditable(node) {
+    if (!node || node.nodeType !== 1) return false;
+    var tag = node.tagName ? node.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    return Boolean(node.isContentEditable);
+  }
+
+  function lbIsTopmost() {
+    var overlay = resolveOverlay("lightbox");
+    if (!overlay || !overlayStack.length) return false;
+    return overlayStack[overlayStack.length - 1].el === overlay;
+  }
+
+  function lbArmSwipeGuard() {
+    lb.swipeGuard = true;
+    if (lb.swipeGuardTimer) root.clearTimeout(lb.swipeGuardTimer);
+    lb.swipeGuardTimer = root.setTimeout(function () {
+      lb.swipeGuard = false;
+      lb.swipeGuardTimer = null;
+    }, LB_SWIPE_GUARD_MS);
+  }
+
+  /* 滑动后若指针抬起在相框外，浏览器可能补发一次落在遮罩根上的 click；吞掉它避免误关 */
+  function lbOnClickCapture(event) {
+    if (!lb.swipeGuard) return;
+    var target = event.target;
+    if (target && target.id === "lightbox") {
+      lb.swipeGuard = false;
+      if (typeof event.stopPropagation === "function") event.stopPropagation();
+      if (typeof event.preventDefault === "function") event.preventDefault();
+    }
+  }
+
+  function lbApplySrc(token, url, isFull) {
+    if (token !== lb.token || !lb.isOpen || !url) return false;
+    var img = lb.img || lbById("lbImg");
+    if (!img) return false;
+    lb.desiredSrc = url;
+    lb.desiredIsFull = Boolean(isFull);
+    if (isFull) lb.fullApplied = true;
+    var current = img.getAttribute("src") || "";
+    if (current === url && img.complete && img.naturalWidth > 0) {
+      img.classList.add("is-ready");
+      if (isFull) lbHideSpinner();
+      return true;
+    }
+    /* 同一地址但上次解码失败时先移除再设置，强制重新加载 */
+    if (current === url) img.removeAttribute("src");
+    img.src = url;
+    return true;
+  }
+
+  function lbOnImageLoad() {
+    if (!lb.isOpen) return;
+    var img = lb.img || lbById("lbImg");
+    if (!img) return;
+    var src = img.getAttribute("src") || "";
+    if (!src || src !== lb.desiredSrc) return;
+    img.classList.add("is-ready");
+    if (lb.desiredIsFull) lbHideSpinner();
+  }
+
+  function lbOnImageError() {
+    if (!lb.isOpen) return;
+    var img = lb.img || lbById("lbImg");
+    if (!img) return;
+    var src = img.getAttribute("src") || "";
+    if (!src || src !== lb.desiredSrc) return;
+    if (lb.desiredIsFull) lbHideSpinner();
+  }
+
+  function lbFinishLoading(token) {
+    if (token !== lb.token || !lb.isOpen) return;
+    lbHideSpinner();
+  }
+
+  function lbPreloadNeighbors(index) {
+    if (typeof lb.getFullUrl !== "function") return;
+    var n = lb.items.length;
+    if (n < 2) return;
+    var offsets = [n - 1, 1];
+    var seen = {};
+    for (var i = 0; i < offsets.length; i += 1) {
+      var idx = (index + offsets[i]) % n;
+      if (idx === index) continue;
+      var item = lb.items[idx];
+      var mediaId = item && item.mediaId;
+      if (!mediaId || seen[mediaId]) continue;
+      seen[mediaId] = true;
+      try {
+        var started = lb.getFullUrl(mediaId);
+        if (started && typeof started.catch === "function") started.catch(function () {});
+      } catch (error) { /* 预取失败静默 */ }
+    }
+  }
+
+  function lbShowItem(index) {
+    var doc = getDoc();
+    if (!doc) return;
+    var n = lb.items.length;
+    if (!n) return;
+    index = ((index % n) + n) % n;
+    lb.index = index;
+    var token = (lb.token += 1);
+    var item = lb.items[index] || {};
+    var record = item.record || {};
+
+    var title = item.title || record.title || "成长照片";
+    var meta = item.meta || "";
+    var bodyText = record.content == null ? "" : String(record.content).trim();
+    var tags = Array.isArray(record.tags) ? record.tags : [];
+
+    lbSetText(lbById("lbTitle"), title);
+    lbSetText(lbById("lbMeta"), meta);
+    lbSetText(lbById("lbCount"), (index + 1) + " / " + n);
+
+    var bodyEl = lbById("lbBody");
+    if (bodyEl) {
+      bodyEl.textContent = bodyText;
+      bodyEl.classList.toggle("hidden", !bodyText);
+      bodyEl.scrollTop = 0;
+    }
+
+    var tagsEl = lbById("lbTags");
+    if (tagsEl) {
+      tagsEl.textContent = "";
+      var tagCount = 0;
+      for (var i = 0; i < tags.length; i += 1) {
+        var tagText = tags[i] == null ? "" : String(tags[i]).trim();
+        if (!tagText) continue;
+        var chip = doc.createElement("span");
+        chip.className = "tag";
+        chip.textContent = tagText;
+        tagsEl.appendChild(chip);
+        tagCount += 1;
+      }
+      tagsEl.classList.toggle("hidden", tagCount === 0);
+    }
+
+    var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
+    if (caption) caption.scrollTop = 0;
+
+    var img = lb.img || doc.getElementById("lbImg");
+    if (img) {
+      img.alt = title;
+      img.classList.remove("is-ready");
+      img.removeAttribute("src");
+    }
+    lb.desiredSrc = "";
+    lb.desiredIsFull = false;
+    lb.fullApplied = false;
+    lbShowSpinner();
+
+    var prevBtn = doc.getElementById("lbPrev");
+    var nextBtn = doc.getElementById("lbNext");
+    if (prevBtn) prevBtn.classList.toggle("hidden", n <= 1);
+    if (nextBtn) nextBtn.classList.toggle("hidden", n <= 1);
+
+    var mediaId = item.mediaId;
+    if (mediaId) {
+      if (typeof lb.getThumbUrl === "function") {
+        Promise.resolve().then(function () { return lb.getThumbUrl(mediaId); }).then(function (url) {
+          if (token !== lb.token || !lb.isOpen || lb.fullApplied) return;
+          if (url) lbApplySrc(token, url, false);
+        }).catch(function () {});
+      }
+      if (typeof lb.getFullUrl === "function") {
+        Promise.resolve().then(function () { return lb.getFullUrl(mediaId); }).then(function (url) {
+          if (token !== lb.token || !lb.isOpen) return;
+          if (url) lbApplySrc(token, url, true);
+          else lbFinishLoading(token);
+        }).catch(function () {
+          lbFinishLoading(token);
+        });
+      } else {
+        lbFinishLoading(token);
+      }
+    } else {
+      lbFinishLoading(token);
+    }
+
+    lbPreloadNeighbors(index);
+  }
+
+  function lbStep(delta) {
+    var n = lb.items.length;
+    if (!lb.isOpen || n < 2) return;
+    lbShowItem(lb.index + delta);
+  }
+
+  function lbOnKeydown(event) {
+    if (!lb.isOpen || !lbIsTopmost()) return;
+    var key = event.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+    var doc = getDoc();
+    if (doc && lbIsEditable(doc.activeElement)) return;
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    lbStep(key === "ArrowRight" ? 1 : -1);
+  }
+
+  function lbBindSwipe(frame) {
+    var doc = getDoc();
+    if (!doc) return;
+    var start = null;
+    frame.addEventListener("pointerdown", function (event) {
+      if (!lb.isOpen) return;
+      if (event.pointerType === "mouse" && typeof event.button === "number" && event.button !== 0) return;
+      start = {
+        id: event.pointerId,
+        x: typeof event.clientX === "number" ? event.clientX : 0,
+        y: typeof event.clientY === "number" ? event.clientY : 0
+      };
+      try {
+        if (typeof frame.setPointerCapture === "function") frame.setPointerCapture(event.pointerId);
+      } catch (error) { /* 合成事件的 pointerId 不是活动指针，忽略 */ }
+    });
+    doc.addEventListener("pointerup", function (event) {
+      if (!start || event.pointerId !== start.id) return;
+      var dx = (typeof event.clientX === "number" ? event.clientX : 0) - start.x;
+      var dy = (typeof event.clientY === "number" ? event.clientY : 0) - start.y;
+      var pointerId = start.id;
+      start = null;
+      try {
+        if (typeof frame.hasPointerCapture === "function" && frame.hasPointerCapture(pointerId)) {
+          frame.releasePointerCapture(pointerId);
+        }
+      } catch (error) { /* 忽略 */ }
+      if (!lb.isOpen) return;
+      if (Math.abs(dx) <= LB_SWIPE_MIN || Math.abs(dx) <= Math.abs(dy)) return;
+      lbArmSwipeGuard();
+      lbStep(dx < 0 ? 1 : -1);
+    });
+    doc.addEventListener("pointercancel", function (event) {
+      if (!start) return;
+      if (event && typeof event.pointerId === "number" && event.pointerId !== start.id) return;
+      start = null;
+    });
+  }
+
+  function onLightboxClosed(overlay) {
+    if (!overlay || overlay.id !== "lightbox") return;
+    lb.isOpen = false;
+    lb.token += 1;
+    lb.items = [];
+    lb.index = 0;
+    lb.desiredSrc = "";
+    lb.desiredIsFull = false;
+    lb.fullApplied = false;
+    lb.swipeGuard = false;
+    if (lb.swipeGuardTimer) {
+      root.clearTimeout(lb.swipeGuardTimer);
+      lb.swipeGuardTimer = null;
+    }
+    var doc = getDoc();
+    if (!doc) return;
+    var img = lb.img || doc.getElementById("lbImg");
+    if (img) {
+      img.classList.remove("is-ready");
+      img.removeAttribute("src");
+      img.alt = "";
+    }
+    var spinner = doc.getElementById("lbSpinner");
+    if (spinner) spinner.classList.remove("hidden");
+    ["lbTitle", "lbMeta", "lbBody", "lbCount"].forEach(function (id) {
+      var node = doc.getElementById(id);
+      if (node) node.textContent = "";
+    });
+    var bodyEl = doc.getElementById("lbBody");
+    if (bodyEl) bodyEl.classList.add("hidden");
+    var tagsEl = doc.getElementById("lbTags");
+    if (tagsEl) {
+      tagsEl.textContent = "";
+      tagsEl.classList.add("hidden");
+    }
+    var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
+    if (caption) caption.scrollTop = 0;
+  }
+
+  function initLightbox(deps) {
+    var options = deps || {};
+    if (typeof options.getThumbUrl === "function") lb.getThumbUrl = options.getThumbUrl;
+    if (typeof options.getFullUrl === "function") lb.getFullUrl = options.getFullUrl;
+    var doc = getDoc();
+    if (!doc) return;
+    var overlay = doc.getElementById("lightbox");
+    if (!overlay || lb.bound) return;
+    lb.bound = true;
+    lb.img = doc.getElementById("lbImg");
+    lb.caption = overlay.querySelector(".lb-caption");
+    overlay.addEventListener("click", lbOnClickCapture, true);
+    if (lb.img) {
+      lb.img.addEventListener("load", lbOnImageLoad);
+      lb.img.addEventListener("error", lbOnImageError);
+    }
+    var prevBtn = doc.getElementById("lbPrev");
+    if (prevBtn) {
+      prevBtn.addEventListener("click", function (event) {
+        if (event) event.preventDefault();
+        lbStep(-1);
+      });
+    }
+    var nextBtn = doc.getElementById("lbNext");
+    if (nextBtn) {
+      nextBtn.addEventListener("click", function (event) {
+        if (event) event.preventDefault();
+        lbStep(1);
+      });
+    }
+    var frame = doc.getElementById("lbFrame");
+    if (frame) lbBindSwipe(frame);
+    doc.addEventListener("keydown", lbOnKeydown);
+  }
+
+  function openLightbox(items, startIndex, opener) {
+    var doc = getDoc();
+    if (!doc) return;
+    var overlay = doc.getElementById("lightbox");
+    if (!overlay) return;
+    var list = Array.isArray(items) ? items.filter(Boolean) : [];
+    if (!list.length) return;
+    var n = list.length;
+    var idx = typeof startIndex === "number" && isFinite(startIndex) ? Math.floor(startIndex) : 0;
+    idx = ((idx % n) + n) % n;
+    lb.items = list;
+    lb.index = idx;
+    lb.isOpen = true;
+    openOverlay(overlay, opener && opener.nodeType === 1 ? opener : undefined);
+    lbShowItem(idx);
+  }
+
   root.FootprintsUI = root.FootprintsUI || {};
   root.FootprintsUI.toast = toast;
   root.FootprintsUI.openOverlay = openOverlay;
   root.FootprintsUI.closeOverlay = closeOverlay;
   root.FootprintsUI.initOverlays = initOverlays;
   root.FootprintsUI.showDragOverlay = showDragOverlay;
+  root.FootprintsUI.initLightbox = initLightbox;
+  root.FootprintsUI.openLightbox = openLightbox;
 })(typeof window !== "undefined" ? window : globalThis);

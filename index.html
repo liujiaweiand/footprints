@@ -142,6 +142,12 @@
         <circle cx="12" cy="13" r="3.4" />
       </g>
     </symbol>
+    <symbol id="ico-prev" viewBox="0 0 24 24">
+      <path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ico-next" viewBox="0 0 24 24">
+      <path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
   </svg>
 
   <!-- ═══ 登录页 ═══ -->
@@ -366,6 +372,46 @@
       <button type="button" class="overlay-close" data-overlay-close aria-label="关闭">
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
       </button>
+    </div>
+  </div>
+
+  <!-- ═══ 观片器（[data-overlay]：.open 显示 / aria-hidden 同步） ═══ -->
+  <div id="lightbox" class="lightbox" data-overlay aria-hidden="true">
+    <div id="lbBackdrop" class="lb-backdrop" aria-hidden="true">
+      <svg class="lb-star s1" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s2" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s3" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s4" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s5" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s6" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s7" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+      <svg class="lb-star s8" viewBox="0 0 24 24"><use href="#spark"></use></svg>
+    </div>
+
+    <div class="lb-stage" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+      <span id="lbCount" class="lb-count" aria-live="polite"></span>
+
+      <button type="button" id="lbClose" class="lb-round lb-close" data-overlay-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+      <button type="button" id="lbPrev" class="lb-round lb-nav lb-prev" aria-label="上一张">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-prev"></use></svg>
+      </button>
+      <button type="button" id="lbNext" class="lb-round lb-nav lb-next" aria-label="下一张">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-next"></use></svg>
+      </button>
+
+      <figure id="lbFrame" class="lb-frame">
+        <img id="lbImg" class="lb-img" alt="" draggable="false" />
+        <div id="lbSpinner" class="lb-spinner" aria-hidden="true"></div>
+      </figure>
+
+      <div class="lb-caption paper-card">
+        <h2 id="lbTitle" class="lb-title"></h2>
+        <p id="lbMeta" class="lb-meta"></p>
+        <p id="lbBody" class="lb-body hidden"></p>
+        <div id="lbTags" class="lb-tags hidden"></div>
+      </div>
     </div>
   </div>
 

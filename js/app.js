@@ -313,6 +313,64 @@
     UI.openOverlay("editorBackdrop", opener);
   }
 
+  /* ── 观片器：条目解析与委托打开 ─────────────────────────────── */
+  function resolveLightboxItems(list, recordId) {
+    var raw = [];
+    if (list === "record") {
+      var record = null;
+      for (var i = 0; i < state.records.length; i += 1) {
+        if (state.records[i] && state.records[i].id === recordId) {
+          record = state.records[i];
+          break;
+        }
+      }
+      if (record) {
+        var mediaPaths = Array.isArray(record.media_paths) ? record.media_paths : [];
+        raw = mediaPaths.filter(Boolean).map(function (mediaId) {
+          return { record: record, mediaId: mediaId };
+        });
+      }
+    } else if (list === "wall") {
+      raw = L.pickHomeData(state.records).photos;
+    } else if (list === "gallery") {
+      raw = L.collectPhotos(state.records);
+    }
+    var birthDate = state.profile ? state.profile.birth_date : "";
+    return raw.map(function (item) {
+      var record = item && item.record ? item.record : {};
+      var monthAge = L.monthAge(birthDate, record.happened_on);
+      var meta = L.formatDate(record.happened_on) + (monthAge ? " · " + monthAge : "");
+      return {
+        record: record,
+        mediaId: item && item.mediaId ? item.mediaId : "",
+        title: record.title || "成长照片",
+        meta: meta
+      };
+    });
+  }
+
+  function openLightboxFromTrigger(trigger) {
+    var list = trigger.getAttribute("data-list") || "";
+    var recordId = trigger.getAttribute("data-record-id") || "";
+    var mediaId = trigger.getAttribute("data-media-id") || "";
+    var items = resolveLightboxItems(list, recordId);
+    if (!items.length) return;
+    var idx = 0;
+    if (mediaId) {
+      for (var i = 0; i < items.length; i += 1) {
+        if (items[i].mediaId !== mediaId) continue;
+        if (recordId && items[i].record && items[i].record.id && String(items[i].record.id) !== recordId) continue;
+        idx = i;
+        break;
+      }
+    } else if (recordId) {
+      for (var j = 0; j < items.length; j += 1) {
+        if (items[j].record && String(items[j].record.id) === recordId) { idx = j; break; }
+      }
+    }
+    UI.openLightbox(items, idx, trigger);
+  }
+
   /* ── 数据加载与渲染 ─────────────────────────────────────────── */
   function renderAll() {
     if (M && typeof M.killAll === "function") M.killAll();
@@ -697,6 +755,11 @@
           openEditor(actionTrigger.getAttribute("data-kind"), actionTrigger);
           return;
         }
+        if (action === "open-lightbox") {
+          event.preventDefault();
+          openLightboxFromTrigger(actionTrigger);
+          return;
+        }
       }
 
       var removeTrigger = target.closest("[data-quick-remove]");
@@ -727,6 +790,10 @@
     window.addEventListener("drop", onWindowDrop);
 
     UI.initOverlays();
+    UI.initLightbox({
+      getThumbUrl: media.mediaUrlFor,
+      getFullUrl: media.fullUrlFor
+    });
   }
 
   function boot() {
