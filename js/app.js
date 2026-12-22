@@ -2,6 +2,9 @@
   "use strict";
 
   var L = window.FootprintsLib;
+  var M = window.FootprintsMotion;
+
+  var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
 
   function $(id) { return document.getElementById(id); }
 
@@ -24,7 +27,8 @@
   var state = {
     session: null,
     records: [],
-    profile: null
+    profile: null,
+    view: "home"
   };
 
   function notice(el, message, kind) {
@@ -106,6 +110,30 @@
     if (whoami) whoami.textContent = userLabel();
     var accountLabel = $("accountLabel");
     if (accountLabel) accountLabel.textContent = "当前账号：" + userLabel();
+    switchView("home");
+  }
+
+  function switchView(view) {
+    if (VIEW_NAMES.indexOf(view) === -1) view = "home";
+    state.view = view;
+    VIEW_NAMES.forEach(function (name) {
+      var section = $("view-" + name);
+      if (section) section.classList.toggle("hidden", name !== view);
+    });
+    var nav = $("nav");
+    if (nav) {
+      var buttons = nav.querySelectorAll("button[data-view]");
+      for (var i = 0; i < buttons.length; i += 1) {
+        var active = buttons[i].getAttribute("data-view") === view;
+        buttons[i].classList.toggle("active", active);
+        if (active) buttons[i].setAttribute("aria-current", "page");
+        else buttons[i].removeAttribute("aria-current");
+      }
+    }
+    if (M && typeof M.killAll === "function") M.killAll();
+    var root = $("view-" + view);
+    if (root && M && typeof M.viewEnter === "function") M.viewEnter(root);
+    if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
   }
 
   function resetSession() {
@@ -163,6 +191,7 @@
   async function signOut() {
     var token = state.session && state.session.token;
     resetSession();
+    if (M && typeof M.killAll === "function") M.killAll();
     var username = $("username");
     var password = $("password");
     if (username) username.value = "";
@@ -236,10 +265,21 @@
     if (password) password.addEventListener("input", function () { notice($("loginNotice"), ""); });
 
     document.addEventListener("click", function (event) {
-      var trigger = event.target && event.target.closest ? event.target.closest('[data-action="sign-out"]') : null;
-      if (!trigger) return;
-      event.preventDefault();
-      signOut();
+      var target = event.target && event.target.closest ? event.target : null;
+      if (!target) return;
+
+      var signOutTrigger = target.closest('[data-action="sign-out"]');
+      if (signOutTrigger) {
+        event.preventDefault();
+        signOut();
+        return;
+      }
+
+      var viewTrigger = target.closest("[data-view]");
+      if (viewTrigger) {
+        event.preventDefault();
+        switchView(viewTrigger.getAttribute("data-view"));
+      }
     });
   }
 

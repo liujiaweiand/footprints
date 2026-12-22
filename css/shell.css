@@ -1,6 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   shell.css — 登录场景 / 登录卡 + 应用外壳
-   （Task 4：登录页与本任务外壳占位；悬浮顶栏 / 云朵 Dock / FAB 后续任务追加）
+   shell.css — 登录场景 / 登录卡 + 应用外壳（悬浮顶栏 / 云朵 Dock / 上传 FAB / Toast）
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── 登录页：全屏插画场景 ─────────────────────────────────────── */
@@ -271,21 +270,31 @@
   margin-bottom: 6px;
 }
 
-/* ── 应用外壳占位（Task 5 替换为悬浮顶栏 / 云朵 Dock / FAB） ───── */
+/* ── 应用外壳：悬浮顶栏 / 云朵 Dock / 上传 FAB / Toast ────────── */
 .shell {
   position: relative;
   z-index: 1;
   min-height: 100svh;
-  display: flex;
-  flex-direction: column;
 }
 
-.shell-bar {
+/* 悬浮顶栏：透明叠在内容上，只有胶囊本身可点 */
+.topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px clamp(16px, 4vw, 36px);
+  padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+  background: transparent;
+  pointer-events: none;
+}
+
+.topbar > * {
+  pointer-events: auto;
 }
 
 .brand-chip,
@@ -294,9 +303,11 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border: 2px solid var(--blush);
+  border: 2px solid rgba(255, 224, 236, .92);
   border-radius: 999px;
-  background: rgba(255, 251, 245, .86);
+  background: rgba(255, 251, 245, .82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   box-shadow: var(--shadow-soft);
   color: var(--ink);
   font-size: 13px;
@@ -308,6 +319,7 @@
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 700;
+  line-height: 1.2;
 }
 
 .brand-chip-icon {
@@ -319,26 +331,233 @@
 
 .user-chip {
   min-width: 0;
+  gap: 6px;
+  padding: 5px 6px 5px 9px;
+}
+
+/* 小圆点头像（装饰） */
+.user-dot {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, #FFFBF5 0 20%, rgba(255, 251, 245, 0) 21%),
+    linear-gradient(135deg, var(--lavender), var(--sky));
+  box-shadow: 0 2px 0 rgba(180, 160, 220, .4);
 }
 
 #whoami {
-  max-width: 40vw;
+  max-width: 34vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
 }
 
-#appNotice {
-  width: min(640px, 100% - 32px);
-  margin: 8px auto 0;
+#signOutTop {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 12px;
+  font-size: 12px;
 }
 
+/* 顶部居中悬浮提示条 */
+#appNotice {
+  position: fixed;
+  top: calc(78px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 32;
+  width: min(560px, calc(100% - 32px));
+  margin: 0;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-soft);
+}
+
+/* 内容区 */
 .shell-main {
-  flex: 1;
   width: min(960px, 100% - 32px);
   margin: 0 auto;
-  padding: 12px 0 64px;
+}
+
+.view {
+  padding-top: 76px;
+  padding-bottom: 120px;
+}
+
+/* 云朵 Dock：底部居中奶白毛玻璃胶囊 */
+.dock {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 16px);
+  padding: 7px;
+  border: 2px solid rgba(255, 224, 236, .92);
+  border-radius: 999px;
+  background: rgba(255, 251, 245, .82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-card);
+  transform: translateX(-50%);
+}
+
+.dock button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  width: 64px;
+  min-height: 54px;
+  padding: 7px 4px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition:
+    transform .22s var(--ease-spring),
+    color .2s ease,
+    background-color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dock button svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.dock button:hover {
+  transform: translateY(-4px);
+  color: var(--ink);
+}
+
+.dock button:active {
+  transform: translateY(-1px) scale(.95);
+}
+
+.dock button.active,
+.dock button[aria-current="page"] {
+  background: linear-gradient(135deg, var(--rose), var(--coral));
+  color: #fff;
+  box-shadow: 0 3px 0 var(--rose-deep);
+  animation: dock-bounce .35s var(--ease-spring);
+}
+
+@keyframes dock-bounce {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-7px) scale(1.06); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* 上传 FAB：右下常驻云朵 + 加号（rose→coral 圆形渐变） */
+#uploadFab {
+  position: fixed;
+  right: 18px;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--rose), var(--coral));
+  box-shadow: 0 4px 0 var(--rose-deep), 0 12px 24px rgba(224, 106, 168, .35);
+  color: #fff;
+  cursor: pointer;
+  overflow: visible;
+  /* 用独立 translate 属性做漂浮，避免与 hover/active 的 transform 冲突 */
+  animation: fab-bob 3.2s ease-in-out infinite alternate;
+  transition:
+    transform .2s var(--ease-spring),
+    box-shadow .2s ease,
+    filter .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#uploadFab svg {
+  display: block;
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 2px 0 rgba(230, 106, 85, .35));
+}
+
+#uploadFab:hover {
+  transform: translateY(-3px) scale(1.05);
+  filter: brightness(1.04);
+  box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .38);
+}
+
+#uploadFab:active {
+  transform: translateY(2px) scale(.97);
+  box-shadow: 0 2px 0 var(--rose-deep), 0 8px 16px rgba(224, 106, 168, .3);
+}
+
+@keyframes fab-bob {
+  from { translate: 0 0; }
+  to { translate: 0 -7px; }
+}
+
+/* Toast：顶部居中胶囊 + 自动滑出 */
+.toast-host {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  max-width: 100%;
+  padding: 10px 20px;
+  border: 2px solid var(--rose);
+  border-radius: 999px;
+  background: rgba(255, 251, 245, .97);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: var(--shadow-card);
+  opacity: 0;
+  transform: translateY(-14px) scale(.92);
+  transition:
+    opacity .26s var(--ease-out),
+    transform .3s var(--ease-spring);
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* 错误 toast：玫红底白字（#C2478C 对白字对比度 4.59:1） */
+.toast.error {
+  border-color: transparent;
+  background: #C2478C;
+  color: #fff;
+  box-shadow: 0 4px 0 #9C2F58, 0 14px 28px rgba(224, 106, 168, .32);
 }
 
 /* ── 登录场景响应式 ───────────────────────────────────────────── */
@@ -374,8 +593,8 @@
     width: 70px;
   }
 
-  .shell-bar {
-    padding: 12px 14px;
+  .topbar {
+    padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
   }
 
   .brand-chip {
@@ -389,6 +608,55 @@
   }
 
   .user-chip {
-    padding: 4px 8px 4px 12px;
+    padding: 4px 5px 4px 7px;
+  }
+
+  .user-dot {
+    width: 20px;
+    height: 20px;
+  }
+
+  #whoami {
+    max-width: 26vw;
+  }
+
+  /* 窄屏下 toast 让开顶栏胶囊，落在其下方 */
+  .toast-host {
+    top: calc(72px + env(safe-area-inset-top));
+  }
+
+  .dock {
+    gap: 2px;
+    padding: 6px;
+  }
+
+  .dock button {
+    width: clamp(48px, 14.5vw, 58px);
+    min-height: 50px;
+    font-size: 10.5px;
+  }
+
+  .dock button svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* ── 减少动效：外壳 CSS 动画全部关闭，元素保持静态可见 ────────── */
+@media (prefers-reduced-motion: reduce) {
+  .scene-sun,
+  .scene-cloud,
+  .scene-spark,
+  .scene-plane,
+  .scene-balloon,
+  .login-card,
+  .dock button.active,
+  .dock button[aria-current="page"],
+  #uploadFab {
+    animation: none !important;
+  }
+
+  .toast {
+    transition: none !important;
   }
 }
