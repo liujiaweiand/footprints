@@ -24,6 +24,9 @@
 #view-home {
   padding-top: 0;
   padding-bottom: 0;
+  /* 章节的全幅装饰（照片墙顶部暖光）用 100vw 居中铺开，会略微超出
+     滚动条占位；clip 裁掉这点溢出且不产生滚动容器 / 不撑大 scrollWidth */
+  overflow-x: clip;
 }
 
 /* 占位章节（Task 10–12 替换为正式章节）：保留滚动空间，
@@ -839,5 +842,260 @@
   .pola-btn,
   .pola {
     transition: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   首页长卷 · 通用章节版式（Task 10 起：照片墙 / 里程碑 / 徽章 / 故事 / 结尾）
+   ═══════════════════════════════════════════════════════════════ */
+.home-section {
+  position: relative;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(68px, 9vw, 112px) clamp(16px, 4vw, 48px);
+}
+
+/* ── 章节标题区：左（eyebrow + 标题 + 副句）/ 右（操作按钮） ───── */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: clamp(26px, 4vw, 46px);
+}
+
+.section-head-copy {
+  min-width: 0;
+}
+
+.section-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  letter-spacing: .22em;
+}
+
+.section-eyebrow::before {
+  content: "";
+  width: 22px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rose), var(--coral));
+}
+
+.section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4.2vw, 46px);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: .05em;
+  color: var(--ink);
+  text-shadow: 0 2px 0 rgba(255, 255, 255, .72);
+}
+
+.section-sub {
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(15px, 1.7vw, 19px);
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: .06em;
+  color: var(--ink-soft);
+}
+
+/* 标题区右侧次按钮：与 Hero 次按钮同款 lavender → sky 渐变 */
+.section-head > .btn.ghost {
+  flex: none;
+  min-height: 46px;
+  padding: 10px 24px;
+  border-color: #fff;
+  background: linear-gradient(135deg, #EFEBFF 0%, var(--sky-soft) 100%);
+  font-family: var(--font-round);
+  font-weight: 700;
+  letter-spacing: .04em;
+  box-shadow: 0 4px 0 rgba(143, 126, 232, .42), 0 12px 22px rgba(90, 70, 140, .12);
+}
+
+.section-head > .btn.ghost:hover {
+  border-color: #fff;
+  box-shadow: 0 6px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .16);
+}
+
+.section-head > .btn.ghost:active {
+  box-shadow: 0 2px 0 rgba(143, 126, 232, .42);
+}
+
+/* ── 时光照片墙 #chapter-wall ─────────────────────────────────── */
+/* 章节顶部铺一层与 Hero 底部同色的暖光，全幅渐隐进纸面，接缝更柔和 */
+#chapter-wall::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 0;
+  width: 100vw;
+  height: clamp(120px, 15vw, 190px);
+  margin-left: -50vw;
+  background: linear-gradient(180deg, #FFF3D6 0%, rgba(255, 243, 214, 0) 100%);
+  pointer-events: none;
+}
+
+#chapter-wall > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 网格：桌面 4 列 / 窄屏 2 列，顶部对齐，列间距 18px；
+   顶部留 12px 给第一排拍立得的纸胶带 */
+.wall-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 18px;
+  padding-top: 12px;
+}
+
+/* 稀疏（只有 1–3 列有照片）：收窄并居中，不留下空列与大片空白 */
+.wall-grid[data-col-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 300px;
+  margin-inline: auto;
+}
+
+.wall-grid[data-col-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 580px;
+  margin-inline: auto;
+}
+
+.wall-grid[data-col-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+/* 列：只负责纵向堆叠与错落留白；视差（inline transform）由 GSAP 写。
+   position: relative 让悬停中的列可以抬到相邻列之上（z-index 仅悬停时生效） */
+.wall-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wall-col:hover,
+.wall-col:focus-within {
+  z-index: 3;
+}
+
+/* 错落：偶数列整体下沉，第 3 列略微下沉，墙面像手贴的一样散开 */
+.wall-col:nth-child(even) {
+  margin-top: 40px;
+}
+
+.wall-col:nth-child(4n+3) {
+  margin-top: 22px;
+}
+
+/* 列内拍立得之间的留白交替错开（偶数张更疏） */
+.wall-col .pola-btn + .pola-btn {
+  margin-top: clamp(20px, 2.6vw, 32px);
+}
+
+.wall-col .pola-btn:nth-child(even) {
+  margin-top: clamp(30px, 4vw, 48px);
+}
+
+/* 悬停/聚焦的拍立得浮到同列其它照片之上 */
+.wall-col .pola-btn:hover,
+.wall-col .pola-btn:focus-visible {
+  z-index: 2;
+}
+
+/* ── 照片墙空状态：居中收窄的虚线贴纸卡 ───────────────────────── */
+.wall-empty {
+  max-width: 620px;
+  margin: clamp(4px, 1vw, 12px) auto 0;
+  padding: clamp(30px, 4.6vw, 48px) clamp(20px, 4vw, 36px);
+  background: linear-gradient(180deg, rgba(255, 253, 249, .94) 0%, rgba(255, 245, 235, .88) 100%);
+  box-shadow: 0 10px 30px rgba(90, 70, 140, .08);
+}
+
+.wall-empty .empty-title {
+  font-size: clamp(20px, 2.4vw, 24px);
+}
+
+.wall-empty .empty-actions {
+  margin-top: 18px;
+}
+
+.wall-empty .empty-actions .btn {
+  min-height: 48px;
+  padding: 11px 28px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+/* ── 照片墙响应式（≤720px）：两列、缩小标题与留白 ───────────────── */
+@media (max-width: 720px) {
+  .home-section {
+    padding: 60px 16px;
+  }
+
+  .section-head {
+    margin-bottom: 24px;
+  }
+
+  .section-eyebrow {
+    margin-bottom: 8px;
+    font-size: 11px;
+  }
+
+  .section-title {
+    letter-spacing: .03em;
+  }
+
+  .section-sub {
+    margin-top: 6px;
+  }
+
+  .section-head > .btn.ghost {
+    min-height: 42px;
+    padding: 8px 18px;
+    font-size: 13.5px;
+  }
+
+  .wall-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wall-grid[data-col-count="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 580px;
+  }
+
+  .wall-col:nth-child(even) {
+    margin-top: 32px;
+  }
+
+  .wall-col:nth-child(4n+3) {
+    margin-top: 16px;
+  }
+
+  .wall-col .pola-btn + .pola-btn {
+    margin-top: 20px;
+  }
+
+  .wall-col .pola-btn:nth-child(even) {
+    margin-top: 30px;
+  }
+
+  .wall-empty {
+    padding: 26px 16px 30px;
   }
 }

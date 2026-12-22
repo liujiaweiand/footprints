@@ -4,9 +4,10 @@
    - el(tag, className, text)
    - polaroid(photo, { list, tilt, float, size }) → button.pola-btn
    - emptyState(illustrationId, title, text, cta) → .empty-state
-   - renderHome(root, { profile, home })：首页长卷第一章「视差封面 Hero」；
-     其余章节（#chapter-wall / #chapter-milestones / #chapter-badges /
-     #chapter-diaries / #chapter-ending）留空占位，由后续任务填充。
+   - renderHome(root, { profile, home })：首页长卷 —— 第一章「视差封面 Hero」
+     （Task 9）+ 第二章「时光照片墙」（Task 10）；其余章节
+     （#chapter-milestones / #chapter-badges / #chapter-diaries /
+     #chapter-ending）留空占位，由后续任务填充。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
@@ -32,6 +33,10 @@
     { sym: "ill-sample-sun", date: "样片", title: "晴天太阳", tilt: 5, distance: 30 },
     { sym: "ill-sample-rainbow", date: "样片", title: "雨后彩虹", tilt: -4, distance: 18 }
   ];
+  /* 照片墙：倾斜角（符号交替，|tilt| ≤ 4）、各列视差振幅（±40–90 交替） */
+  var WALL_TILTS = [-4, 3, -2.5, 4, -3, 2.5];
+  var WALL_PARALLAX_DESKTOP = [60, -70, 80, -50];
+  var WALL_PARALLAX_MOBILE = [50, -60];
 
   function el(tag, className, text) {
     var node = root.document.createElement(tag);
@@ -303,8 +308,83 @@
     return hero;
   }
 
-  /* ── 首页渲染入口：本任务输出 #chapter-hero + 后续章节占位 ───── */
-  var PLACEHOLDER_CHAPTERS = ["chapter-wall", "chapter-milestones", "chapter-badges", "chapter-diaries", "chapter-ending"];
+  /* ── 时光照片墙网格：列数按视口（≤720px 两列 / 否则四列），
+     轮转分列后空列不渲染。每列 .wall-col 承载 data-parallax（GSAP 只写
+     y）与 data-reveal-group（子元素 .pola-btn 错落揭示）；拍立得本身
+     不叠 data-float（R7）。data-col-count = 实际渲染列数，供 CSS 收拢稀疏版式。 */
+  function buildWallGrid(photos) {
+    var L = root.FootprintsLib;
+    var narrow = root.matchMedia ? root.matchMedia("(max-width: 720px)") : null;
+    var cols = narrow && narrow.matches ? 2 : 4;
+    var columns = L.wallColumns(photos, cols);
+    var distances = cols === 2 ? WALL_PARALLAX_MOBILE : WALL_PARALLAX_DESKTOP;
+    var grid = el("div", "wall-grid");
+    var rendered = 0;
+
+    columns.forEach(function (items, colIndex) {
+      if (!items.length) return;
+      rendered += 1;
+      var column = el("div", "wall-col");
+      column.setAttribute("data-parallax", String(distances[colIndex % distances.length]));
+      column.setAttribute("data-reveal-group", "");
+      items.forEach(function (photo, rowIndex) {
+        column.appendChild(polaroid(photo, {
+          list: "wall",
+          tilt: WALL_TILTS[(colIndex + rowIndex) % WALL_TILTS.length],
+          float: false
+        }));
+      });
+      grid.appendChild(column);
+    });
+
+    grid.setAttribute("data-col-count", String(rendered));
+    return grid;
+  }
+
+  /* ── 时光照片墙章节 #chapter-wall ─────────────────────────────── */
+  function buildWall(home) {
+    var photos = home && Array.isArray(home.photos) ? home.photos : [];
+    var section = el("section", "home-section");
+    section.id = "chapter-wall";
+
+    var head = el("header", "section-head");
+    var copy = el("div", "section-head-copy");
+    copy.appendChild(el("p", "eyebrow section-eyebrow", "PHOTO WALL"));
+    copy.appendChild(el("h2", "section-title", "时光照片墙"));
+    var sub = el("p", "section-sub", "把日子一张张贴起来");
+    sub.setAttribute("data-reveal", "");
+    copy.appendChild(sub);
+    head.appendChild(copy);
+
+    var more = el("button", "btn ghost", "查看全部");
+    more.type = "button";
+    more.setAttribute("data-action", "switch-view");
+    more.setAttribute("data-view", "gallery");
+    head.appendChild(more);
+    section.appendChild(head);
+
+    if (photos.length) {
+      section.appendChild(buildWallGrid(photos));
+      return section;
+    }
+
+    var cta = el("button", "btn primary", "放一张新照片");
+    cta.type = "button";
+    cta.setAttribute("data-action", "open-upload");
+    var empty = emptyState(
+      "#ill-frame",
+      "第一张照片，等你来贴",
+      "挑一张最想记住的照片贴上来，这面墙就开始有故事了。",
+      cta
+    );
+    empty.classList.add("wall-empty");
+    empty.setAttribute("data-reveal", "");
+    section.appendChild(empty);
+    return section;
+  }
+
+  /* ── 首页渲染入口：#chapter-hero + #chapter-wall + 后续章节占位 ── */
+  var PLACEHOLDER_CHAPTERS = ["chapter-milestones", "chapter-badges", "chapter-diaries", "chapter-ending"];
 
   function renderHome(rootEl, model) {
     if (!rootEl) return;
@@ -312,9 +392,9 @@
     rootEl.textContent = "";
 
     rootEl.appendChild(buildHero(data.profile, data.home));
+    rootEl.appendChild(buildWall(data.home));
 
-    /* 后续任务填充：照片墙（Task 10）、里程碑（Task 11）、
-       徽章 / 睡前故事 / 结尾（Task 12） */
+    /* 后续任务填充：里程碑（Task 11）、徽章 / 睡前故事 / 结尾（Task 12） */
     PLACEHOLDER_CHAPTERS.forEach(function (id) {
       var section = el("section", "chapter-placeholder");
       section.id = id;
