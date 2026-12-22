@@ -122,6 +122,26 @@
         <circle cx="11" cy="17" r="2.2" />
       </g>
     </symbol>
+
+    <!-- 浮层与上传图标：上传云朵 / 关闭叉 / 加号 / 小相机 -->
+    <symbol id="ico-upload" viewBox="0 0 64 64">
+      <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 47c-6 0-11-4.4-11-10 0-5 4-9.1 9.2-9.7C20.4 21.5 26.3 17 33.4 17c7 0 12.8 4.4 14.9 10.7 6 .4 10.7 4.7 10.7 9.8 0 5.5-5 9.5-11 9.5z" />
+        <path d="M32 43V27M25.5 33.5 32 27l6.5 6.5" />
+      </g>
+    </symbol>
+    <symbol id="ico-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ico-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ico-camera" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.6h5.4L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" />
+        <circle cx="12" cy="13" r="3.4" />
+      </g>
+    </symbol>
   </svg>
 
   <!-- ═══ 登录页 ═══ -->
@@ -195,7 +215,10 @@
 
     <main class="shell-main">
       <section id="view-home" class="view">
-        <div class="empty">长卷加载中</div>
+        <div class="home-loading" role="status" aria-live="polite">
+          <svg class="home-loading-cloud" viewBox="0 0 220 120" aria-hidden="true"><use href="#cloud"></use></svg>
+          <p class="home-loading-text">正在翻开绘本…</p>
+        </div>
       </section>
       <section id="view-timeline" class="view hidden">
         <div class="empty">成长时间轴加载中</div>
@@ -241,6 +264,117 @@
         <path d="M52 10.5c.3 1.9 1.8 3.4 3.7 3.7-1.9.3-3.4 1.8-3.7 3.7-.3-1.9-1.8-3.4-3.7-3.7 1.9-.3 3.4-1.8 3.7-3.7z" fill="#FFFBF5" opacity=".9" />
       </svg>
     </button>
+  </div>
+
+  <!-- ═══ 快捷上传面板（[data-overlay]：.open 显示 / aria-hidden 同步） ═══ -->
+  <div id="quickUpload" class="overlay" data-overlay aria-hidden="true">
+    <div class="overlay-card paper-card quick-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="quickUploadTitle">
+      <header class="overlay-head">
+        <h2 id="quickUploadTitle" class="overlay-title">贴一张新照片</h2>
+      </header>
+
+      <form id="quickForm" class="overlay-form" novalidate>
+        <button type="button" id="quickDropzone" class="quick-dropzone">
+          <span class="quick-drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64"><use href="#ico-upload"></use></svg>
+          </span>
+          <span class="quick-drop-title">点这里选照片，或把照片拖进来</span>
+          <span class="quick-drop-hint">可多选，一次最多 30 张，自动压缩后保存到云端</span>
+        </button>
+        <input type="file" id="quickFiles" accept="image/*" multiple tabindex="-1" aria-hidden="true" />
+
+        <div class="quick-selected">
+          <p id="quickCount" class="quick-count" aria-live="polite">已选 0 张</p>
+          <div id="quickPreview" class="quick-preview"></div>
+        </div>
+
+        <div class="quick-fields">
+          <div class="field">
+            <label for="quickDate">日期</label>
+            <input type="date" id="quickDate" required />
+          </div>
+          <div class="field">
+            <label for="quickCaption">一句话说明</label>
+            <input type="text" id="quickCaption" maxlength="120" placeholder="例如：第一次去公园" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="quickTags">标签</label>
+            <input type="text" id="quickTags" placeholder="走路, 户外, 第一次" autocomplete="off" />
+          </div>
+        </div>
+
+        <div id="quickNotice" class="notice hidden" role="status" aria-live="polite"></div>
+
+        <div class="overlay-actions">
+          <button type="button" class="btn ghost" id="quickCancel" data-overlay-close>取消</button>
+          <button type="submit" class="btn primary" id="quickSubmit">贴进绘本</button>
+        </div>
+      </form>
+
+      <button type="button" class="overlay-close" data-overlay-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══ 编辑器弹窗（里程碑 / 日记；保留全部旧 id） ═══ -->
+  <div id="editorBackdrop" class="overlay" data-overlay aria-hidden="true">
+    <div class="overlay-card paper-card editor-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+      <header class="overlay-head">
+        <h2 id="editorTitle" class="overlay-title">记一笔</h2>
+      </header>
+
+      <form id="editorForm" class="overlay-form" novalidate>
+        <div class="field-row">
+          <div class="field">
+            <label for="entryKind">类型</label>
+            <select id="entryKind">
+              <option value="milestone">里程碑 · 第一次</option>
+              <option value="diary">成长日记</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="entryDate">日期</label>
+            <input type="date" id="entryDate" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="entryTitle">标题</label>
+          <input type="text" id="entryTitle" maxlength="120" placeholder="例如：第一次自己走路" required />
+        </div>
+        <div class="field">
+          <label for="entryContent">内容</label>
+          <textarea id="entryContent" placeholder="今天发生了什么？"></textarea>
+        </div>
+        <div class="field">
+          <label for="entryTags">标签（用逗号分隔）</label>
+          <input type="text" id="entryTags" placeholder="走路, 户外, 第一次" />
+        </div>
+        <div class="field">
+          <label for="entryFiles">照片（可多选，一次最多 30 张，自动压缩后保存到云端）</label>
+          <input type="file" id="entryFiles" accept="image/*" multiple />
+        </div>
+
+        <div id="editorNotice" class="notice hidden" role="status" aria-live="polite"></div>
+
+        <div class="overlay-actions">
+          <button type="button" class="btn ghost" id="editorCancel" data-overlay-close>取消</button>
+          <button type="submit" class="btn primary" id="editorSave">保存记录</button>
+        </div>
+      </form>
+
+      <button type="button" class="overlay-close" data-overlay-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══ 全页拖拽遮罩（z 高于浮层，不参与浮层栈） ═══ -->
+  <div id="dragOverlay" class="drag-overlay" data-overlay aria-hidden="true">
+    <div class="drag-overlay-inner">
+      <svg class="drag-overlay-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-upload"></use></svg>
+      <p class="drag-overlay-text">松开手，把照片贴进绘本</p>
+    </div>
   </div>
 
   <!-- Toast 容器（全局浮层，独立于 #appShell，登录后也可用） -->

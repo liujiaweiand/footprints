@@ -3,8 +3,11 @@
 
   var L = window.FootprintsLib;
   var M = window.FootprintsMotion;
+  var V = window.FootprintsViews;
+  var UI = window.FootprintsUI;
 
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
+  var MAX_FILES_PER_RECORD = 30;
 
   function $(id) { return document.getElementById(id); }
 
@@ -28,13 +31,28 @@
     session: null,
     records: [],
     profile: null,
-    view: "home"
+    view: "home",
+    quickFiles: [],
+    quickUrls: []
   };
+
+  var media = window.FootprintsMedia.create({
+    api: api,
+    getToken: function () { return state.session ? state.session.token : null; },
+    onUnauthorized: handleUnauthorized
+  });
 
   function notice(el, message, kind) {
     if (!el) return;
     el.textContent = message || "";
     el.className = "notice" + (kind ? " " + kind : "") + (message ? "" : " hidden");
+  }
+
+  function todayLocal() {
+    var now = new Date();
+    var month = String(now.getMonth() + 1).padStart(2, "0");
+    var day = String(now.getDate()).padStart(2, "0");
+    return now.getFullYear() + "-" + month + "-" + day;
   }
 
   function userLabel() {
@@ -90,6 +108,19 @@
     loginView.appendChild(inner);
   }
 
+  /* 首页加载态：云朵图标 + 「正在翻开绘本…」（首次数据加载完成前显示） */
+  function renderHomeLoading() {
+    var rootEl = $("view-home");
+    if (!rootEl) return;
+    rootEl.textContent = "";
+    var wrap = V.el("div", "home-loading");
+    wrap.setAttribute("role", "status");
+    wrap.setAttribute("aria-live", "polite");
+    wrap.appendChild(svgUse("cloud", "home-loading-cloud", "0 0 220 120"));
+    wrap.appendChild(V.el("p", "home-loading-text", "正在翻开绘本…"));
+    rootEl.appendChild(wrap);
+  }
+
   function showLogin(message) {
     var shell = $("appShell");
     var loginView = $("loginView");
@@ -140,12 +171,368 @@
     state.session = null;
     state.records = [];
     state.profile = null;
+    if (media && typeof media.revokeAll === "function") media.revokeAll();
+    renderHomeLoading();
     /* 演示模式不触碰这台设备上真实保存的会话 */
     if (!api.isDemo) api.clearSession();
   }
 
-  /* 本任务为空实现；Task 7 接入数据加载与渲染 */
-  async function loadAll() {}
+  /* ── 浮层与快捷上传队列的小工具 ─────────────────────────────── */
+  function hasOpenOverlay() {
+    return !!document.querySelector("[data-overlay].open:not(#dragOverlay)");
+  }
+
+  function closeOpenOverlays() {
+    var open = document.querySelectorAll("[data-overlay].open");
+    for (var i = 0; i < open.length; i += 1) {
+      if (open[i].id === "dragOverlay") continue;
+      UI.closeOverlay(open[i]);
+    }
+    UI.showDragOverlay(false);
+  }
+
+  function revokeQuickUrls() {
+    for (var i = 0; i < state.quickUrls.length; i += 1) {
+      var url = state.quickUrls[i];
+      if (!url) continue;
+      try { URL.revokeObjectURL(url); } catch (error) { /* 忽略 */ }
+    }
+    state.quickUrls = [];
+  }
+
+  function resetQuickFiles() {
+    revokeQuickUrls();
+    state.quickFiles = [];
+    renderQuickPreview();
+  }
+
+  function renderQuickPreview() {
+    var count = $("quickCount");
+    if (count) count.textContent = "已选 " + state.quickFiles.length + " 张";
+    var host = $("quickPreview");
+    if (!host) return;
+    host.textContent = "";
+
+    if (!state.quickFiles.length) {
+      var hint = V.el("p", "quick-empty");
+      hint.appendChild(svgUse("ico-camera", "quick-empty-icon", "0 0 24 24"));
+      hint.appendChild(V.el("span", "", "还没有选照片，点上面的云朵开始吧"));
+      host.appendChild(hint);
+      return;
+    }
+
+    state.quickFiles.forEach(function (file, index) {
+      var card = V.el("figure", "quick-thumb");
+      var img = V.el("img", "quick-thumb-img");
+      img.alt = file && file.name ? file.name : "已选照片";
+      if (state.quickUrls[index]) img.src = state.quickUrls[index];
+      card.appendChild(img);
+
+      var remove = V.el("button", "quick-thumb-remove");
+      remove.type = "button";
+      remove.setAttribute("data-quick-remove", String(index));
+      remove.setAttribute("aria-label", "移除 " + (file && file.name ? file.name : "照片"));
+      remove.appendChild(svgUse("ico-close", "quick-thumb-remove-icon", "0 0 24 24"));
+      card.appendChild(remove);
+      host.appendChild(card);
+    });
+
+    if (state.quickFiles.length < MAX_FILES_PER_RECORD) {
+      var add = V.el("button", "quick-add");
+      add.type = "button";
+      add.setAttribute("data-quick-add", "1");
+      add.setAttribute("aria-label", "继续添加照片");
+      add.appendChild(svgUse("ico-plus", "quick-add-icon", "0 0 24 24"));
+      host.appendChild(add);
+    }
+  }
+
+  function addQuickFiles(fileList) {
+    var files = fileList ? Array.prototype.slice.call(fileList) : [];
+    if (!files.length) return;
+    /* 校验合并后的整批：超 30 张或混入非图片都给出提示且不加入 */
+    var combined = state.quickFiles.concat(files);
+    var check = L.validateUploadBatch(combined);
+    if (!check.ok) {
+      notice($("quickNotice"), check.message, "error");
+      return;
+    }
+    for (var i = 0; i < files.length; i += 1) {
+      var url = "";
+      try {
+        url = URL.createObjectURL(files[i]);
+      } catch (error) {
+        url = "";
+      }
+      state.quickFiles.push(files[i]);
+      state.quickUrls.push(url);
+    }
+    notice($("quickNotice"), "");
+    renderQuickPreview();
+  }
+
+  function removeQuickFile(index) {
+    if (isNaN(index) || index < 0 || index >= state.quickFiles.length) return;
+    var url = state.quickUrls[index];
+    if (url) {
+      try { URL.revokeObjectURL(url); } catch (error) { /* 忽略 */ }
+    }
+    state.quickFiles.splice(index, 1);
+    state.quickUrls.splice(index, 1);
+    renderQuickPreview();
+  }
+
+  function openQuickUpload(opener) {
+    var dateEl = $("quickDate");
+    var captionEl = $("quickCaption");
+    var tagsEl = $("quickTags");
+    var filesEl = $("quickFiles");
+    var submitEl = $("quickSubmit");
+    if (dateEl) dateEl.value = todayLocal();
+    if (captionEl) captionEl.value = "";
+    if (tagsEl) tagsEl.value = "";
+    if (filesEl) filesEl.value = "";
+    if (submitEl) submitEl.disabled = false;
+    notice($("quickNotice"), "");
+    resetQuickFiles();
+    UI.openOverlay("quickUpload", opener);
+  }
+
+  function openEditor(kind, opener) {
+    var kindEl = $("entryKind");
+    if (kindEl) kindEl.value = kind === "milestone" ? "milestone" : "diary";
+    var dateEl = $("entryDate");
+    if (dateEl) dateEl.value = todayLocal();
+    ["entryTitle", "entryContent", "entryTags", "entryFiles"].forEach(function (id) {
+      var node = $(id);
+      if (node) node.value = "";
+    });
+    var saveEl = $("editorSave");
+    if (saveEl) saveEl.disabled = false;
+    notice($("editorNotice"), "");
+    UI.openOverlay("editorBackdrop", opener);
+  }
+
+  /* ── 数据加载与渲染 ─────────────────────────────────────────── */
+  function renderAll() {
+    if (M && typeof M.killAll === "function") M.killAll();
+    var homeRoot = $("view-home");
+    if (homeRoot) {
+      V.renderHome(homeRoot, {
+        profile: state.profile,
+        home: L.pickHomeData(state.records),
+        records: state.records
+      });
+      media.mountLazy(homeRoot);
+    }
+    if (M && typeof M.refresh === "function") M.refresh();
+  }
+
+  async function loadAll() {
+    if (!state.session) return;
+    var token = state.session.token;
+    try {
+      var records = await api.listRecords(token);
+      var profiles = await api.getProfile(token);
+      if (!state.session || state.session.token !== token) return;
+      state.records = Array.isArray(records) ? records : [];
+      state.profile = Array.isArray(profiles) && profiles.length ? profiles[0] : null;
+      notice($("appNotice"), "");
+      renderAll();
+    } catch (error) {
+      if (handleUnauthorized(error)) return;
+      notice($("appNotice"), "读取记录失败：" + api.friendlyError(error, "请稍后重试。"), "error");
+    }
+  }
+
+  function handleUnauthorized(error) {
+    if (!api.isUnauthorized(error)) return false;
+    closeOpenOverlays();
+    resetQuickFiles();
+    notice($("quickNotice"), "");
+    notice($("editorNotice"), "");
+    resetSession();
+    showLogin("登录已过期，请重新登录。");
+    return true;
+  }
+
+  /* ── 快捷上传提交 ───────────────────────────────────────────── */
+  async function submitQuick(event) {
+    if (event) event.preventDefault();
+    if (!state.session) {
+      showLogin("请先登录。");
+      return;
+    }
+    var token = state.session.token;
+    var dateEl = $("quickDate");
+    var date = dateEl ? dateEl.value : "";
+    if (!date) {
+      notice($("quickNotice"), "请选择日期。", "error");
+      if (dateEl) dateEl.focus();
+      return;
+    }
+    if (!state.quickFiles.length) {
+      notice($("quickNotice"), api.ERROR_TEXT.photo_required, "error");
+      return;
+    }
+    var check = L.validateUploadBatch(state.quickFiles);
+    if (!check.ok) {
+      notice($("quickNotice"), check.message, "error");
+      return;
+    }
+    var captionEl = $("quickCaption");
+    var tagsEl = $("quickTags");
+    var caption = captionEl ? captionEl.value.trim() : "";
+    var title = caption || L.defaultPhotoTitle(date);
+    var tags = L.parseTags(tagsEl ? tagsEl.value : "");
+
+    var submitBtn = $("quickSubmit");
+    if (submitBtn) submitBtn.disabled = true;
+    notice($("quickNotice"), "正在贴…", "ok");
+    try {
+      var ids = await media.uploadFiles(state.quickFiles, function (index, total) {
+        notice($("quickNotice"), "正在贴第 " + index + " / " + total + " 张…", "ok");
+      });
+      var saved = await api.createRecord(token, {
+        kind: "photo",
+        title: title,
+        content: "",
+        happenedOn: date,
+        tags: tags,
+        mediaPaths: ids
+      });
+      var created = Array.isArray(saved) ? saved[0] : saved;
+      if (!created || !created.id) throw new Error("保存失败，请检查登录状态后重试。");
+      UI.closeOverlay("quickUpload");
+      resetQuickFiles();
+      notice($("quickNotice"), "");
+      UI.toast("已贴进照片墙");
+      if (M && typeof M.sparkleBurst === "function") M.sparkleBurst($("uploadFab"));
+      await loadAll();
+    } catch (error) {
+      if (handleUnauthorized(error)) return;
+      notice($("quickNotice"), api.friendlyError(error, "保存失败，请稍后重试。"), "error");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  /* ── 编辑器提交 ─────────────────────────────────────────────── */
+  async function submitEditor(event) {
+    if (event) event.preventDefault();
+    if (!state.session) {
+      showLogin("请先登录。");
+      return;
+    }
+    var token = state.session.token;
+    var kindEl = $("entryKind");
+    var kind = kindEl ? kindEl.value : "diary";
+    if (kind !== "milestone" && kind !== "diary") kind = "diary";
+    var dateEl = $("entryDate");
+    var titleEl = $("entryTitle");
+    var contentEl = $("entryContent");
+    var tagsEl = $("entryTags");
+    var filesEl = $("entryFiles");
+    var date = dateEl ? dateEl.value : "";
+    var title = titleEl ? titleEl.value.trim() : "";
+    var content = contentEl ? contentEl.value.trim() : "";
+    var tags = L.parseTags(tagsEl ? tagsEl.value : "");
+    var files = filesEl && filesEl.files ? Array.prototype.slice.call(filesEl.files) : [];
+
+    if (!date) {
+      notice($("editorNotice"), "请选择日期。", "error");
+      if (dateEl) dateEl.focus();
+      return;
+    }
+    if (!title) {
+      notice($("editorNotice"), api.ERROR_TEXT.invalid_title, "error");
+      if (titleEl) titleEl.focus();
+      return;
+    }
+    var check = L.validateUploadBatch(files);
+    if (!check.ok) {
+      notice($("editorNotice"), check.message, "error");
+      return;
+    }
+
+    var saveBtn = $("editorSave");
+    if (saveBtn) saveBtn.disabled = true;
+    notice($("editorNotice"), files.length ? "正在上传照片…" : "正在保存…", "ok");
+    try {
+      var ids = await media.uploadFiles(files, function (index, total) {
+        notice($("editorNotice"), "正在上传第 " + index + " / " + total + " 张…", "ok");
+      });
+      var saved = await api.createRecord(token, {
+        kind: kind,
+        title: title,
+        content: content,
+        happenedOn: date,
+        tags: tags,
+        mediaPaths: ids
+      });
+      var created = Array.isArray(saved) ? saved[0] : saved;
+      if (!created || !created.id) throw new Error("保存失败，请检查登录状态后重试。");
+      UI.closeOverlay("editorBackdrop");
+      UI.toast("记录已保存");
+      await loadAll();
+      switchView(kind === "milestone" ? "timeline" : "diary");
+    } catch (error) {
+      if (handleUnauthorized(error)) return;
+      notice($("editorNotice"), api.friendlyError(error, "保存失败，请稍后重试。"), "error");
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  /* ── 全页拖拽 ───────────────────────────────────────────────── */
+  function dragHasFiles(event) {
+    var dt = event && event.dataTransfer;
+    if (!dt || !dt.types) return false;
+    var types = dt.types;
+    for (var i = 0; i < types.length; i += 1) {
+      if (types[i] === "Files") return true;
+    }
+    return false;
+  }
+
+  function onWindowDragEnter(event) {
+    if (!dragHasFiles(event)) return;
+    if (!state.session) return;
+    if (hasOpenOverlay()) return;
+    UI.showDragOverlay(true);
+  }
+
+  function onWindowDragOver(event) {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      try { event.dataTransfer.dropEffect = "copy"; } catch (error) { /* 忽略 */ }
+    }
+    if (!state.session) return;
+    if (hasOpenOverlay()) return;
+    UI.showDragOverlay(true);
+  }
+
+  function onWindowDragLeave(event) {
+    if (event.relatedTarget === null) UI.showDragOverlay(false);
+  }
+
+  function onWindowDrop(event) {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    UI.showDragOverlay(false);
+    if (!state.session) return;
+    var files = event.dataTransfer ? event.dataTransfer.files : null;
+    if (!files || !files.length) return;
+    if (hasOpenOverlay()) {
+      /* 面板已打开时拖入直接加入队列；编辑器打开时忽略 */
+      var panel = $("quickUpload");
+      if (panel && panel.classList.contains("open")) addQuickFiles(files);
+      return;
+    }
+    openQuickUpload();
+    addQuickFiles(files);
+  }
 
   async function restoreAuth() {
     if (api.isDemo) {
@@ -190,6 +577,8 @@
 
   async function signOut() {
     var token = state.session && state.session.token;
+    closeOpenOverlays();
+    resetQuickFiles();
     resetSession();
     if (M && typeof M.killAll === "function") M.killAll();
     var username = $("username");
@@ -264,14 +653,64 @@
     var password = $("password");
     if (password) password.addEventListener("input", function () { notice($("loginNotice"), ""); });
 
+    var quickForm = $("quickForm");
+    if (quickForm) quickForm.addEventListener("submit", submitQuick);
+
+    var editorForm = $("editorForm");
+    if (editorForm) editorForm.addEventListener("submit", submitEditor);
+
+    var quickDropzone = $("quickDropzone");
+    if (quickDropzone) {
+      quickDropzone.addEventListener("click", function () {
+        var input = $("quickFiles");
+        if (input) input.click();
+      });
+    }
+
+    var quickFiles = $("quickFiles");
+    if (quickFiles) {
+      quickFiles.addEventListener("change", function () {
+        addQuickFiles(quickFiles.files);
+        try { quickFiles.value = ""; } catch (error) { /* 忽略 */ }
+      });
+    }
+
     document.addEventListener("click", function (event) {
       var target = event.target && event.target.closest ? event.target : null;
       if (!target) return;
 
-      var signOutTrigger = target.closest('[data-action="sign-out"]');
-      if (signOutTrigger) {
+      var actionTrigger = target.closest("[data-action]");
+      if (actionTrigger) {
+        var action = actionTrigger.getAttribute("data-action");
+        if (action === "sign-out") {
+          event.preventDefault();
+          signOut();
+          return;
+        }
+        if (action === "open-upload") {
+          event.preventDefault();
+          openQuickUpload(actionTrigger);
+          return;
+        }
+        if (action === "open-editor") {
+          event.preventDefault();
+          openEditor(actionTrigger.getAttribute("data-kind"), actionTrigger);
+          return;
+        }
+      }
+
+      var removeTrigger = target.closest("[data-quick-remove]");
+      if (removeTrigger) {
         event.preventDefault();
-        signOut();
+        removeQuickFile(Number(removeTrigger.getAttribute("data-quick-remove")));
+        return;
+      }
+
+      var addTrigger = target.closest("[data-quick-add]");
+      if (addTrigger) {
+        event.preventDefault();
+        var fileInput = $("quickFiles");
+        if (fileInput) fileInput.click();
         return;
       }
 
@@ -281,6 +720,13 @@
         switchView(viewTrigger.getAttribute("data-view"));
       }
     });
+
+    window.addEventListener("dragenter", onWindowDragEnter);
+    window.addEventListener("dragover", onWindowDragOver);
+    window.addEventListener("dragleave", onWindowDragLeave);
+    window.addEventListener("drop", onWindowDrop);
+
+    UI.initOverlays();
   }
 
   function boot() {
