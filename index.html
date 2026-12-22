@@ -9,6 +9,7 @@
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/shell.css" />
+  <link rel="stylesheet" href="css/home.css" />
 </head>
 <body>
   <!-- 内联插画素材：统一圆润造型、粉彩渐变、1.5–2px 圆头描边 -->
@@ -147,6 +148,55 @@
     </symbol>
     <symbol id="ico-next" viewBox="0 0 24 24">
       <path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+
+    <!-- 首页空态样片插画（方形成片：小熊玩伴 / 晴天太阳 / 雨后彩虹） -->
+    <symbol id="ill-sample-bear" viewBox="0 0 100 100">
+      <rect width="100" height="100" rx="8" fill="#FFE7F1" />
+      <circle cx="29" cy="33" r="11" fill="#FFD97A" stroke="#E6A02E" stroke-width="2.4" />
+      <circle cx="71" cy="33" r="11" fill="#FFD97A" stroke="#E6A02E" stroke-width="2.4" />
+      <circle cx="29" cy="34" r="5" fill="#FFE9C2" />
+      <circle cx="71" cy="34" r="5" fill="#FFE9C2" />
+      <circle cx="50" cy="56" r="26" fill="#FFD97A" stroke="#E6A02E" stroke-width="2.6" />
+      <ellipse cx="50" cy="64" rx="13" ry="10" fill="#FFFBF5" />
+      <circle cx="40" cy="51" r="2.9" fill="#5B4A7A" />
+      <circle cx="60" cy="51" r="2.9" fill="#5B4A7A" />
+      <ellipse cx="50" cy="59" rx="4.2" ry="3.2" fill="#8A5A3C" />
+      <path d="M50 62.2v3.4M50 65.6c-1.6 2.8-5.2 2.8-7 .6M50 65.6c1.6 2.8 5.2 2.8 7 .6" fill="none" stroke="#8A5A3C" stroke-width="2" stroke-linecap="round" />
+      <circle cx="32" cy="62" r="4.4" fill="#FF9DBE" opacity=".55" />
+      <circle cx="68" cy="62" r="4.4" fill="#FF9DBE" opacity=".55" />
+      <path d="M84 14c.3 2.4 2.1 4.2 4.5 4.5-2.4.3-4.2 2.1-4.5 4.5-.3-2.4-2.1-4.2-4.5-4.5 2.4-.3 4.2-2.1 4.5-4.5z" fill="#FFFBF5" opacity=".9" />
+      <path d="M15 78c.24 1.9 1.68 3.34 3.6 3.6-1.92.26-3.36 1.7-3.6 3.6-.24-1.9-1.68-3.34-3.6-3.6 1.92-.26 3.36-1.7 3.6-3.6z" fill="#FFFBF5" opacity=".85" />
+    </symbol>
+    <symbol id="ill-sample-sun" viewBox="0 0 100 100">
+      <rect width="100" height="100" rx="8" fill="#CDEEFF" />
+      <g fill="none" stroke="#FFD97A" stroke-width="5" stroke-linecap="round">
+        <path d="M50 9v8M50 71v8M15 44h8M77 44h8M25.3 19.3l5.7 5.7M69 63l5.7 5.7M74.7 19.3 69 25M31 63l-5.7 5.7" />
+      </g>
+      <circle cx="50" cy="44" r="20" fill="#FFD97A" stroke="#E6A02E" stroke-width="2.4" />
+      <circle cx="43" cy="42" r="2.6" fill="#7A5A3A" />
+      <circle cx="57" cy="42" r="2.6" fill="#7A5A3A" />
+      <path d="M43 49.5c2.2 3.4 5.2 4.6 7 4.6s4.8-1.2 7-4.6" fill="none" stroke="#7A5A3A" stroke-width="2.2" stroke-linecap="round" />
+      <circle cx="38.5" cy="48.5" r="3.2" fill="#FF9DBE" opacity=".55" />
+      <circle cx="61.5" cy="48.5" r="3.2" fill="#FF9DBE" opacity=".55" />
+      <path d="M20 90 C13 90 8.5 85.6 8.5 80 C8.5 74.6 12.8 70.4 18.4 70 C20.6 64 26 60 32.6 60 C39.6 60 45.6 64.2 48 70.4 C50.6 68 54.4 67 57.8 67.6 C63.4 65.6 70 68.4 73.2 74 C80.4 74.2 86.4 78.2 88.8 84 C90.2 84.4 91 86 91 87.4 C91 88.8 90 90 88 90 Z"
+        fill="#FFFBF5" stroke="#9AD8FF" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M84 15c.3 2.2 2 3.9 4.2 4.2-2.2.3-3.9 2-4.2 4.2-.3-2.2-2-3.9-4.2-4.2 2.2-.3 3.9-2 4.2-4.2z" fill="#FFFBF5" opacity=".9" />
+    </symbol>
+    <symbol id="ill-sample-rainbow" viewBox="0 0 100 100">
+      <rect width="100" height="100" rx="8" fill="#FFF3D6" />
+      <g fill="none" stroke-width="6.4" stroke-linecap="round">
+        <path d="M22 74a28 28 0 0 1 56 0" stroke="#FF9DBE" />
+        <path d="M29 74a21 21 0 0 1 42 0" stroke="#FFD97A" />
+        <path d="M36 74a14 14 0 0 1 28 0" stroke="#A9EFD6" />
+        <path d="M43 74a7 7 0 0 1 14 0" stroke="#9AD8FF" />
+      </g>
+      <path d="M10 88 C6 88 3.6 85.4 3.6 82.4 C3.6 79.4 6 77 9.2 77 C10.2 73 13.6 70.2 17.8 70.2 C21.2 70.2 24.4 72 26 74.8 C28.6 73.6 32.2 74.2 34 76.6 C38 76.2 41.4 79.2 41.4 82.6 C41.4 85.6 39 88 36 88 Z"
+        fill="#FFFBF5" stroke="#9AD8FF" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M58 88 C54 88 51.4 85.6 51.4 82.6 C51.4 79.6 53.8 77.2 57 77 C58 73 61.4 70.2 65.6 70.2 C69 70.2 72.2 72 73.8 74.8 C76.4 73.6 80 74.2 81.8 76.6 C85.8 76.2 89.2 79.2 89.2 82.6 C89.2 85.6 86.8 88 83.8 88 Z"
+        fill="#FFFBF5" stroke="#9AD8FF" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M83 14c.3 2.4 2.1 4.2 4.5 4.5-2.4.3-4.2 2.1-4.5 4.5-.3-2.4-2.1-4.2-4.5-4.5 2.4-.3 4.2-2.1 4.5-4.5z" fill="#FFFBF5" opacity=".95" />
+      <path d="M16 22c.24 1.9 1.68 3.34 3.6 3.6-1.92.26-3.36 1.7-3.6 3.6-.24-1.9-1.68-3.34-3.6-3.6 1.92-.26 3.36-1.7 3.6-3.6z" fill="#FFFBF5" opacity=".9" />
     </symbol>
   </svg>
 

@@ -147,6 +147,7 @@
   function switchView(view) {
     if (VIEW_NAMES.indexOf(view) === -1) view = "home";
     state.view = view;
+    if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
     VIEW_NAMES.forEach(function (name) {
       var section = $("view-" + name);
       if (section) section.classList.toggle("hidden", name !== view);
@@ -163,8 +164,13 @@
     }
     if (M && typeof M.killAll === "function") M.killAll();
     var root = $("view-" + view);
+    /* R6：killAll 会打断漂浮 / 视差 / 描画，每次回到首页都重新渲染并重新挂载动效；
+       首次数据加载完成前首页仍是加载态（.home-loading），此时不重建。 */
+    if (view === "home" && state.session && root && !root.querySelector(".home-loading")) {
+      renderHomeView();
+      return;
+    }
     if (root && M && typeof M.viewEnter === "function") M.viewEnter(root);
-    if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
   }
 
   function resetSession() {
@@ -372,18 +378,32 @@
   }
 
   /* ── 数据加载与渲染 ─────────────────────────────────────────── */
-  function renderAll() {
+  /* 每次渲染后接入声明式动效（data-reveal / data-float / data-parallax / …） */
+  function wireMotion(root) {
+    if (!window.FootprintsMotion) return;
+    root.querySelectorAll("[data-reveal-group]").forEach(function (g) { M.reveal(g.children); });
+    root.querySelectorAll("[data-reveal]").forEach(function (el) { M.reveal([el]); });
+    root.querySelectorAll("[data-float]").forEach(function (el) { M.float(el, { y: Number(el.dataset.float) || 8, delay: Math.random() * -3 }); });
+    root.querySelectorAll("[data-parallax]").forEach(function (el) { M.parallax(el, { distance: Number(el.dataset.parallax) || 60 }); });
+    root.querySelectorAll("[data-countup]").forEach(function (el) { M.countUp(el, Number(el.dataset.countup) || 0); });
+    root.querySelectorAll("path[data-draw-path], line[data-draw-path]").forEach(function (p) { M.drawPath(p); });
+  }
+
+  function renderHomeView() {
     if (M && typeof M.killAll === "function") M.killAll();
     var homeRoot = $("view-home");
-    if (homeRoot) {
-      V.renderHome(homeRoot, {
-        profile: state.profile,
-        home: L.pickHomeData(state.records),
-        records: state.records
-      });
-      media.mountLazy(homeRoot);
-    }
+    if (!homeRoot) return;
+    V.renderHome(homeRoot, {
+      profile: state.profile,
+      home: L.pickHomeData(state.records)
+    });
+    media.mountLazy(homeRoot);
+    wireMotion(homeRoot);
     if (M && typeof M.refresh === "function") M.refresh();
+  }
+
+  function renderAll() {
+    renderHomeView();
   }
 
   async function loadAll() {

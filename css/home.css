@@ -1,0 +1,843 @@
+/* ═══════════════════════════════════════════════════════════════
+   home.css — 首页长卷：第一章「视差封面 Hero」（Task 9）
+   + 通用拍立得 .pola 组件、通用空状态 .empty-state（后续章节 / 视图复用）
+   动效约定：GSAP 只写 inline transform（位移）；CSS 侧漂移/闪烁/呼吸/
+   弹跳一律用独立属性（translate / rotate / scale）或放在未被 GSAP
+   接管的子元素上，互不覆盖。
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 首页显示时让外壳主容器铺满整屏（其余视图仍保持 960px 居中） */
+.shell-main:has(> #view-home:not(.hidden)) {
+  width: 100%;
+  max-width: none;
+}
+
+/* 行内 sprite 会在文档最顶部挤出一行高度（~24px），Hero 要贴顶全屏，
+   把 sprite 移出文档流 */
+#sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+#view-home {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 占位章节（Task 10–12 替换为正式章节）：保留滚动空间，
+   使 Hero 视差与「往下翻一页」在长卷完成前即可验证 */
+.chapter-placeholder {
+  min-height: 52svh;
+}
+
+/* ── Hero 容器：全屏天空 ──────────────────────────────────────── */
+.chapter-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: clamp(104px, 14vh, 152px) clamp(18px, 4vw, 48px) clamp(118px, 16vh, 168px);
+  overflow: hidden;
+  background: linear-gradient(180deg, #BFE9FF 0%, #FFE3F0 56%, #FFF3D6 100%);
+}
+
+/* ── 背景层（天空 / 太阳 / 云 / 飞行物 / 星点） ───────────────── */
+.hero-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hero-sun {
+  position: absolute;
+  top: 2%;
+  right: 3%;
+  width: clamp(190px, 26vw, 360px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #FFFBF5 0%, #FFEFA8 24%, rgba(255, 217, 122, .66) 46%, rgba(255, 217, 122, 0) 71%);
+  animation: hero-sun-breathe 7s ease-in-out infinite alternate;
+}
+
+@keyframes hero-sun-breathe {
+  from { scale: .95; opacity: .88; }
+  to { scale: 1.05; opacity: 1; }
+}
+
+/* 云朵：GSAP 视差写 transform，闲置漂移用独立 translate 属性 */
+.hero-cloud {
+  position: absolute;
+  display: block;
+  height: auto;
+  filter: drop-shadow(0 10px 16px rgba(90, 70, 140, .10));
+  animation: hero-cloud-drift 12s ease-in-out infinite alternate;
+}
+
+@keyframes hero-cloud-drift {
+  from { translate: -14px 0; }
+  to { translate: 16px 0; }
+}
+
+/* 远云（data-parallax 30 / 36） */
+.hero-cloud.cloud-far-1 {
+  top: 13%;
+  left: -4%;
+  width: clamp(132px, 15vw, 216px);
+  opacity: .82;
+  animation-duration: 14s;
+}
+
+.hero-cloud.cloud-far-2 {
+  top: 24%;
+  right: -2%;
+  width: clamp(88px, 10vw, 138px);
+  opacity: .68;
+  animation-duration: 11s;
+  animation-delay: -4s;
+}
+
+/* 中云（data-parallax 60 / 54） */
+.hero-cloud.cloud-mid-1 {
+  top: 31%;
+  left: -6%;
+  width: clamp(168px, 19vw, 268px);
+  opacity: .9;
+  animation-duration: 13s;
+  animation-delay: -3s;
+}
+
+.hero-cloud.cloud-mid-2 {
+  top: 9%;
+  right: 21%;
+  width: clamp(112px, 13vw, 188px);
+  opacity: .88;
+  animation-duration: 10s;
+  animation-delay: -6s;
+}
+
+/* 纸飞机 / 热气球（data-parallax 90）：放在顶部天空的空档，不被拍立得遮挡 */
+.hero-plane {
+  position: absolute;
+  top: 12%;
+  left: 33%;
+  width: clamp(56px, 6.5vw, 94px);
+  height: auto;
+  rotate: -6deg;
+  filter: drop-shadow(0 8px 12px rgba(90, 70, 140, .14));
+  animation: hero-plane-bob 6.5s ease-in-out infinite alternate;
+}
+
+@keyframes hero-plane-bob {
+  from { translate: 0 -8px; rotate: -9deg; }
+  to { translate: 8px 10px; rotate: -3deg; }
+}
+
+.hero-balloon {
+  position: absolute;
+  top: 9%;
+  right: 21.5%;
+  width: clamp(66px, 7.5vw, 110px);
+  height: auto;
+  filter: drop-shadow(0 10px 14px rgba(90, 70, 140, .14));
+  animation: hero-balloon-bob 7.5s ease-in-out infinite alternate;
+}
+
+@keyframes hero-balloon-bob {
+  from { translate: 0 -10px; rotate: -3deg; }
+  to { translate: 0 12px; rotate: 3deg; }
+}
+
+/* 近景大云（data-parallax -40 / -52） */
+.hero-cloud.cloud-near-1 {
+  bottom: -5%;
+  left: -8%;
+  width: clamp(228px, 29vw, 410px);
+  opacity: .95;
+  filter: drop-shadow(0 14px 22px rgba(90, 70, 140, .12));
+  animation-duration: 16s;
+  animation-delay: -5s;
+}
+
+.hero-cloud.cloud-near-2 {
+  bottom: 2%;
+  right: -7%;
+  width: clamp(186px, 23vw, 326px);
+  opacity: .92;
+  filter: drop-shadow(0 14px 22px rgba(90, 70, 140, .12));
+  animation-duration: 13s;
+  animation-delay: -8s;
+}
+
+/* 闪烁星点（CSS keyframes：独立 scale / rotate 属性） */
+.hero-star {
+  position: absolute;
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: var(--butter);
+  opacity: .85;
+  filter: drop-shadow(0 0 6px rgba(255, 217, 122, .65));
+  animation: hero-twinkle 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes hero-twinkle {
+  from { opacity: .22; scale: .68; rotate: 0deg; }
+  to { opacity: 1; scale: 1.06; rotate: 24deg; }
+}
+
+.hero-star.tw-1 { top: 15%; left: 6%; width: 20px; height: 20px; animation-duration: 3.1s; }
+.hero-star.tw-2 { top: 8%; left: 42%; width: 13px; height: 13px; color: #FFFBF5; animation-duration: 2.4s; animation-delay: -1.1s; }
+.hero-star.tw-3 { top: 27%; right: 8%; width: 19px; height: 19px; animation-duration: 3.4s; animation-delay: -2s; }
+.hero-star.tw-4 { top: 45%; left: 3%; width: 14px; height: 14px; color: #FFFBF5; animation-duration: 2.7s; animation-delay: -.6s; }
+.hero-star.tw-5 { bottom: 25%; right: 4%; width: 18px; height: 18px; animation-duration: 3.6s; animation-delay: -1.8s; }
+.hero-star.tw-6 { top: 37%; right: 27%; width: 12px; height: 12px; color: #FFFBF5; animation-duration: 2.5s; animation-delay: -1.2s; }
+.hero-star.tw-7 { bottom: 15%; left: 28%; width: 15px; height: 15px; animation-duration: 3.2s; animation-delay: -2.4s; }
+.hero-star.tw-8 { top: 20%; left: 27%; width: 12px; height: 12px; color: #FFFBF5; animation-duration: 2.9s; animation-delay: -.9s; }
+.hero-star.tw-9 { bottom: 33%; left: 14%; width: 14px; height: 14px; color: var(--rose); animation-duration: 3.3s; animation-delay: -1.5s; }
+
+/* ── 内容层 ───────────────────────────────────────────────────── */
+.hero-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 760px);
+  text-align: center;
+}
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 clamp(10px, 2vh, 20px);
+  padding: 6px 18px;
+  border: 1.5px solid rgba(255, 255, 255, .86);
+  border-radius: 999px;
+  background: rgba(255, 251, 245, .62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--plum);
+  font-family: var(--font-round);
+  font-size: clamp(12px, 1.35vw, 14px);
+  font-weight: 700;
+  letter-spacing: .2em;
+  line-height: 1.5;
+  box-shadow: 0 6px 16px rgba(90, 70, 140, .10);
+}
+
+/* 宝宝名：超大文楷 + 柔和梅紫渐变字 + 手绘下划线 */
+.hero-name {
+  position: relative;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(56px, 10vw, 112px);
+  line-height: 1.12;
+  letter-spacing: .04em;
+  color: var(--ink);
+  text-shadow: 0 3px 0 rgba(255, 255, 255, .6), 0 16px 34px rgba(90, 70, 140, .18);
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .hero-name {
+    background: linear-gradient(180deg, #6A539F 0%, #43365C 56%, #5B478E 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 3px 0 rgba(255, 255, 255, .55)) drop-shadow(0 14px 24px rgba(90, 70, 140, .16));
+  }
+}
+
+.hero-underline {
+  display: block;
+  width: min(88%, 400px);
+  height: clamp(14px, 2.2vw, 26px);
+  margin: clamp(2px, .6vh, 8px) auto 0;
+  overflow: visible;
+}
+
+.hero-underline-main,
+.hero-underline-sub {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.hero-underline-main {
+  stroke: var(--rose);
+  stroke-width: 7px;
+}
+
+.hero-underline-sub {
+  stroke: var(--coral);
+  stroke-width: 4px;
+  opacity: .8;
+}
+
+.hero-tagline {
+  margin: clamp(8px, 1.6vh, 16px) 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(17px, 2.1vw, 23px);
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* 信息行：出生日期 + 已陪伴 N 天 */
+.hero-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  margin: clamp(12px, 2vh, 18px) 0 0;
+  padding: 6px 20px;
+  border: 1.5px solid rgba(255, 255, 255, .9);
+  border-radius: 999px;
+  background: rgba(255, 251, 245, .78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(90, 70, 140, .10);
+  color: var(--plum);
+  font-family: var(--font-round);
+  font-size: clamp(12.5px, 1.3vw, 15px);
+  font-weight: 700;
+  letter-spacing: .05em;
+  line-height: 1.55;
+}
+
+/* CTA 行 */
+.hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 14px;
+  margin-top: clamp(20px, 3.4vh, 32px);
+}
+
+.hero-cta .btn {
+  min-height: 52px;
+  padding: 12px 30px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.hero-cta .btn.primary {
+  box-shadow: 0 5px 0 var(--rose-deep), 0 14px 26px rgba(224, 106, 168, .28);
+}
+
+.hero-cta .btn.primary:hover {
+  box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+}
+
+.hero-cta .btn.primary:active {
+  box-shadow: 0 2px 0 var(--rose-deep);
+}
+
+/* 次按钮：lavender → sky 粉彩渐变 */
+.hero-cta .btn.ghost {
+  border-color: #fff;
+  background: linear-gradient(135deg, #EFEBFF 0%, var(--sky-soft) 100%);
+  color: var(--ink);
+  box-shadow: 0 5px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .14);
+}
+
+.hero-cta .btn.ghost:hover {
+  border-color: #fff;
+  box-shadow: 0 7px 0 rgba(143, 126, 232, .42), 0 16px 26px rgba(90, 70, 140, .16);
+}
+
+.hero-cta .btn.ghost:active {
+  box-shadow: 0 2px 0 rgba(143, 126, 232, .42);
+}
+
+/* 空态虚线标签 */
+.hero-samples {
+  margin: clamp(16px, 2.4vh, 24px) 0 0;
+  padding: 6px 18px;
+  border: 2px dashed var(--rose);
+  border-radius: 999px;
+  background: rgba(255, 251, 245, .72);
+  color: var(--ink-soft);
+  font-family: var(--font-round);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.5;
+}
+
+/* ── 漂浮拍立得簇（桌面：绝对四散；槽位承载视差，figure 承载漂浮） ── */
+.hero-polaroids {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.hero-pola-slot {
+  position: absolute;
+  width: clamp(112px, 12vw, 172px);
+  pointer-events: auto;
+}
+
+.hero-pola-slot:hover {
+  z-index: 4;
+}
+
+.hero-pola-slot.slot-1 {
+  top: 15%;
+  left: 4%;
+  width: clamp(118px, 12.5vw, 176px);
+}
+
+.hero-pola-slot.slot-2 {
+  top: 12%;
+  right: 5%;
+  width: clamp(126px, 13vw, 186px);
+}
+
+.hero-pola-slot.slot-3 {
+  bottom: 17%;
+  left: 8%;
+  width: clamp(108px, 11.5vw, 162px);
+}
+
+.hero-pola-slot.slot-4 {
+  bottom: 13%;
+  right: 7%;
+  width: clamp(118px, 12.5vw, 172px);
+}
+
+.hero-pola-slot.slot-5 {
+  top: 8%;
+  left: 23%;
+  width: clamp(94px, 9.5vw, 136px);
+}
+
+/* ── 拍立得组件（Task 9 起全站复用：首页 / 照片墙 / 相册） ────── */
+.pola-btn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .34s var(--ease-spring);
+}
+
+/* 悬停/聚焦：按钮整体抬起缩放，并以反向旋转抵消拍立得倾斜（摆正）。
+   位移留在按钮上，不与 figure 上的 GSAP inline transform 抢占 */
+.pola-btn:hover,
+.pola-btn:focus-visible {
+  transform: translateY(-6px) scale(1.04) rotate(calc(var(--tilt, 0deg) * -1));
+}
+
+.pola-btn:focus-visible {
+  outline: 3px solid rgba(143, 126, 232, .6);
+  outline-offset: 4px;
+}
+
+.pola {
+  position: relative;
+  width: var(--pola-w, 100%);
+  margin: 0;
+  padding: 8px 8px 0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF8 100%);
+  box-shadow: 0 4px 0 rgba(180, 160, 220, .26), 0 16px 30px rgba(90, 70, 140, .20);
+  transform: rotate(var(--tilt, 0deg));
+  transition: box-shadow .3s ease;
+}
+
+.pola-btn:hover .pola,
+.pola-btn:focus-visible .pola {
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .30), 0 24px 40px rgba(90, 70, 140, .28);
+}
+
+.pola-sample {
+  cursor: default;
+}
+
+/* 纸胶带：斜贴粉彩条纹 */
+.pola-tape {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  z-index: 2;
+  width: 44%;
+  max-width: 84px;
+  height: 20px;
+  margin-left: -22%;
+  rotate: -3deg;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, rgba(255, 157, 190, .88) 0 6px, rgba(255, 224, 236, .92) 6px 12px);
+  box-shadow: 0 2px 4px rgba(90, 70, 140, .18);
+  opacity: .92;
+}
+
+/* 照片区域：正方形，未加载时显示粉彩骨架微光 */
+.pola img,
+.pola-ill {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 5px;
+  background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 55%, var(--lavender) 100%);
+  background-size: 170% 170%;
+  object-fit: cover;
+}
+
+.pola img.is-loaded {
+  background: var(--cream);
+}
+
+.pola img:not(.is-loaded) {
+  animation: pola-shimmer 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes pola-shimmer {
+  from { background-position: 0% 0%; }
+  to { background-position: 100% 100%; }
+}
+
+.pola-ill {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 100%);
+}
+
+.pola-ill-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pola-sample .pola-ill {
+  opacity: .85;
+}
+
+/* 图注：日期 + 标题（标题为空时只渲染日期） */
+.pola-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 42px;
+  padding: 8px 4px 9px;
+  text-align: center;
+}
+
+.pola-date {
+  font-family: var(--font-round);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.4;
+  color: var(--plum);
+}
+
+.pola-title {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 底部滚动提示 ─────────────────────────────────────────────── */
+/* 提示盒向上留出 15vh 的透明占位（内容贴底）：这样 GSAP reveal 的
+   「top 85%」触发器在任意视口高度下都能在首屏立即命中，不会因提示
+   位于 85% 线以下而延迟到用户滚动后才浮现 */
+.scroll-hint {
+  position: absolute;
+  right: 0;
+  bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding-top: 15vh;
+  color: var(--plum);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.scroll-hint-arrow {
+  display: block;
+  width: 22px;
+  height: 22px;
+  animation: scroll-hint-bounce 1.6s ease-in-out infinite;
+}
+
+@keyframes scroll-hint-bounce {
+  0%, 100% { transform: translateY(0); opacity: .7; }
+  50% { transform: translateY(7px); opacity: 1; }
+}
+
+/* ── 通用空状态（emptyState builder；后续章节与视图复用） ────── */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 20px;
+  border: 2px dashed var(--rose);
+  border-radius: var(--radius-md);
+  background: rgba(255, 251, 245, .72);
+  text-align: center;
+}
+
+.empty-art {
+  width: clamp(110px, 22vw, 152px);
+  margin-bottom: 6px;
+}
+
+.empty-art-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  filter: drop-shadow(0 8px 14px rgba(90, 70, 140, .12));
+}
+
+.empty-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.empty-text {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* ── 中屏（≤900px）：拍立得从四散改为居中扇形排列 ─────────────── */
+@media (max-width: 900px) {
+  .hero-polaroids {
+    position: static;
+    inset: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    margin-top: clamp(20px, 4vh, 34px);
+    pointer-events: auto;
+  }
+
+  .hero-pola-slot,
+  .hero-pola-slot.slot-1,
+  .hero-pola-slot.slot-2,
+  .hero-pola-slot.slot-3,
+  .hero-pola-slot.slot-4,
+  .hero-pola-slot.slot-5 {
+    position: static;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: clamp(98px, 15.5vw, 150px);
+    margin-left: -12px;
+  }
+
+  .hero-pola-slot:first-child {
+    margin-left: 0;
+  }
+
+  .hero-pola-slot:hover {
+    z-index: auto;
+  }
+}
+
+/* ── 窄屏（≤720px）：缩小字号与拍立得，堆叠居中 ───────────────── */
+@media (max-width: 720px) {
+  .chapter-hero {
+    padding: calc(96px + env(safe-area-inset-top, 0px)) 16px calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .hero-eyebrow {
+    margin-bottom: 10px;
+    padding: 5px 13px;
+    font-size: 11px;
+    letter-spacing: .14em;
+  }
+
+  .hero-name {
+    letter-spacing: .02em;
+  }
+
+  .hero-underline {
+    width: min(88%, 300px);
+  }
+
+  .hero-tagline {
+    font-size: 16.5px;
+    letter-spacing: .05em;
+  }
+
+  .hero-meta {
+    padding: 5px 15px;
+    font-size: 12px;
+    letter-spacing: .03em;
+  }
+
+  .hero-cta {
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .hero-cta .btn {
+    min-height: 48px;
+    padding: 10px 22px;
+    font-size: 15px;
+  }
+
+  .hero-samples {
+    margin-top: 16px;
+    padding: 5px 14px;
+    font-size: 12px;
+  }
+
+  .hero-polaroids {
+    margin-top: 22px;
+  }
+
+  .hero-pola-slot,
+  .hero-pola-slot.slot-1,
+  .hero-pola-slot.slot-2,
+  .hero-pola-slot.slot-3,
+  .hero-pola-slot.slot-4,
+  .hero-pola-slot.slot-5 {
+    width: clamp(64px, 19.5vw, 106px);
+    margin-left: -16px;
+  }
+
+  .hero-pola-slot:first-child {
+    margin-left: 0;
+  }
+
+  .pola {
+    padding: 5px 5px 0;
+    border-radius: 8px;
+  }
+
+  .pola-tape {
+    top: -7px;
+    height: 13px;
+  }
+
+  .pola-cap {
+    min-height: 0;
+    padding: 5px 2px 6px;
+  }
+
+  .pola-date {
+    font-size: 8.5px;
+    letter-spacing: .04em;
+  }
+
+  .pola-title {
+    font-size: 9.5px;
+  }
+
+  .scroll-hint {
+    position: static;
+    margin-top: clamp(14px, 3vh, 24px);
+    padding-top: 0;
+    font-size: 12px;
+  }
+
+  .hero-sun {
+    top: 1%;
+    right: -14%;
+    width: 196px;
+  }
+
+  .hero-cloud.cloud-far-1 { top: 10%; left: -10%; width: 132px; }
+
+  .hero-cloud.cloud-far-2,
+  .hero-cloud.cloud-mid-2 {
+    display: none;
+  }
+
+  .hero-cloud.cloud-mid-1 { top: 30%; left: -14%; width: 150px; }
+  .hero-cloud.cloud-near-1 { bottom: 12%; left: -18%; width: 210px; }
+  .hero-cloud.cloud-near-2 { bottom: 20%; right: -16%; width: 168px; opacity: .8; }
+
+  .hero-plane {
+    top: 8%;
+    left: 5%;
+    width: 54px;
+  }
+
+  .hero-balloon {
+    top: 9%;
+    right: 7%;
+    width: 56px;
+  }
+
+  .hero-star.tw-4,
+  .hero-star.tw-6,
+  .hero-star.tw-8,
+  .hero-star.tw-9 {
+    display: none;
+  }
+}
+
+/* ── 减少动效：关闭全部 Hero CSS 动画，元素保持静态可见 ────────── */
+@media (prefers-reduced-motion: reduce) {
+  .hero-sun,
+  .hero-cloud,
+  .hero-plane,
+  .hero-balloon,
+  .hero-star,
+  .scroll-hint-arrow,
+  .pola img:not(.is-loaded) {
+    animation: none !important;
+  }
+
+  .hero-cta .btn,
+  .pola-btn,
+  .pola {
+    transition: none !important;
+  }
+}

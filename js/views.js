@@ -1,14 +1,37 @@
 /* ═══════════════════════════════════════════════════════════════
    views.js — 视图渲染（window.FootprintsViews）
-   本任务提供：el(tag, className, text) 与临时 renderHome(root, model)
-   （「记录列表（临时）」+ 两个临时入口按钮 + 每条记录一行），
-   Task 9 会用正式首页长卷替换 renderHome；polaroid / emptyState 也由后续任务追加。
+   Task 9 提供：
+   - el(tag, className, text)
+   - polaroid(photo, { list, tilt, float, size }) → button.pola-btn
+   - emptyState(illustrationId, title, text, cta) → .empty-state
+   - renderHome(root, { profile, home })：首页长卷第一章「视差封面 Hero」；
+     其余章节（#chapter-wall / #chapter-milestones / #chapter-badges /
+     #chapter-diaries / #chapter-ending）留空占位，由后续任务填充。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
 
-  var KIND_LABELS = { photo: "照片", milestone: "里程碑", diary: "日记" };
+  var SVG_NS = "http://www.w3.org/2000/svg";
+
+  var HERO_CLOUDS = [
+    { cls: "hero-cloud cloud-far-1", sym: "cloud", box: "0 0 220 120", distance: 30 },
+    { cls: "hero-cloud cloud-far-2", sym: "cloud-wisp", box: "0 0 160 80", distance: 36 },
+    { cls: "hero-cloud cloud-mid-1", sym: "cloud", box: "0 0 220 120", distance: 60 },
+    { cls: "hero-cloud cloud-mid-2", sym: "cloud-wisp", box: "0 0 160 80", distance: 54 },
+    { cls: "hero-plane", sym: "plane", box: "0 0 120 100", distance: 90 },
+    { cls: "hero-balloon", sym: "balloon", box: "0 0 120 160", distance: 90 },
+    { cls: "hero-cloud cloud-near-1", sym: "cloud", box: "0 0 220 120", distance: -40 },
+    { cls: "hero-cloud cloud-near-2", sym: "cloud-wisp", box: "0 0 160 80", distance: -52 }
+  ];
+  var HERO_STAR_COUNT = 9;
+  var HERO_TILTS = [-6, 5, -4, 6, -5];
+  var HERO_PARALLAX = [22, 34, 16, 28, 20];
+  var HERO_SAMPLES = [
+    { sym: "ill-sample-bear", date: "样片", title: "小熊玩伴", tilt: -5, distance: 22 },
+    { sym: "ill-sample-sun", date: "样片", title: "晴天太阳", tilt: 5, distance: 30 },
+    { sym: "ill-sample-rainbow", date: "样片", title: "雨后彩虹", tilt: -4, distance: 18 }
+  ];
 
   function el(tag, className, text) {
     var node = root.document.createElement(tag);
@@ -17,95 +40,293 @@
     return node;
   }
 
-  /* 兜底：未传 records 时，从 home（pickHomeData 结果）里去重还原记录 */
-  function recordsFromHome(home) {
-    var data = home || {};
-    var seen = {};
-    var out = [];
-    function collect(list) {
-      var items = Array.isArray(list) ? list : [];
-      for (var i = 0; i < items.length; i += 1) {
-        var item = items[i];
-        var record = item && item.record ? item.record : item;
-        if (!record || typeof record !== "object") continue;
-        var key = record.id || ("__row_" + out.length);
-        if (seen[key]) continue;
-        seen[key] = true;
-        out.push(record);
-      }
-    }
-    collect(data.photos);
-    collect(data.milestones);
-    collect(data.diaries);
-    return out;
+  function svgNode(tag, className, viewBox) {
+    var node = root.document.createElementNS(SVG_NS, tag);
+    if (className) node.setAttribute("class", className);
+    if (viewBox) node.setAttribute("viewBox", viewBox);
+    return node;
   }
 
-  /* 临时首屏列表（Task 9 替换为正式 renderHome(root, { profile, home })） */
+  function svgUse(symbolId, className, viewBox) {
+    var svg = svgNode("svg", className, viewBox);
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var use = svgNode("use");
+    use.setAttribute("href", "#" + symbolId);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  /* 本地日期 YYYY-MM-DD（供 daysTogether 计算陪伴天数） */
+  function todayLocal() {
+    var now = new Date();
+    var month = String(now.getMonth() + 1).padStart(2, "0");
+    var day = String(now.getDate()).padStart(2, "0");
+    return now.getFullYear() + "-" + month + "-" + day;
+  }
+
+  /* ── 拍立得：外层 button.pola-btn（开观片器）+ figure.pola ─────
+     photo: { record, mediaId }
+     opts: { list="wall", tilt=0, float=false, size } */
+  function polaroid(photo, options) {
+    var opts = options || {};
+    var list = opts.list || "wall";
+    var rawTilt = Number(opts.tilt);
+    var tilt = isFinite(rawTilt) ? rawTilt : 0;
+    var float = !!opts.float;
+    var item = photo || {};
+    var record = item.record || {};
+    var mediaId = item.mediaId ? String(item.mediaId) : "";
+    var title = record.title ? String(record.title) : "";
+    var L = root.FootprintsLib;
+    var dateText = L && typeof L.formatDate === "function"
+      ? L.formatDate(record.happened_on)
+      : String(record.happened_on || "");
+
+    var btn = el("button", "pola-btn");
+    btn.type = "button";
+    btn.setAttribute("data-action", "open-lightbox");
+    btn.setAttribute("data-list", list);
+    btn.setAttribute("data-media-id", mediaId);
+    btn.setAttribute("data-record-id", record.id ? String(record.id) : "");
+    btn.style.setProperty("--tilt", tilt + "deg");
+
+    var fig = el("figure", "pola");
+    fig.style.setProperty("--tilt", tilt + "deg");
+    fig.setAttribute("data-tilt", String(tilt));
+    if (opts.size !== undefined && opts.size !== null && opts.size !== "") {
+      fig.style.setProperty("--pola-w", typeof opts.size === "number" ? opts.size + "px" : String(opts.size));
+    }
+    if (float) fig.setAttribute("data-float", "8");
+
+    var tape = el("span", "pola-tape");
+    tape.setAttribute("aria-hidden", "true");
+    fig.appendChild(tape);
+
+    var img = el("img", "pola-img");
+    img.setAttribute("alt", title);
+    img.setAttribute("data-media-id", mediaId);
+    img.setAttribute("data-variant", "thumb");
+    img.setAttribute("loading", "lazy");
+    img.setAttribute("draggable", "false");
+    fig.appendChild(img);
+
+    var cap = el("figcaption", "pola-cap");
+    cap.appendChild(el("span", "pola-date", dateText));
+    if (title) cap.appendChild(el("span", "pola-title", title));
+    fig.appendChild(cap);
+
+    btn.appendChild(fig);
+    return btn;
+  }
+
+  /* ── 空状态：插画 + 标题 + 文案 + 可选 CTA（元素或元素数组） ──── */
+  function emptyState(illustrationId, title, text, cta) {
+    var wrap = el("div", "empty-state");
+    if (illustrationId) {
+      var art = el("div", "empty-art");
+      art.setAttribute("aria-hidden", "true");
+      /* 允许调用方传 "ill-frame" 或 "#ill-frame" 两种写法 */
+      art.appendChild(svgUse(String(illustrationId).replace(/^#/, ""), "empty-art-svg", "0 0 100 100"));
+      wrap.appendChild(art);
+    }
+    if (title) wrap.appendChild(el("h3", "empty-title", title));
+    if (text) wrap.appendChild(el("p", "empty-text", text));
+    var actions = el("div", "empty-actions");
+    if (cta && cta.nodeType === 1) {
+      actions.appendChild(cta);
+    } else if (Array.isArray(cta)) {
+      cta.forEach(function (node) {
+        if (node && node.nodeType === 1) actions.appendChild(node);
+      });
+    }
+    if (actions.childNodes.length) wrap.appendChild(actions);
+    return wrap;
+  }
+
+  /* ── Hero：背景层（太阳 / 视差云与飞行物 / 闪烁星点） ─────────── */
+  function buildHeroSky() {
+    var sky = el("div", "hero-sky");
+    sky.setAttribute("aria-hidden", "true");
+    sky.appendChild(el("div", "hero-sun"));
+    HERO_CLOUDS.forEach(function (spec) {
+      var svg = svgUse(spec.sym, spec.cls, spec.box);
+      svg.setAttribute("data-parallax", String(spec.distance));
+      sky.appendChild(svg);
+    });
+    for (var i = 1; i <= HERO_STAR_COUNT; i += 1) {
+      sky.appendChild(svgUse("spark", "hero-star twinkle tw-" + i, "0 0 24 24"));
+    }
+    return sky;
+  }
+
+  /* 空态样片拍立得（插画 symbol 代替照片，不可点击） */
+  function samplePolaroid(spec) {
+    var fig = el("figure", "pola pola-sample");
+    fig.style.setProperty("--tilt", spec.tilt + "deg");
+    fig.setAttribute("data-tilt", String(spec.tilt));
+    fig.setAttribute("data-float", "6");
+
+    var tape = el("span", "pola-tape");
+    tape.setAttribute("aria-hidden", "true");
+    fig.appendChild(tape);
+
+    var ill = el("div", "pola-ill");
+    ill.appendChild(svgUse(spec.sym, "pola-ill-svg", "0 0 100 100"));
+    fig.appendChild(ill);
+
+    var cap = el("figcaption", "pola-cap");
+    cap.appendChild(el("span", "pola-date", spec.date));
+    if (spec.title) cap.appendChild(el("span", "pola-title", spec.title));
+    fig.appendChild(cap);
+    return fig;
+  }
+
+  /* 漂浮拍立得簇：槽位承载视差（data-parallax），内层 figure 承载漂浮
+     （data-float）—— 两者绝不同元素（R7） */
+  function buildHeroPolaroids(photos) {
+    var cluster = el("div", "hero-polaroids");
+    if (photos.length) {
+      photos.slice(0, 5).forEach(function (photo, index) {
+        var slot = el("div", "hero-pola-slot slot-" + (index + 1));
+        slot.setAttribute("data-parallax", String(HERO_PARALLAX[index % HERO_PARALLAX.length]));
+        slot.appendChild(polaroid(photo, {
+          list: "wall",
+          tilt: HERO_TILTS[index % HERO_TILTS.length],
+          float: true
+        }));
+        cluster.appendChild(slot);
+      });
+      return cluster;
+    }
+    cluster.className = "hero-polaroids hero-polaroids-samples";
+    HERO_SAMPLES.forEach(function (spec, index) {
+      var slot = el("div", "hero-pola-slot slot-" + (index + 1));
+      slot.setAttribute("data-parallax", String(spec.distance));
+      slot.appendChild(samplePolaroid(spec));
+      cluster.appendChild(slot);
+    });
+    return cluster;
+  }
+
+  /* ── Hero 章节 #chapter-hero ─────────────────────────────────── */
+  function buildHero(profile, home) {
+    var L = root.FootprintsLib;
+    var babyName = profile && profile.baby_name ? String(profile.baby_name).trim() : "";
+    var birthDate = profile && profile.birth_date ? String(profile.birth_date) : "";
+    var photos = home && Array.isArray(home.photos) ? home.photos : [];
+    var dateText = L && typeof L.formatDate === "function" ? L.formatDate(birthDate) : birthDate;
+    var days = birthDate && L && typeof L.daysTogether === "function"
+      ? L.daysTogether(birthDate, todayLocal())
+      : null;
+
+    var hero = el("section", "chapter-hero");
+    hero.id = "chapter-hero";
+    hero.setAttribute("data-parallax-scope", "");
+    hero.appendChild(buildHeroSky());
+
+    var content = el("div", "hero-content");
+
+    var eyebrow = el("p", "eyebrow hero-eyebrow", "footprints · 宝宝成长绘本");
+    eyebrow.setAttribute("data-reveal", "");
+    content.appendChild(eyebrow);
+
+    var name = el("h1", "hero-name");
+    name.setAttribute("data-reveal", "");
+    name.appendChild(root.document.createTextNode(babyName || "我们的宝贝"));
+    var underline = svgNode("svg", "hero-underline", "0 0 300 28");
+    underline.setAttribute("aria-hidden", "true");
+    underline.setAttribute("preserveAspectRatio", "none");
+    underline.setAttribute("focusable", "false");
+    var lineMain = svgNode("path", "hero-underline-main");
+    lineMain.setAttribute("d", "M8 19 C 52 7, 104 25, 156 15 S 250 7, 292 17");
+    lineMain.setAttribute("data-draw-path", "");
+    underline.appendChild(lineMain);
+    var lineSub = svgNode("path", "hero-underline-sub");
+    lineSub.setAttribute("d", "M30 25 C 92 18, 190 25, 270 21");
+    lineSub.setAttribute("data-draw-path", "");
+    underline.appendChild(lineSub);
+    name.appendChild(underline);
+    content.appendChild(name);
+
+    var tagline = el("p", "hero-tagline", babyName ? babyName + "，一步一步长大" : "一步一步，记下你的成长");
+    tagline.setAttribute("data-reveal", "");
+    content.appendChild(tagline);
+
+    var metaText;
+    if (birthDate) {
+      metaText = "出生于 " + dateText + (typeof days === "number" ? " · 已陪伴 " + days + " 天" : "");
+    } else {
+      metaText = "那些细小的第一次，值得被好好保存。";
+    }
+    var meta = el("p", "hero-meta", metaText);
+    meta.setAttribute("data-reveal", "");
+    content.appendChild(meta);
+
+    var cta = el("div", "hero-cta");
+    cta.setAttribute("data-reveal", "");
+    var uploadBtn = el("button", "btn primary", "放一张新照片");
+    uploadBtn.type = "button";
+    uploadBtn.setAttribute("data-action", "open-upload");
+    cta.appendChild(uploadBtn);
+    var galleryBtn = el("button", "btn ghost", "翻开相册");
+    galleryBtn.type = "button";
+    galleryBtn.setAttribute("data-action", "switch-view");
+    galleryBtn.setAttribute("data-view", "gallery");
+    cta.appendChild(galleryBtn);
+    content.appendChild(cta);
+
+    if (!photos.length) {
+      content.appendChild(el("p", "hero-samples", "你的第一张照片会贴在这里"));
+    }
+
+    hero.appendChild(content);
+    hero.appendChild(buildHeroPolaroids(photos));
+
+    var hint = el("div", "scroll-hint");
+    hint.setAttribute("data-reveal", "");
+    hint.appendChild(el("span", "scroll-hint-text", "往下翻一页"));
+    var arrow = svgNode("svg", "scroll-hint-arrow", "0 0 24 24");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.setAttribute("focusable", "false");
+    var arrowPath = svgNode("path");
+    arrowPath.setAttribute("d", "M5.5 9.5 12 16l6.5-6.5");
+    arrowPath.setAttribute("fill", "none");
+    arrowPath.setAttribute("stroke", "currentColor");
+    arrowPath.setAttribute("stroke-width", "2.4");
+    arrowPath.setAttribute("stroke-linecap", "round");
+    arrowPath.setAttribute("stroke-linejoin", "round");
+    arrow.appendChild(arrowPath);
+    hint.appendChild(arrow);
+    hero.appendChild(hint);
+
+    return hero;
+  }
+
+  /* ── 首页渲染入口：本任务输出 #chapter-hero + 后续章节占位 ───── */
+  var PLACEHOLDER_CHAPTERS = ["chapter-wall", "chapter-milestones", "chapter-badges", "chapter-diaries", "chapter-ending"];
+
   function renderHome(rootEl, model) {
     if (!rootEl) return;
     var data = model || {};
-    var L = root.FootprintsLib;
-    var records = Array.isArray(data.records) ? data.records.slice() : recordsFromHome(data.home);
-    if (L && typeof L.sortByDateDesc === "function") records = L.sortByDateDesc(records);
-
     rootEl.textContent = "";
-    var wrap = el("div", "home-temp");
-    wrap.appendChild(el("h2", "home-temp-title", "记录列表（临时）"));
 
-    var actions = el("div", "home-temp-actions");
-    var milestoneBtn = el("button", "btn primary", "记录里程碑");
-    milestoneBtn.type = "button";
-    milestoneBtn.setAttribute("data-action", "open-editor");
-    milestoneBtn.setAttribute("data-kind", "milestone");
-    actions.appendChild(milestoneBtn);
-    var diaryBtn = el("button", "btn ghost", "写一篇");
-    diaryBtn.type = "button";
-    diaryBtn.setAttribute("data-action", "open-editor");
-    diaryBtn.setAttribute("data-kind", "diary");
-    actions.appendChild(diaryBtn);
-    wrap.appendChild(actions);
+    rootEl.appendChild(buildHero(data.profile, data.home));
 
-    if (!records.length) {
-      wrap.appendChild(el("div", "empty", "还没有记录，先贴一张照片或写一篇日记吧。"));
-      rootEl.appendChild(wrap);
-      return;
-    }
-
-    var list = el("ul", "home-temp-list");
-    records.forEach(function (record) {
-      if (!record) return;
-      var row = el("li", "home-temp-row");
-      var mediaPaths = Array.isArray(record.media_paths) ? record.media_paths : [];
-      var firstMediaId = mediaPaths.length ? mediaPaths[0] : "";
-      if (firstMediaId) {
-        var thumbBtn = el("button", "home-temp-thumb");
-        thumbBtn.type = "button";
-        thumbBtn.setAttribute("data-action", "open-lightbox");
-        thumbBtn.setAttribute("data-list", "record");
-        thumbBtn.setAttribute("data-record-id", record.id || "");
-        var img = el("img");
-        img.alt = record.title || "成长照片";
-        img.setAttribute("data-media-id", firstMediaId);
-        img.setAttribute("data-variant", "thumb");
-        img.setAttribute("loading", "lazy");
-        thumbBtn.appendChild(img);
-        row.appendChild(thumbBtn);
-      }
-      var body = el("div", "home-temp-body");
-      body.appendChild(el("h3", "home-temp-row-title", record.title || "未命名记录"));
-      var dateText = L && typeof L.formatDate === "function"
-        ? L.formatDate(record.happened_on)
-        : String(record.happened_on || "");
-      var kindLabel = KIND_LABELS[record.kind] || "";
-      body.appendChild(el("p", "home-temp-row-meta", kindLabel ? dateText + " · " + kindLabel : dateText));
-      row.appendChild(body);
-      list.appendChild(row);
+    /* 后续任务填充：照片墙（Task 10）、里程碑（Task 11）、
+       徽章 / 睡前故事 / 结尾（Task 12） */
+    PLACEHOLDER_CHAPTERS.forEach(function (id) {
+      var section = el("section", "chapter-placeholder");
+      section.id = id;
+      section.setAttribute("data-placeholder", "true");
+      section.appendChild(root.document.createComment(" 后续任务填充 "));
+      rootEl.appendChild(section);
     });
-    wrap.appendChild(list);
-    rootEl.appendChild(wrap);
   }
 
   root.FootprintsViews = root.FootprintsViews || {};
   root.FootprintsViews.el = el;
+  root.FootprintsViews.polaroid = polaroid;
+  root.FootprintsViews.emptyState = emptyState;
   root.FootprintsViews.renderHome = renderHome;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -100,6 +100,7 @@
       duration: isFinite(duration) && duration > 0 ? duration : 0.7,
       ease: "power3.out",
       stagger: isFinite(stagger) ? stagger : 0.08,
+      clearProps: "opacity,transform",
       scrollTrigger: {
         trigger: els[0],
         start: start,
