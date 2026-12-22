@@ -211,8 +211,8 @@ footprints 是一个私密家庭宝宝成长站，**主要用途是上传和翻�
 - 文件：`index.html`（结构 + 内联 SVG 素材 + 按序脚本）、`css/{base,shell,home,views}.css`、`js/{lib,demo,api,media,motion,views,ui,app}.js`、`tests/*.test.cjs`（Node 内置 `node --test`，零 npm 依赖）、`README.md`（更新视觉/结构/测试/演示模式说明）。模块划分见 §6.0。
 - 约定：浏览器端模块各自挂到 `window.FootprintsLib / FootprintsDemo / FootprintsApi / FootprintsMedia / FootprintsMotion / FootprintsViews / FootprintsUI`；`lib.js`、`api.js`、`demo.js`、`media.js` 采用 UMD 风格（同时 `module.exports` 供 Node 测试，依赖通过工厂参数注入，不直接触碰浏览器 API）。
 - `lib.js` 纯函数清单（供 TDD）：`formatDate`、`monthAge(birth, date)`、`daysTogether(birth, today)`（出生当天记为第 1 天，非法或未出生返回 `null`）、`stats(records)`、`thumbId(id)`（仅接受小写 UUID，否则返回 `""`）、`parseTags(str)`、`defaultPhotoTitle(dateISO)`（空日期返回 `"照片"`）、`validateUploadBatch(files, maxCount=30)`（先查数量、再查非图片，返回 `{ok, message}`）、`sortByDateDesc(records)`（空日期排最后、稳定）、`monthKey/monthLabel`、`groupByMonth(records)`（按给定顺序把相邻同月记录分组）、`photoMonths(photos)`（月份降序 + 计数）、`pickHomeData(records)`（`{ stats, photos: [{record, mediaId}], milestones, diaries }`：照片按记录日期降序取前 12、里程碑前 6、日记前 2）、`wallColumns(items, colCount)`（轮转分列、总是返回 colCount 个数组）、`filterPhotosByMonth(photos, key)`（`"all"`/空返回全部）。
-- 测试：先写失败测试再实现（TDD）：以上全部纯函数（`thumbId` 双射/对合与 UUID 形态、前 24 位不变）、`api.js` 的 `friendlyError`/`isUnauthorized`/会话读写、`demo.js` 记录形与空模式、`media.js` 缩略图回退与后台补传队列（注入假 api 与假 `URL`）。运行 `node --test tests/`。
-- 测试命令固定为 `node --test tests/`（在 `C:/footprints` 下）。
+- 测试：先写失败测试再实现（TDD）：以上全部纯函数（`thumbId` 双射/对合与 UUID 形态、前 24 位不变）、`api.js` 的 `friendlyError`/`isUnauthorized`/会话读写、`demo.js` 记录形与空模式、`media.js` 缩略图回退与后台补传队列（注入假 api 与假 `URL`）。运行 `node --test`。
+- 测试命令固定为 `node --test`（在 `C:/footprints` 下）。
 - 浏览器手工验证：`python -m http.server 4173 --directory C:/footprints`；用 `http://localhost:4173/?demo=1` 走通 首页滚动各章节 → 照片墙 → 观片器（键盘/触摸）→ 快捷上传（含拖拽/失败提示）→ 时间轴 → 日记 → 设置（资料/导出/改密/退出）；用 `http://localhost:4173/?demo=1&empty=1` 检查全部空状态；用无参数地址检查登录页与未登录拦截；检查 reduced-motion、窄屏视口、控制台无报错。真实云端登录链路无法在本地无凭据验证，按原 `app.js`（git 历史）逐项对照参数与分支。
 
 ### 6.16 关键文案（可润色，保持语气）

@@ -21,7 +21,7 @@
 - 媒体缓存为会话级：只在退出/过期（`resetSession`）时 `revokeAll()`，切视图/重渲染不得清空。
 - 所有动效必须尊重 `prefers-reduced-motion: reduce`（无动效、元素直接可见）；GSAP/ScrollTrigger 缺失时静默降级。
 - 旧实现参考（改版前代码，参数/校验/文案逐项对照）：`git show 9136720:app.js`、`git show 9136720:styles.css`。保留 `noindex, nofollow`；登录前页面不含任何用户数据。
-- 测试命令：`node --test tests/`（在 `C:/footprints` 下，Node ≥ 22）。本地预览：`python -m http.server 4173 --directory C:/footprints`；演示：`http://localhost:4173/?demo=1`，空态：`http://localhost:4173/?demo=1&empty=1`。
+- 测试命令：`node --test`（在 `C:/footprints` 下，Node ≥ 22）。本地预览：`python -m http.server 4173 --directory C:/footprints`；演示：`http://localhost:4173/?demo=1`，空态：`http://localhost:4173/?demo=1&empty=1`。
 - 所有 DOM 文本用 `textContent` 写入（防 XSS）；每任务结束提交一次，提交信息用给定文案。
 
 ## Review Focus
@@ -154,7 +154,7 @@ test("validateUploadBatch rejects too many files and non-image files", () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL（`Cannot find module '../js/lib.js'`）
 
 - [ ] **Step 3: Implement `js/lib.js`**
@@ -163,7 +163,7 @@ UMD 样板：`(function (root, factory) { if (typeof module === "object" && modu
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS（全部用例）
 
 - [ ] **Step 5: Commit**
@@ -282,7 +282,7 @@ test("wallColumns distributes round-robin and returns exactly colCount columns",
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL（`lib.sortByDateDesc is not a function` 等）
 
 - [ ] **Step 3: Implement the functions in `js/lib.js`**
@@ -291,7 +291,7 @@ Expected: FAIL（`lib.sortByDateDesc is not a function` 等）
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
@@ -379,7 +379,7 @@ test("demo mode seeds records, empty mode has none", async () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL（`Cannot find module '../js/api.js'`）
 
 - [ ] **Step 3: Implement `js/demo.js` then `js/api.js`**
@@ -388,7 +388,7 @@ Expected: FAIL（`Cannot find module '../js/api.js'`）
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
@@ -445,7 +445,7 @@ git commit -m "feat: add cloud api layer and demo mode transport"
 - [ ] **Step 5: 删除旧文件并验证**
 
 `git rm styles.css app.js`（`js/app.js` 是新文件，不冲突）。
-验证：`node --test tests/` 全 PASS；`python -m http.server 4173 --directory C:/footprints` 后：
+验证：`node --test` 全 PASS；`python -m http.server 4173 --directory C:/footprints` 后：
 - 打开 `http://localhost:4173/`（清过 localStorage）→ 看到新登录页（插画场景 + 卡片），控制台无 404/报错；
 - 打开 `http://localhost:4173/?demo=1` → 自动进入 `#appShell`（占位视图），无控制台错误。
 
@@ -485,7 +485,7 @@ git commit -m "feat: new design tokens, login page and app bootstrap"
 - [ ] **Step 5: `js/app.js` 接入**：`switchView(view)`（切换 `.hidden`、Dock 按钮 `.active` + `aria-current`、`M.killAll()`、`M.viewEnter($("view-"+view))`、`window.scrollTo({top:0})`）；委托点击 `[data-view]` → `switchView`；`showApp()` 后默认 `switchView("home")`；`signOut` 委托 `[data-action="sign-out"]` 同时覆盖 `#signOutTop`。
 - [ ] **Step 6: 验证（浏览器）**
 
-`http://localhost:4173/?demo=1`：顶栏品牌/用户名可见，底部 5 项 Dock 可切换 5 个占位视图且激活项高亮跳动，右下云朵 FAB 可见（点击暂无事），切换视图有入场动画；DevTools 模拟 `prefers-reduced-motion: reduce` 后一切静态可见。控制台无报错。`node --test tests/` 仍全 PASS。
+`http://localhost:4173/?demo=1`：顶栏品牌/用户名可见，底部 5 项 Dock 可切换 5 个占位视图且激活项高亮跳动，右下云朵 FAB 可见（点击暂无事），切换视图有入场动画；DevTools 模拟 `prefers-reduced-motion: reduce` 后一切静态可见。控制台无报错。`node --test` 仍全 PASS。
 
 - [ ] **Step 7: Commit**
 
@@ -604,13 +604,13 @@ test("revokeAll clears cache and revokes blob urls", async () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: FAIL（`mediaMod.create is not a function` 等）
 
 - [ ] **Step 3: Implement `js/media.js`**（UMD；解 base64 用全局 `atob` + `Uint8Array` + `Blob`，Node ≥ 22 与浏览器都有；浏览器专用 API 仅在 `preparePhoto`/`mountLazy`/默认 `makeThumb` 内使用时才触碰 `document/FileReader/Image/canvas`）
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `node --test tests/`
+Run: `node --test`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
@@ -650,7 +650,7 @@ git commit -m "feat: media pipeline with thumbnails, session cache and backfill"
 - [ ] **Step 4: 实现 `js/app.js` 的 `loadAll`/`renderAll`/上传/编辑器/拖拽/委托**
 - [ ] **Step 5: 验证（浏览器，demo 模式）**
 
-`?demo=1`：首页出现临时记录列表与缩略图（首轮走「原图回退 + 后台补传」，控制台无错）；点 FAB → 面板打开，选 1~2 张本地图片 → 预览出现、可移除 → 贴进绘本 → 出现「正在贴第 i / n 张…」→ toast「已贴进照片墙」→ 列表新增记录（标题为 `YYYY.MM.DD 的照片` 或填写内容）；点临时「写一篇」/「记录里程碑」按钮 → 编辑器打开并预选对应类型 → 保存成功出现「记录已保存」toast 并切到对应视图占位页；拖文件到窗口出现遮罩、松手进面板；`?demo=1&empty=1` 列表显示空文案不报错；`node --test tests/` 全 PASS。
+`?demo=1`：首页出现临时记录列表与缩略图（首轮走「原图回退 + 后台补传」，控制台无错）；点 FAB → 面板打开，选 1~2 张本地图片 → 预览出现、可移除 → 贴进绘本 → 出现「正在贴第 i / n 张…」→ toast「已贴进照片墙」→ 列表新增记录（标题为 `YYYY.MM.DD 的照片` 或填写内容）；点临时「写一篇」/「记录里程碑」按钮 → 编辑器打开并预选对应类型 → 保存成功出现「记录已保存」toast 并切到对应视图占位页；拖文件到窗口出现遮罩、松手进面板；`?demo=1&empty=1` 列表显示空文案不报错；`node --test` 全 PASS。
 
 - [ ] **Step 6: Commit**
 
@@ -805,7 +805,7 @@ git commit -m "feat: milestone footprint path chapter on home"
 - [ ] **Step 3: `js/views.js` 在 `renderHome` 中补齐三章（至此首页六章完整）**
 - [ ] **Step 4: 验证（demo）**
 
-`?demo=1`：首页从顶滚到底六章连贯——徽章数字滚动到 14/6/16/「陪伴 N 天」（今日 2026-12-22 时 387 天）、睡前故事 2 篇日记页、结尾山丘彩虹 + CTA 可上传；`?demo=1&empty=1`：徽章 0/0/0 且无陪伴天数徽章、睡前故事空状态、结尾正常；整体滚动流畅无横向滚动条；`node --test tests/` 全 PASS。控制台无错。
+`?demo=1`：首页从顶滚到底六章连贯——徽章数字滚动到 14/6/16/「陪伴 N 天」（今日 2026-12-22 时 387 天）、睡前故事 2 篇日记页、结尾山丘彩虹 + CTA 可上传；`?demo=1&empty=1`：徽章 0/0/0 且无陪伴天数徽章、睡前故事空状态、结尾正常；整体滚动流畅无横向滚动条；`node --test` 全 PASS。控制台无错。
 
 - [ ] **Step 5: Commit**
 
@@ -926,7 +926,7 @@ git commit -m "feat: diary storybook pages view"
 - [ ] **Step 3: `js/app.js` 接线四个处理器与 `loadAll` 回填**
 - [ ] **Step 4: 验证（demo）**
 
-`?demo=1` → Dock「设置」：改小名与生日保存 → 首页 Hero 名字/陪伴天数同步变化；点「导出记录 JSON」下载文件内容为 demo 记录；修改密码走校验与成功提示；退出登录回登录页；`?demo=1&empty=1` 表单为空保存后首页 Hero 更新。控制台无错；`node --test tests/` 全 PASS。
+`?demo=1` → Dock「设置」：改小名与生日保存 → 首页 Hero 名字/陪伴天数同步变化；点「导出记录 JSON」下载文件内容为 demo 记录；修改密码走校验与成功提示；退出登录回登录页；`?demo=1&empty=1` 表单为空保存后首页 Hero 更新。控制台无错；`node --test` 全 PASS。
 
 - [ ] **Step 5: Commit**
 
@@ -951,10 +951,10 @@ git commit -m "feat: settings view restyle with profile, export and password flo
 375px / 768px / 1280px 三个宽度：无横向滚动、Dock 不遮挡内容（main 底部留白足够）、Hero 不溢出、弹窗/观片器可用；纯键盘走通：Tab 顺序可见焦点环、Enter/Space 触发、Esc 关闭浮层与观片器、焦点归还触发元素；DevTools 模拟 `prefers-reduced-motion: reduce`：所有元素直接可见、无动画卡顿或残影。
 - [ ] **Step 3: 更新 `README.md`**
 
-视觉设计段改为「云上童话绘本」说明与新令牌/字体/插画体系；目录段改为新文件结构（`css/`、`js/` 各模块职责、`tests/`、`docs/`）；技术栈补 ScrollTrigger、字体 CDN；新增「本地开发与演示模式」（`?demo=1`、`?demo=1&empty=1`、`node --test tests/`）；其余（账号、数据表、发布流程、安全）保持并核对仍准确。
+视觉设计段改为「云上童话绘本」说明与新令牌/字体/插画体系；目录段改为新文件结构（`css/`、`js/` 各模块职责、`tests/`、`docs/`）；技术栈补 ScrollTrigger、字体 CDN；新增「本地开发与演示模式」（`?demo=1`、`?demo=1&empty=1`、`node --test`）；其余（账号、数据表、发布流程、安全）保持并核对仍准确。
 - [ ] **Step 4: 最终测试与提交**
 
-Run: `node --test tests/` → 全 PASS。检查 `git status` 无遗留临时文件。
+Run: `node --test` → 全 PASS。检查 `git status` 无遗留临时文件。
 ```bash
 git add README.md
 git commit -m "docs: update readme for storybook redesign"
