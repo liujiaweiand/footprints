@@ -33,6 +33,21 @@
         <stop offset=".55" stop-color="#FFD97A" />
         <stop offset="1" stop-color="#FFB569" />
       </linearGradient>
+      <linearGradient id="g-badge-book" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#E6E0FF" />
+        <stop offset=".55" stop-color="#C3B9FF" />
+        <stop offset="1" stop-color="#A99BFF" />
+      </linearGradient>
+      <linearGradient id="g-badge-camera" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#D8F1FF" />
+        <stop offset=".55" stop-color="#9AD8FF" />
+        <stop offset="1" stop-color="#7DC6F5" />
+      </linearGradient>
+      <linearGradient id="g-badge-heart" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFB7D0" />
+        <stop offset=".55" stop-color="#FF9DBE" />
+        <stop offset="1" stop-color="#FF8E7A" />
+      </linearGradient>
     </defs>
 
     <!-- 云朵（大） -->
@@ -266,6 +281,102 @@
       <circle cx="18.5" cy="26.9" r="1.7" fill="#FF9DBE" opacity=".6" />
       <circle cx="29.5" cy="26.9" r="1.7" fill="#FF9DBE" opacity=".6" />
       <path d="M40.6 6.4c.3 2 1.7 3.4 3.7 3.7-2 .3-3.4 1.7-3.7 3.7-.3-2-1.7-3.4-3.7-3.7 2-.3 3.4-1.7 3.7-3.7z" fill="#FFFBF5" opacity=".95" />
+    </symbol>
+
+    <!-- 成长徽章图标：打开的书本 / 相机 / 爱心（与 #badge-star 同款厚底贴纸风） -->
+    <symbol id="badge-book" viewBox="0 0 48 48">
+      <path d="M24 13.2C19.6 10.2 13.4 9.6 7 10.8V34.6C13.4 33.4 19.6 34 24 36.9Z"
+        fill="#FFFBF5" stroke="#8F7EE8" stroke-width="2.4" stroke-linejoin="round" />
+      <path d="M24 13.2C28.4 10.2 34.6 9.6 41 10.8V34.6C34.6 33.4 28.4 34 24 36.9Z"
+        fill="url(#g-badge-book)" stroke="#8F7EE8" stroke-width="2.4" stroke-linejoin="round" />
+      <path d="M12 17.4C14.8 17 17.6 17.3 19.6 18.2M12 22.4C14.8 22 17.6 22.3 19.6 23.2M12 27.4C14.8 27 17.6 27.3 19.6 28.2"
+        fill="none" stroke="#B4ABC7" stroke-width="1.8" stroke-linecap="round" />
+      <path d="M36 17.4C33.2 17 30.4 17.3 28.4 18.2M36 22.4C33.2 22 30.4 22.3 28.4 23.2M36 27.4C33.2 27 30.4 27.3 28.4 28.2"
+        fill="none" stroke="#8F7EE8" stroke-width="1.8" stroke-linecap="round" opacity=".62" />
+      <path d="M31.2 5.4h7v11.2l-3.5-2.8-3.5 2.8z" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="badge-camera" viewBox="0 0 48 48">
+      <path d="M17.6 14.6 19.7 10.6c.3-.6.9-1 1.6-1h5.4c.7 0 1.3.4 1.6 1l2.1 4Z"
+        fill="#7DC6F5" stroke="#5E9BD0" stroke-width="2.2" stroke-linejoin="round" />
+      <rect x="5.4" y="13.8" width="37.2" height="25.4" rx="8.6" fill="url(#g-badge-camera)" stroke="#5E9BD0" stroke-width="2.4" />
+      <circle cx="24" cy="26.5" r="9" fill="#FFFBF5" stroke="#5E9BD0" stroke-width="2.2" />
+      <circle cx="24" cy="26.5" r="5.8" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="1.8" />
+      <circle cx="21.8" cy="25.2" r="1.35" fill="#43365C" />
+      <circle cx="26.2" cy="25.2" r="1.35" fill="#43365C" />
+      <path d="M21.9 28.2c1.3 1.4 2.9 1.4 4.2 0" fill="none" stroke="#43365C" stroke-width="1.6" stroke-linecap="round" />
+      <circle cx="36.4" cy="19.8" r="2" fill="#FFD97A" stroke="#E6A02E" stroke-width="1.2" />
+    </symbol>
+    <symbol id="badge-heart" viewBox="0 0 48 48">
+      <path d="M24 41C14.6 34.4 6.4 27.6 6.4 18.2 6.4 11.8 11.2 7.4 16.9 7.4c3.4 0 6 1.6 7.1 4.2 1.1-2.6 3.7-4.2 7.1-4.2 5.7 0 10.5 4.4 10.5 10.8 0 9.4-8.2 16.2-17.6 22.8Z"
+        fill="url(#g-badge-heart)" stroke="#E06AA8" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M13 15.4c.8-2.2 2.6-3.6 4.9-3.8" fill="none" stroke="#FFFBF5" stroke-width="2.2" stroke-linecap="round" opacity=".85" />
+      <circle cx="19.2" cy="20.6" r="1.8" fill="#7A5A3A" />
+      <circle cx="28.8" cy="20.6" r="1.8" fill="#7A5A3A" />
+      <path d="M20.8 24.4c1.8 2 4.6 2 6.4 0" fill="none" stroke="#7A5A3A" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="14.4" cy="24.2" r="2" fill="#FFFBF5" opacity=".55" />
+      <circle cx="33.6" cy="24.2" r="2" fill="#FFFBF5" opacity=".55" />
+    </symbol>
+
+    <!-- 空状态插画：睡前故事（摊开的绘本 + 月牙与星光，等第一篇日记） -->
+    <symbol id="ill-book" viewBox="0 0 100 100">
+      <rect x="4" y="4" width="92" height="92" rx="24" fill="#ECE7FF" />
+      <circle cx="50" cy="55" r="33" fill="#DBD3FF" opacity=".85" />
+      <ellipse cx="50" cy="80" rx="30" ry="4.6" fill="#B9ABFF" opacity=".5" />
+      <path d="M50 33C43 29.4 34 28.4 24 30v41.5c10-1.5 19-.5 26 3.1Z"
+        fill="#FFFBF5" stroke="#8F7EE8" stroke-width="2.6" stroke-linejoin="round" />
+      <path d="M50 33c7-3.6 16-4.6 26-3v41.5c-10-1.5-19-.5-26 3.1Z"
+        fill="#FFF4E6" stroke="#8F7EE8" stroke-width="2.6" stroke-linejoin="round" />
+      <path d="M50 33v41.6" fill="none" stroke="#8F7EE8" stroke-width="2.6" stroke-linecap="round" />
+      <path d="M30 40.5c3.5-.6 7-.4 10.4.7M30 48c3.5-.6 7-.4 10.4.7M30 55.5c3.5-.6 7-.4 10.4.7"
+        fill="none" stroke="#C3B9FF" stroke-width="2.2" stroke-linecap="round" />
+      <path d="M70 40.5c-3.5-.6-7-.4-10.4.7M70 48c-3.5-.6-7-.4-10.4.7M70 55.5c-3.5-.6-7-.4-10.4.7"
+        fill="none" stroke="#C3B9FF" stroke-width="2.2" stroke-linecap="round" />
+      <path d="M65 68.2c-1.3-1.6-4.2-1-4.2 1 0 1.9 2.4 3.3 4.2 4.7 1.8-1.4 4.2-2.8 4.2-4.7 0-2-2.9-2.6-4.2-1z" fill="#FF9DBE" />
+      <path d="M55 27.4h7.2v12.4l-3.6-2.9-3.6 2.9z" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" stroke-linejoin="round" />
+      <circle cx="25.4" cy="17.6" r="8" fill="#FFD97A" stroke="#E6A02E" stroke-width="1.8" />
+      <circle cx="29.2" cy="15" r="6.8" fill="#ECE7FF" />
+      <path d="M80 14c.4 2.8 2.6 5 5.4 5.4-2.8.4-5 2.6-5.4 5.4-.4-2.8-2.6-5-5.4-5.4 2.8-.4 5-2.6 5.4-5.4z" fill="#FFFBF5" opacity=".95" />
+      <path d="M16 66c.3 2.1 1.9 3.7 4 4-2.1.3-3.7 1.9-4 4-.3-2.1-1.9-3.7-4-4 2.1-.3 3.7-1.9 4-4z" fill="#FFFBF5" opacity=".9" />
+    </symbol>
+
+    <!-- 结尾插画带：彩虹（五道粉彩拱 + 两端云朵） -->
+    <symbol id="rainbow" viewBox="0 0 240 150">
+      <g fill="none" stroke-linecap="round">
+        <path d="M20 132a100 100 0 0 1 200 0" stroke="#FF9DBE" stroke-width="13" />
+        <path d="M33 132a87 87 0 0 1 174 0" stroke="#FFD97A" stroke-width="13" />
+        <path d="M46 132a74 74 0 0 1 148 0" stroke="#A9EFD6" stroke-width="13" />
+        <path d="M59 132a61 61 0 0 1 122 0" stroke="#9AD8FF" stroke-width="13" />
+        <path d="M72 132a48 48 0 0 1 96 0" stroke="#C3B9FF" stroke-width="13" />
+      </g>
+      <g transform="translate(-2 101) scale(0.34)">
+        <path d="M46 104 C30 104 18 92 18 76 C18 61 29 49 44 47 C50 33 64 24 80 24 C94 24 106 31 113 42 C120 25 137 14 156 14 C178 14 196 31 196 54 C207 60 213 71 213 82 C213 95 203 104 189 104 Z"
+          fill="#FFFBF5" stroke="#9AD8FF" stroke-width="6.5" stroke-linejoin="round" />
+      </g>
+      <g transform="translate(242 101) scale(-0.34 0.34)">
+        <path d="M46 104 C30 104 18 92 18 76 C18 61 29 49 44 47 C50 33 64 24 80 24 C94 24 106 31 113 42 C120 25 137 14 156 14 C178 14 196 31 196 54 C207 60 213 71 213 82 C213 95 203 104 189 104 Z"
+          fill="#FFFBF5" stroke="#9AD8FF" stroke-width="6.5" stroke-linejoin="round" />
+      </g>
+      <path d="M206 18c.5 3.6 3.1 6.2 6.7 6.7-3.6.5-6.2 3.1-6.7 6.7-.5-3.6-3.1-6.2-6.7-6.7 3.6-.5 6.2-3.1 6.7-6.7z" fill="#FFFBF5" opacity=".95" />
+      <path d="M28 32c.36 2.6 2.24 4.48 4.84 4.84-2.6.36-4.48 2.24-4.84 4.84-.36-2.6-2.24-4.48-4.84-4.84 2.6-.36 4.48-2.24 4.84-4.84z" fill="#FFFBF5" opacity=".9" />
+    </symbol>
+
+    <!-- 页脚山丘景带（三重叠色山丘 + 两棵粉彩小树 + 圆点花朵） -->
+    <symbol id="hills-footer" viewBox="0 0 1440 320">
+      <path d="M0 196C180 84 400 78 620 176 800 256 1020 140 1230 112 1336 98 1404 122 1440 140V320H0Z" fill="#C3B9FF" />
+      <path d="M0 246C190 176 390 158 590 226 790 294 990 196 1190 188 1312 184 1392 208 1440 228V320H0Z" fill="#BDE6FF" />
+      <path d="M0 286C240 246 480 248 720 282 960 314 1200 278 1440 262V320H0Z" fill="#A9EFD6" />
+      <rect x="426.5" y="243" width="6" height="17" rx="3" fill="#E3A55A" />
+      <circle cx="429.5" cy="233" r="15" fill="#FFE0EC" stroke="#FF9DBE" stroke-width="2.4" />
+      <circle cx="424.6" cy="228.4" r="3" fill="#FFFBF5" opacity=".8" />
+      <rect x="1016.5" y="279" width="6" height="16" rx="3" fill="#E3A55A" />
+      <circle cx="1019.5" cy="269" r="14" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="2.4" />
+      <circle cx="1014.8" cy="264.6" r="2.8" fill="#FFFBF5" opacity=".8" />
+      <circle cx="120" cy="304" r="5" fill="#FFFBF5" opacity=".8" />
+      <circle cx="332" cy="294" r="4" fill="#FFE0EC" opacity=".9" />
+      <circle cx="636" cy="306" r="4.4" fill="#FFD97A" opacity=".9" />
+      <circle cx="880" cy="304" r="4.4" fill="#FFFBF5" opacity=".85" />
+      <circle cx="1216" cy="294" r="5" fill="#FFFBF5" opacity=".8" />
+      <circle cx="1372" cy="304" r="4" fill="#FFD97A" opacity=".9" />
     </symbol>
   </svg>
 

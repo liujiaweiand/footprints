@@ -4,10 +4,10 @@
    - el(tag, className, text)
    - polaroid(photo, { list, tilt, float, size }) → button.pola-btn
    - emptyState(illustrationId, title, text, cta) → .empty-state
-   - renderHome(root, { profile, home })：首页长卷 —— 第一章「视差封面 Hero」
-     （Task 9）+ 第二章「时光照片墙」（Task 10）+ 第三章「成长的脚印」
-     （Task 11）；其余章节（#chapter-badges / #chapter-diaries /
-     #chapter-ending）留空占位，由后续任务填充。
+   - renderHome(root, { profile, home })：首页长卷六章 —— 第一章「视差
+     封面 Hero」（Task 9）+ 第二章「时光照片墙」（Task 10）+ 第三章
+     「成长的脚印」（Task 11）+ 第四章「成长徽章」+ 第五章「睡前故事」
+     + 第六章「结尾」与页脚（Task 12）。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
@@ -560,10 +560,217 @@
     return section;
   }
 
-  /* ── 首页渲染入口：#chapter-hero + #chapter-wall + #chapter-milestones
-     + 后续章节占位 ──────────────────────────────────────────────── */
-  var PLACEHOLDER_CHAPTERS = ["chapter-badges", "chapter-diaries", "chapter-ending"];
+  /* ── 成长徽章（统计贴纸）章节 #chapter-badges ───────────────────
+     4 枚贴纸徽章：成长记录 / 第一次 / 照片 / 陪伴天数。第 4 枚数值 =
+     L.daysTogether(profile.birth_date, todayLocal())；结果为 null（无
+     生日或不合法）时整枚不渲染，行上 data-count="3" 供 CSS 换三列。 */
+  var BADGE_ICON_BOX = "0 0 48 48";
+  var BADGE_DEFS = [
+    { key: "records", cls: "badge-records", sym: "badge-book", label: "成长记录" },
+    { key: "milestones", cls: "badge-milestones", sym: "badge-star", label: "第一次" },
+    { key: "photos", cls: "badge-photos", sym: "badge-camera", label: "照片" },
+    { key: "days", cls: "badge-days", sym: "badge-heart", label: "陪伴天数" }
+  ];
 
+  /* 统计值规整为非负整数（脏数据不显示 NaN） */
+  function statCount(value) {
+    var n = Number(value);
+    if (!isFinite(n) || n < 0) return 0;
+    return Math.round(n);
+  }
+
+  /* 单枚徽章：图标圆盘 + 大数字（data-countup 由 wireMotion 接管滚动计数）
+     + 标签。静止微倾由 CSS nth-child rotate 承担，不写 inline。 */
+  function buildStatBadge(def, value) {
+    var count = statCount(value);
+    var badge = el("div", "stat-badge " + def.cls);
+
+    var icon = el("span", "stat-icon");
+    icon.setAttribute("aria-hidden", "true");
+    icon.appendChild(svgUse(def.sym, "stat-icon-svg", BADGE_ICON_BOX));
+    badge.appendChild(icon);
+
+    var num = el("span", "stat-num", String(count));
+    num.setAttribute("data-countup", String(count));
+    badge.appendChild(num);
+
+    badge.appendChild(el("span", "stat-label", def.label));
+    return badge;
+  }
+
+  function buildBadges(profile, home) {
+    var L = root.FootprintsLib;
+    var stats = home && home.stats ? home.stats : {};
+    var birthDate = profile && profile.birth_date ? String(profile.birth_date) : "";
+    var days = L && typeof L.daysTogether === "function"
+      ? L.daysTogether(birthDate, todayLocal())
+      : null;
+    var values = {
+      records: stats.records,
+      milestones: stats.milestones,
+      photos: stats.photos,
+      days: days
+    };
+
+    var section = el("section", "home-section");
+    section.id = "chapter-badges";
+
+    var head = el("header", "section-head section-head-center");
+    var copy = el("div", "section-head-copy");
+    copy.appendChild(el("p", "eyebrow section-eyebrow", "LITTLE STATS"));
+    copy.appendChild(el("h2", "section-title", "成长徽章"));
+    var sub = el("p", "section-sub", "每一个数字，都是长大的印记");
+    sub.setAttribute("data-reveal", "");
+    copy.appendChild(sub);
+    head.appendChild(copy);
+    section.appendChild(head);
+
+    var row = el("div", "badge-row");
+    row.setAttribute("data-reveal-group", "");
+    var rendered = 0;
+    BADGE_DEFS.forEach(function (def) {
+      if (def.key === "days" && (days === null || days === undefined)) return;
+      row.appendChild(buildStatBadge(def, values[def.key]));
+      rendered += 1;
+    });
+    row.setAttribute("data-count", String(rendered));
+    section.appendChild(row);
+    return section;
+  }
+
+  /* ── 睡前故事（日记摘录）章节 #chapter-diaries ──────────────────
+     最新 1–2 篇日记渲染成绘本页：.paper-card 纸卡 + .paper-lines 淡横线
+     纸纹（行高 28px 与横线对齐）+ 角落纸胶带 + 日期印章 + 可选月龄
+     chip + 文楷标题 + 3 行节选；空态用 #ill-book 书本插画。 */
+  function buildDiaryCard(record, birthDate) {
+    var L = root.FootprintsLib;
+    var rec = record || {};
+    var card = el("article", "diary-page paper-card paper-lines");
+
+    var tape = el("span", "diary-tape");
+    tape.setAttribute("aria-hidden", "true");
+    card.appendChild(tape);
+
+    var head = el("header", "diary-head");
+    var dateText = L && typeof L.formatDate === "function"
+      ? L.formatDate(rec.happened_on)
+      : String(rec.happened_on || "");
+    head.appendChild(el("span", "diary-stamp", dateText));
+
+    var age = L && typeof L.monthAge === "function" ? L.monthAge(birthDate, rec.happened_on) : "";
+    if (age) head.appendChild(el("span", "diary-age", age));
+    card.appendChild(head);
+
+    card.appendChild(el("h3", "diary-title", rec.title ? String(rec.title) : "无题"));
+
+    var content = rec.content ? String(rec.content).trim() : "";
+    if (content) card.appendChild(el("p", "diary-excerpt", content));
+    return card;
+  }
+
+  function buildDiaries(profile, home) {
+    var diaries = home && Array.isArray(home.diaries) ? home.diaries.slice(0, 2) : [];
+    var birthDate = profile && profile.birth_date ? String(profile.birth_date) : "";
+    var section = el("section", "home-section");
+    section.id = "chapter-diaries";
+
+    var head = el("header", "section-head");
+    var copy = el("div", "section-head-copy");
+    copy.appendChild(el("p", "eyebrow section-eyebrow", "BEDTIME STORIES"));
+    copy.appendChild(el("h2", "section-title", "睡前故事"));
+    var sub = el("p", "section-sub", "那些今天的碎碎念");
+    sub.setAttribute("data-reveal", "");
+    copy.appendChild(sub);
+    head.appendChild(copy);
+
+    var all = el("button", "btn ghost", "全部日记");
+    all.type = "button";
+    all.setAttribute("data-action", "switch-view");
+    all.setAttribute("data-view", "diary");
+    head.appendChild(all);
+    section.appendChild(head);
+
+    function diaryCta() {
+      var btn = el("button", "btn primary", "写一篇");
+      btn.type = "button";
+      btn.setAttribute("data-action", "open-editor");
+      btn.setAttribute("data-kind", "diary");
+      return btn;
+    }
+
+    if (diaries.length) {
+      var grid = el("div", "diary-preview-grid");
+      grid.setAttribute("data-reveal-group", "");
+      grid.setAttribute("data-count", String(diaries.length));
+      diaries.forEach(function (record) {
+        grid.appendChild(buildDiaryCard(record, birthDate));
+      });
+      section.appendChild(grid);
+
+      var actions = el("div", "diary-actions");
+      actions.setAttribute("data-reveal", "");
+      actions.appendChild(diaryCta());
+      section.appendChild(actions);
+      return section;
+    }
+
+    var empty = emptyState(
+      "#ill-book",
+      "还没有日记",
+      "今天发生了什么值得记住的小事？",
+      diaryCta()
+    );
+    empty.classList.add("diary-empty");
+    empty.setAttribute("data-reveal", "");
+    section.appendChild(empty);
+    return section;
+  }
+
+  /* ── 结尾章节 #chapter-ending + 页脚 .site-footer ───────────────
+     彩虹（小视差）在后、山丘景带（小视差）在前，均只挂 data-parallax，
+     不叠 data-float / data-reveal（R7）。视差目标 svg 的父元素 =
+     .ending-scene，即两者的滚动触发器。 */
+  function buildEnding() {
+    var section = el("section", "home-ending");
+    section.id = "chapter-ending";
+
+    var main = el("div", "ending-main");
+    main.appendChild(el("p", "eyebrow ending-eyebrow", "TO BE CONTINUED"));
+
+    var line = el("h2", "ending-line", "把今天，贴进绘本里");
+    line.setAttribute("data-reveal", "");
+    main.appendChild(line);
+
+    var cta = el("div", "ending-cta");
+    cta.setAttribute("data-reveal", "");
+    var btn = el("button", "btn primary", "放一张新照片");
+    btn.type = "button";
+    btn.setAttribute("data-action", "open-upload");
+    cta.appendChild(btn);
+    main.appendChild(cta);
+    section.appendChild(main);
+
+    var scene = el("div", "ending-scene");
+    scene.setAttribute("aria-hidden", "true");
+    var rainbow = svgUse("rainbow", "ending-rainbow", "0 0 240 150");
+    rainbow.setAttribute("data-parallax", "20");
+    scene.appendChild(rainbow);
+    var hills = svgUse("hills-footer", "ending-hills", "0 0 1440 320");
+    hills.setAttribute("preserveAspectRatio", "xMidYMax slice");
+    hills.setAttribute("data-parallax", "32");
+    scene.appendChild(hills);
+    section.appendChild(scene);
+
+    section.appendChild(el(
+      "footer",
+      "site-footer",
+      "footprints · 一步一步，记下你的成长。仅登录用户可见，搜索引擎不收录。"
+    ));
+    return section;
+  }
+
+  /* ── 首页渲染入口：六章真实内容（Hero / 照片墙 / 里程碑 /
+     成长徽章 / 睡前故事 / 结尾与页脚），无占位章节 ──────────────── */
   function renderHome(rootEl, model) {
     if (!rootEl) return;
     var data = model || {};
@@ -575,15 +782,9 @@
     var milestonesEl = buildMilestones(data.profile, data.home);
     rootEl.appendChild(milestonesEl);
     buildMilePath(milestonesEl);
-
-    /* 后续任务填充：徽章 / 睡前故事 / 结尾（Task 12） */
-    PLACEHOLDER_CHAPTERS.forEach(function (id) {
-      var section = el("section", "chapter-placeholder");
-      section.id = id;
-      section.setAttribute("data-placeholder", "true");
-      section.appendChild(root.document.createComment(" 后续任务填充 "));
-      rootEl.appendChild(section);
-    });
+    rootEl.appendChild(buildBadges(data.profile, data.home));
+    rootEl.appendChild(buildDiaries(data.profile, data.home));
+    rootEl.appendChild(buildEnding());
   }
 
   root.FootprintsViews = root.FootprintsViews || {};
