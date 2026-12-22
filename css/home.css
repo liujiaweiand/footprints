@@ -1099,3 +1099,375 @@
     padding: 26px 16px 30px;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   首页长卷 · 第三章「成长的脚印」（里程碑） #chapter-milestones
+   动效约定：
+   - 卡片终态倾斜 rotate(±1.2deg) 由 CSS 承担（.mile-card.left/.right），
+     GSAP reveal 只写 inline transform，并在结束时 clearProps 清空，
+     露出的就是这里的 CSS 倾斜；悬停位移用独立的 translate 属性。
+   - 小路 `path[data-draw-path]` 由 motion.js drawPath 接管：GSAP 会把
+     stroke-dasharray 覆盖为整条路径长度（单段实线）并 scrub 描画
+     dashoffset，所以「虚线」观感不靠 stroke-dasharray，而由 .mile-path
+     上的 CSS mask（横向柔带）把实线描画切成一段段圆润虚线——
+     描画过程中每段虚线随路径推进依次出现，reduced-motion / 无 GSAP 时
+     则是整条静态虚线，二者观感一致。
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 章节氛围：全幅铺开的 blush / lavender 柔光，和照片墙区分开 */
+#chapter-milestones::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 0;
+  width: 100vw;
+  height: 100%;
+  margin-left: -50vw;
+  background:
+    radial-gradient(46% 30% at 50% 18%, rgba(255, 224, 236, .5) 0%, rgba(255, 224, 236, 0) 100%),
+    radial-gradient(42% 28% at 88% 74%, rgba(195, 185, 255, .3) 0%, rgba(195, 185, 255, 0) 100%);
+  pointer-events: none;
+}
+
+#chapter-milestones > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 路径容器：小路绝对铺满、贴在卡片之后 */
+.mile-path-wrap {
+  position: relative;
+}
+
+/* 卡片网格：两列轨道（间距 80px），每张卡片横跨两列再按宽 calc(50% - 40px)
+   左右对齐——正好等于单列宽，形成桌面左右交替版式 */
+.mile-cards {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 80px;
+  row-gap: clamp(30px, 4.2vw, 52px);
+}
+
+/* 蜿蜒小路：绝对居中铺满容器，不拦截指针；横向柔带 mask 切出虚线节奏
+   （周期 24px：6px 渐显 + 6px 实带 + 6px 渐隐 + 6px 留白） */
+.mile-path {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(224, 106, 168, .16));
+  -webkit-mask-image: repeating-linear-gradient(180deg, transparent 0, #000 6px, #000 12px, transparent 18px, transparent 24px);
+  mask-image: repeating-linear-gradient(180deg, transparent 0, #000 6px, #000 12px, transparent 18px, transparent 24px);
+}
+
+.mile-path-line {
+  fill: none;
+  stroke: var(--rose);
+  stroke-width: 10px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── 里程碑卡片：纸卡 + 轻微倾斜终态 ──────────────────────────── */
+.mile-card {
+  position: relative;
+  grid-column: 1 / -1;
+  width: calc(50% - 40px);
+  padding: clamp(20px, 2.2vw, 28px) clamp(20px, 2.4vw, 30px) clamp(18px, 2vw, 24px);
+  border: 2px solid #FFE9F1;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 224, 236, .55) 0%, rgba(255, 224, 236, 0) 58%),
+    linear-gradient(180deg, #FFFEFB 0%, var(--paper) 48%, var(--cream) 100%);
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .22), 0 20px 38px rgba(90, 70, 140, .13);
+  transition: box-shadow .3s ease, translate .34s var(--ease-spring);
+}
+
+.mile-card.left {
+  justify-self: start;
+  transform: rotate(-1.2deg);
+}
+
+/* 右侧卡片：淡紫角光 + 反向轻倾 */
+.mile-card.right {
+  justify-self: end;
+  transform: rotate(1.2deg);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(195, 185, 255, .42) 0%, rgba(195, 185, 255, 0) 58%),
+    linear-gradient(180deg, #FFFEFB 0%, var(--paper) 48%, var(--cream) 100%);
+}
+
+.mile-card:hover {
+  translate: 0 -5px;
+  box-shadow: 0 8px 0 rgba(180, 160, 220, .26), 0 26px 46px rgba(90, 70, 140, .18);
+}
+
+/* 贴纸头：星形徽章 + 月龄 chip + 右对齐日期 */
+.mile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.mile-badge {
+  display: inline-flex;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  filter: drop-shadow(0 3px 4px rgba(230, 160, 46, .28));
+}
+
+.mile-badge-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mile-age {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 13px;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #FFE9C4 0%, var(--blush) 100%);
+  color: var(--plum);
+  font-family: var(--font-round);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.45;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(230, 160, 46, .18);
+}
+
+.mile-date {
+  margin-left: auto;
+  font-family: var(--font-round);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  line-height: 1.4;
+  color: var(--plum);
+  opacity: .82;
+  white-space: nowrap;
+}
+
+.mile-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2vw, 25px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: .03em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* 正文节选：保留换行，最多 3 行，超出截断 */
+.mile-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 14.5px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 14px;
+}
+
+.mile-tags .tag {
+  max-width: 100%;
+  padding: 4px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ── 末尾节点：下一次第一次，正在路上… + CTA ──────────────────── */
+.mile-next {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: clamp(44px, 6vw, 76px);
+  padding-top: 26px;
+  text-align: center;
+}
+
+.mile-next-star {
+  display: block;
+  width: 26px;
+  height: 26px;
+  color: var(--butter);
+  filter: drop-shadow(0 2px 5px rgba(230, 160, 46, .4));
+  animation: mile-star-twinkle 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes mile-star-twinkle {
+  from { scale: .8; opacity: .65; rotate: -10deg; }
+  to { scale: 1.1; opacity: 1; rotate: 10deg; }
+}
+
+.mile-next-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(17px, 2vw, 21px);
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.mile-next .btn.primary {
+  min-height: 50px;
+  margin-top: 4px;
+  padding: 12px 30px;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  box-shadow: 0 5px 0 var(--rose-deep), 0 14px 26px rgba(224, 106, 168, .26);
+}
+
+.mile-next .btn.primary:hover {
+  box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+}
+
+.mile-next .btn.primary:active {
+  box-shadow: 0 2px 0 var(--rose-deep);
+}
+
+/* ── 里程碑空状态：与照片墙空态同款的居中虚线贴纸卡 ───────────── */
+.mile-empty {
+  max-width: 620px;
+  margin: clamp(4px, 1vw, 12px) auto 0;
+  padding: clamp(30px, 4.6vw, 48px) clamp(20px, 4vw, 36px);
+  background: linear-gradient(180deg, rgba(255, 253, 249, .94) 0%, rgba(255, 245, 235, .88) 100%);
+  box-shadow: 0 10px 30px rgba(90, 70, 140, .08);
+}
+
+.mile-empty .empty-title {
+  font-size: clamp(20px, 2.4vw, 24px);
+}
+
+.mile-empty .empty-actions {
+  margin-top: 18px;
+}
+
+.mile-empty .empty-actions .btn {
+  min-height: 48px;
+  padding: 11px 28px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+/* ── 里程碑响应式（≤720px）：单列全部靠左，小路隐去，缩小留白 ──── */
+@media (max-width: 720px) {
+  .mile-path {
+    /* 保留布局盒（drawPath 的 ScrollTrigger 仍以 svg 为 trigger），仅不可见 */
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .mile-cards {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+
+  .mile-card {
+    width: 100%;
+    padding: 18px 18px 16px;
+    border-radius: var(--radius-md);
+  }
+
+  /* 单列后两列卡都靠左，仅保留 ±1.2deg 的轻微倾斜终态 */
+  .mile-card.left,
+  .mile-card.right {
+    justify-self: stretch;
+  }
+
+  .mile-head {
+    gap: 6px 8px;
+    margin-bottom: 10px;
+  }
+
+  .mile-badge {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mile-age {
+    padding: 3px 10px;
+    font-size: 11.5px;
+  }
+
+  .mile-date {
+    font-size: 12px;
+    letter-spacing: .06em;
+  }
+
+  .mile-title {
+    font-size: 19.5px;
+  }
+
+  .mile-body {
+    margin-top: 6px;
+    font-size: 13.5px;
+    line-height: 1.75;
+  }
+
+  .mile-tags {
+    margin-top: 12px;
+  }
+
+  .mile-next {
+    margin-top: 40px;
+    padding-top: 18px;
+    gap: 10px;
+  }
+
+  .mile-next-star {
+    width: 22px;
+    height: 22px;
+  }
+
+  .mile-next .btn.primary {
+    min-height: 48px;
+    padding: 11px 26px;
+    font-size: 15px;
+  }
+
+  .mile-empty {
+    padding: 26px 16px 30px;
+  }
+}
+
+/* ── 减少动效：星标不闪烁、卡片无过渡（其余由 base.css 统一关闭） ── */
+@media (prefers-reduced-motion: reduce) {
+  .mile-next-star {
+    animation: none !important;
+  }
+
+  .mile-card,
+  .mile-next .btn.primary {
+    transition: none !important;
+  }
+}

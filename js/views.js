@@ -5,8 +5,8 @@
    - polaroid(photo, { list, tilt, float, size }) → button.pola-btn
    - emptyState(illustrationId, title, text, cta) → .empty-state
    - renderHome(root, { profile, home })：首页长卷 —— 第一章「视差封面 Hero」
-     （Task 9）+ 第二章「时光照片墙」（Task 10）；其余章节
-     （#chapter-milestones / #chapter-badges / #chapter-diaries /
+     （Task 9）+ 第二章「时光照片墙」（Task 10）+ 第三章「成长的脚印」
+     （Task 11）；其余章节（#chapter-badges / #chapter-diaries /
      #chapter-ending）留空占位，由后续任务填充。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
@@ -37,6 +37,9 @@
   var WALL_TILTS = [-4, 3, -2.5, 4, -3, 2.5];
   var WALL_PARALLAX_DESKTOP = [60, -70, 80, -50];
   var WALL_PARALLAX_MOBILE = [50, -60];
+  /* 里程碑小路：测量失败（容器不可见 / 零尺寸）时的降级 S 形路径 */
+  var MILE_FALLBACK_VIEWBOX = "0 0 1000 1440";
+  var MILE_FALLBACK_D = "M500 12 C500 140 690 160 690 300 C690 440 500 460 500 600 C500 740 310 760 310 900 C310 1040 500 1060 500 1200 C500 1290 560 1340 500 1400";
 
   function el(tag, className, text) {
     var node = root.document.createElement(tag);
@@ -383,8 +386,183 @@
     return section;
   }
 
-  /* ── 首页渲染入口：#chapter-hero + #chapter-wall + 后续章节占位 ── */
-  var PLACEHOLDER_CHAPTERS = ["chapter-milestones", "chapter-badges", "chapter-diaries", "chapter-ending"];
+  /* ── 成长的脚印（里程碑）：单张卡片 ─────────────────────────────
+     record: { id, kind, title, content, happened_on, tags, media_paths }
+     index 决定左右交错（偶数 .left / 奇数 .right）；轻微倾斜终态由
+     CSS（.mile-card.left/.right 的 rotate ±1.2deg）承担，不写 inline。 */
+  function buildMileCard(record, index, birthDate) {
+    var L = root.FootprintsLib;
+    var rec = record || {};
+    var card = el("article", "mile-card " + (index % 2 === 0 ? "left" : "right"));
+
+    var head = el("header", "mile-head");
+    var badge = el("span", "mile-badge");
+    badge.setAttribute("aria-hidden", "true");
+    badge.appendChild(svgUse("badge-star", "mile-badge-svg", "0 0 48 48"));
+    head.appendChild(badge);
+
+    var age = L && typeof L.monthAge === "function" ? L.monthAge(birthDate, rec.happened_on) : "";
+    if (age) head.appendChild(el("span", "mile-age", age));
+
+    var dateText = L && typeof L.formatDate === "function"
+      ? L.formatDate(rec.happened_on)
+      : String(rec.happened_on || "");
+    var date = el("time", "mile-date", dateText);
+    if (rec.happened_on) date.setAttribute("datetime", String(rec.happened_on).slice(0, 10));
+    head.appendChild(date);
+    card.appendChild(head);
+
+    card.appendChild(el("h3", "mile-title", rec.title ? String(rec.title) : "里程碑"));
+
+    var content = rec.content ? String(rec.content).trim() : "";
+    if (content) card.appendChild(el("p", "mile-body", content));
+
+    var tags = Array.isArray(rec.tags) ? rec.tags : [];
+    var cleanTags = tags.map(function (tag) { return String(tag === undefined || tag === null ? "" : tag).trim(); })
+      .filter(Boolean);
+    if (cleanTags.length) {
+      var tagList = el("div", "mile-tags");
+      cleanTags.forEach(function (tag) {
+        tagList.appendChild(el("span", "tag", tag));
+      });
+      card.appendChild(tagList);
+    }
+    return card;
+  }
+
+  /* 里程碑小路 SVG 骨架（几何在挂载后由 buildMilePath 按实测布局生成） */
+  function buildMilePathSvg() {
+    var svg = svgNode("svg", "mile-path", MILE_FALLBACK_VIEWBOX);
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("preserveAspectRatio", "none");
+    var path = svgNode("path", "mile-path-line");
+    path.setAttribute("d", MILE_FALLBACK_D);
+    path.setAttribute("data-draw-path", "");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  /* 挂载后按卡片实际位置生成 S 形小路：
+     每个卡片行，小路摆到卡片对侧的空半区（行中）；行间缝隙回到中线。
+     1 个用户单位 = 1 CSS 像素，viewBox 与容器同尺寸（preserveAspectRatio
+     none 只用于字体加载后高度微变的拉伸兜底）。 */
+  function buildMilePath(section) {
+    if (!section || typeof section.querySelector !== "function") return;
+    var wrap = section.querySelector(".mile-path-wrap");
+    if (!wrap) return;
+    var svg = wrap.querySelector(".mile-path");
+    var cardsEl = wrap.querySelector(".mile-cards");
+    var line = svg ? svg.querySelector(".mile-path-line") : null;
+    if (!svg || !cardsEl || !line) return;
+    var cards = Array.prototype.slice.call(cardsEl.children);
+    if (!cards.length) return;
+
+    var wrapRect = wrap.getBoundingClientRect();
+    var width = Math.round(wrapRect.width);
+    var height = Math.round(wrapRect.height);
+    if (!(width > 0) || !(height > 0)) return; /* 容器不可见：保留降级路径 */
+
+    var centerX = width / 2;
+    var amp = Math.min(196, Math.max(48, width * 0.19));
+    if (amp > centerX - 16) amp = Math.max(24, centerX - 16);
+
+    var rows = cards.map(function (card) {
+      var r = card.getBoundingClientRect();
+      return { top: r.top - wrapRect.top, bottom: r.bottom - wrapRect.top };
+    });
+
+    var lastRow = rows[rows.length - 1];
+    var endY = lastRow.bottom + 36;
+    var nextEl = wrap.querySelector(".mile-next");
+    if (nextEl) {
+      var nextTop = nextEl.getBoundingClientRect().top - wrapRect.top;
+      if (nextTop > lastRow.bottom) endY = nextTop + 8; /* 小路终点落在末尾节点上沿内侧、星标正上方 */
+    }
+    endY = Math.min(height - 10, endY);
+
+    var points = [{ x: centerX, y: 12 }];
+    rows.forEach(function (row, i) {
+      /* 偶数行卡片在左 → 小路摆右；奇数行反之 */
+      var dir = i % 2 === 0 ? 1 : -1;
+      points.push({ x: centerX + dir * amp, y: (row.top + row.bottom) / 2 });
+      if (i < rows.length - 1) points.push({ x: centerX, y: (row.bottom + rows[i + 1].top) / 2 });
+    });
+    var lastCenter = points[points.length - 1].y;
+    points.push({ x: centerX, y: Math.min(height - 8, Math.max(endY, lastCenter + 40)) });
+
+    function n(value) { return Math.round(value * 10) / 10; }
+    var d = "M" + n(points[0].x) + " " + n(points[0].y);
+    for (var k = 1; k < points.length; k += 1) {
+      var a = points[k - 1];
+      var b = points[k];
+      var ctrl = (b.y - a.y) * 0.56;
+      d += " C" + n(a.x) + " " + n(a.y + ctrl) + " " + n(b.x) + " " + n(b.y - ctrl) + " " + n(b.x) + " " + n(b.y);
+    }
+
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    line.setAttribute("d", d);
+  }
+
+  /* ── 成长的脚印（里程碑）章节 #chapter-milestones ─────────────── */
+  function buildMilestones(profile, home) {
+    var milestones = home && Array.isArray(home.milestones) ? home.milestones : [];
+    var birthDate = profile && profile.birth_date ? String(profile.birth_date) : "";
+    var section = el("section", "home-section");
+    section.id = "chapter-milestones";
+
+    var head = el("header", "section-head");
+    var copy = el("div", "section-head-copy");
+    copy.appendChild(el("p", "eyebrow section-eyebrow", "MILESTONES"));
+    copy.appendChild(el("h2", "section-title", "成长的脚印"));
+    var sub = el("p", "section-sub", "第一次翻身、第一声妈妈，都值得被记住");
+    sub.setAttribute("data-reveal", "");
+    copy.appendChild(sub);
+    head.appendChild(copy);
+    section.appendChild(head);
+
+    function milestoneCta() {
+      var btn = el("button", "btn primary", "记录里程碑");
+      btn.type = "button";
+      btn.setAttribute("data-action", "open-editor");
+      btn.setAttribute("data-kind", "milestone");
+      return btn;
+    }
+
+    if (milestones.length) {
+      var wrap = el("div", "mile-path-wrap");
+      wrap.appendChild(buildMilePathSvg());
+
+      /* reveal 组只包卡片（直接子元素 = 卡片），SVG 小路与末尾节点不在组内，
+         避免同一元素被 data-reveal-group 与 data-reveal 重复接管 */
+      var cardsEl = el("div", "mile-cards");
+      cardsEl.setAttribute("data-reveal-group", "");
+      milestones.forEach(function (record, index) {
+        cardsEl.appendChild(buildMileCard(record, index, birthDate));
+      });
+      wrap.appendChild(cardsEl);
+
+      var next = el("div", "mile-next");
+      next.setAttribute("data-reveal", "");
+      next.appendChild(svgUse("spark", "mile-next-star", "0 0 24 24"));
+      next.appendChild(el("p", "mile-next-text", "下一次第一次，正在路上…"));
+      next.appendChild(milestoneCta());
+      wrap.appendChild(next);
+
+      section.appendChild(wrap);
+      return section;
+    }
+
+    var empty = emptyState("#ill-footsteps", "还没有里程碑", "记录下第一个第一次吧", milestoneCta());
+    empty.classList.add("mile-empty");
+    empty.setAttribute("data-reveal", "");
+    section.appendChild(empty);
+    return section;
+  }
+
+  /* ── 首页渲染入口：#chapter-hero + #chapter-wall + #chapter-milestones
+     + 后续章节占位 ──────────────────────────────────────────────── */
+  var PLACEHOLDER_CHAPTERS = ["chapter-badges", "chapter-diaries", "chapter-ending"];
 
   function renderHome(rootEl, model) {
     if (!rootEl) return;
@@ -393,8 +571,12 @@
 
     rootEl.appendChild(buildHero(data.profile, data.home));
     rootEl.appendChild(buildWall(data.home));
+    /* 里程碑章节挂载后再按实测布局生成小路几何 */
+    var milestonesEl = buildMilestones(data.profile, data.home);
+    rootEl.appendChild(milestonesEl);
+    buildMilePath(milestonesEl);
 
-    /* 后续任务填充：里程碑（Task 11）、徽章 / 睡前故事 / 结尾（Task 12） */
+    /* 后续任务填充：徽章 / 睡前故事 / 结尾（Task 12） */
     PLACEHOLDER_CHAPTERS.forEach(function (id) {
       var section = el("section", "chapter-placeholder");
       section.id = id;

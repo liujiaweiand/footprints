@@ -28,6 +28,11 @@
         <stop offset="0" stop-color="#FFFBF5" />
         <stop offset="1" stop-color="#BDE6FF" />
       </linearGradient>
+      <linearGradient id="g-badge-star" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFE9A8" />
+        <stop offset=".55" stop-color="#FFD97A" />
+        <stop offset="1" stop-color="#FFB569" />
+      </linearGradient>
     </defs>
 
     <!-- 云朵（大） -->
@@ -218,6 +223,49 @@
       </g>
       <path d="M82 13c.3 2.4 2.1 4.2 4.5 4.5-2.4.3-4.2 2.1-4.5 4.5-.3-2.4-2.1-4.2-4.5-4.5 2.4-.3 4.2-2.1 4.5-4.5z" fill="#FFFBF5" opacity=".95" />
       <path d="M15 79c.24 1.9 1.68 3.34 3.6 3.6-1.92.26-3.36 1.7-3.6 3.6-.24-1.9-1.68-3.34-3.6-3.6 1.92-.26 3.36-1.7 3.6-3.6z" fill="#FFFBF5" opacity=".9" />
+    </symbol>
+
+    <!-- 空状态插画：小脚印（粉彩脚印沿虚线小路向前，等第一个里程碑） -->
+    <symbol id="ill-footsteps" viewBox="0 0 100 100">
+      <rect x="4" y="4" width="92" height="92" rx="24" fill="#FFF0D8" />
+      <circle cx="50" cy="52" r="33" fill="#FFE4BC" opacity=".85" />
+      <path d="M16 86 C 28 82, 34 70, 46 64 C 58 58, 60 46, 72 36 L 79 29"
+        fill="none" stroke="#9AD8FF" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="0.1 7.5" />
+      <g transform="translate(38 68) rotate(18) scale(0.76) translate(-25.1 -24.5)">
+        <path d="M24.4 20.6c-6.5 0-9.9 5.2-9.9 11.2 0 5.6 3.8 9.6 9.9 9.6s9.9-4 9.9-9.6c0-6-3.4-11.2-9.9-11.2z"
+          fill="#FF9DBE" stroke="#E06AA8" stroke-width="2.2" />
+        <circle cx="14.3" cy="18.2" r="2.6" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" />
+        <circle cx="18.9" cy="13" r="2.9" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" />
+        <circle cx="24.7" cy="10.8" r="3.1" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" />
+        <circle cx="30.7" cy="11.6" r="2.9" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" />
+        <circle cx="35.9" cy="15" r="2.6" fill="#FF9DBE" stroke="#E06AA8" stroke-width="1.8" />
+      </g>
+      <g transform="translate(63 47) rotate(24) scale(0.72) translate(-25.1 -24.5)">
+        <path d="M24.4 20.6c-6.5 0-9.9 5.2-9.9 11.2 0 5.6 3.8 9.6 9.9 9.6s9.9-4 9.9-9.6c0-6-3.4-11.2-9.9-11.2z"
+          fill="#C3B9FF" stroke="#8F7EE8" stroke-width="2.2" />
+        <circle cx="14.3" cy="18.2" r="2.6" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="1.8" />
+        <circle cx="18.9" cy="13" r="2.9" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="1.8" />
+        <circle cx="24.7" cy="10.8" r="3.1" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="1.8" />
+        <circle cx="30.7" cy="11.6" r="2.9" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="1.8" />
+        <circle cx="35.9" cy="15" r="2.6" fill="#C3B9FF" stroke="#8F7EE8" stroke-width="1.8" />
+      </g>
+      <path d="M83 21c.36 2.4 2.24 4.28 4.64 4.64-2.4.36-4.28 2.24-4.64 4.64-.36-2.4-2.24-4.28-4.64-4.64 2.4-.36 4.28-2.24 4.64-4.64z"
+        fill="#FFD97A" stroke="#E6A02E" stroke-width="1.2" stroke-linejoin="round" />
+      <path d="M17 21c.3 2 1.86 3.56 3.86 3.86-2 .3-3.56 1.86-3.86 3.86-.3-2-1.86-3.56-3.86-3.86 2-.3 3.56-1.86 3.86-3.86z" fill="#FFFBF5" opacity=".95" />
+      <path d="M82 76c.24 1.9 1.68 3.34 3.6 3.6-1.92.26-3.36 1.7-3.6 3.6-.24-1.9-1.68-3.34-3.6-3.6 1.92-.26 3.36-1.7 3.6-3.6z" fill="#FFFBF5" opacity=".9" />
+    </symbol>
+
+    <!-- 里程碑星形徽章（厚底贴纸小星星） -->
+    <symbol id="badge-star" viewBox="0 0 48 48">
+      <path d="M24 7 28.8 18.4 41.1 19.4 31.8 27.5 34.6 39.6 24 33.2 13.4 39.6 16.2 27.5 6.9 19.4 19.2 18.4Z"
+        fill="url(#g-badge-star)" stroke="#E6A02E" stroke-width="2.6" stroke-linejoin="round" />
+      <circle cx="12.8" cy="21.4" r="1.7" fill="#FFFBF5" opacity=".8" />
+      <circle cx="20.2" cy="24" r="1.6" fill="#7A5A3A" />
+      <circle cx="27.8" cy="24" r="1.6" fill="#7A5A3A" />
+      <path d="M21.2 27.4c1.5 1.7 4.1 1.7 5.6 0" fill="none" stroke="#7A5A3A" stroke-width="1.6" stroke-linecap="round" />
+      <circle cx="18.5" cy="26.9" r="1.7" fill="#FF9DBE" opacity=".6" />
+      <circle cx="29.5" cy="26.9" r="1.7" fill="#FF9DBE" opacity=".6" />
+      <path d="M40.6 6.4c.3 2 1.7 3.4 3.7 3.7-2 .3-3.4 1.7-3.7 3.7-.3-2-1.7-3.4-3.7-3.7 2-.3 3.4-1.7 3.7-3.7z" fill="#FFFBF5" opacity=".95" />
     </symbol>
   </svg>
 
