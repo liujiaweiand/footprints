@@ -1,10 +1,13 @@
 /* ═══════════════════════════════════════════════════════════════
-   views.css — 内页视图（Task 13 起：相册页；后续时间轴 / 日记 / 设置的
-   通用视图头部 .view-head、月份筛选条 .month-chips 也在这里扩展）
-   复用：base.css 令牌 / .chip / .btn；shell.css .shell-main / .view；
-   home.css 通用拍立得 .pola 组件与空状态 .empty-state。
+   views.css — 内页视图（Task 13 起：相册页；Task 14 起：时间轴页「成长
+   小路」；后续日记 / 设置的通用视图头部 .view-head 也在这里扩展）
+   复用：base.css 令牌 / .chip / .btn / .tag；shell.css .shell-main /
+   .view；home.css 通用空状态 .empty-state。
    本文件只负责内页专属版式：视图头部、月份筛选胶囊条、相册照片墙
-   .gallery-wall / .gallery-col、加载更多按钮与空态间距。
+   .gallery-wall / .gallery-col、加载更多按钮、时间轴 .tl-* 组件与
+   空态间距。动效约定同 home.css：GSAP 只写 inline transform 并
+   clearProps 清空；卡片倾斜终态用 transform，悬停位移用独立的
+   translate / rotate 属性，互不覆盖。
    ═══════════════════════════════════════════════════════════════ */
 
 /* 相册显示时让外壳主容器铺满（与首页同理，内部 #view-gallery 自限
@@ -411,5 +414,638 @@
   .month-chip.active:hover,
   .month-chip.active:active {
     transform: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   时间轴页（Task 14）：成长小路
+   结构：view-head 头部 → 每月 .tl-month 缎带标题 + ol.tl-path（相对
+   容器，::before 画居中虚线）。.tl-item 为两列 grid：卡片按 .left /
+   .right 占左 / 右列，.tl-node 绝对定位钉在中线上（--tl-node-y = 卡片
+   meta 行中心），::before 画节点到卡片的虚线「枝桠」。节点 / 角光 /
+   徽章胶囊颜色由 .tl-item[data-kind] 的 --tl-* 变量与 .tl-node[data-kind]
+   共同着色。移动端（≤720px）小路靠左、条目单侧靠左。
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 时间轴显示时让外壳主容器铺满（同相册页，内部 #view-timeline 自限宽） */
+.shell-main:has(> #view-timeline:not(.hidden)) {
+  width: 100%;
+  max-width: none;
+}
+
+#view-timeline {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-left: clamp(16px, 4vw, 48px);
+  padding-right: clamp(16px, 4vw, 48px);
+}
+
+/* ── 月份缎带标题：居中压在小路上的粉彩缎带 ───────────────────── */
+.tl-month {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 clamp(20px, 2.6vw, 28px);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tl-path + .tl-month {
+  margin-top: clamp(32px, 4.4vw, 50px);
+}
+
+/* 缎带两侧的四角星点缀（左大右小，同精灵 #spark 的四角星轮廓） */
+.tl-month::before,
+.tl-month::after {
+  content: "";
+  flex: none;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  pointer-events: none;
+}
+
+.tl-month::before {
+  width: 15px;
+  height: 15px;
+  background: var(--butter);
+  filter: drop-shadow(0 2px 3px rgba(230, 160, 46, .32));
+}
+
+.tl-month::after {
+  width: 10px;
+  height: 10px;
+  background: var(--rose);
+  opacity: .85;
+}
+
+.tl-month-ribbon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 30px 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #FFADC8 0%, var(--rose) 42%, var(--coral) 100%);
+  color: #fff;
+  font-size: clamp(15px, 1.7vw, 18px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: .12em;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(224, 106, 168, .42);
+  box-shadow:
+    0 4px 0 var(--rose-deep),
+    0 12px 22px rgba(224, 106, 168, .24),
+    inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+/* 缎带尾：从缎带两端探出的深一号折角（z-index:-1 叠在缎带主体之后） */
+.tl-month-ribbon::before,
+.tl-month-ribbon::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: -6px;
+  z-index: -1;
+  width: 20px;
+  background: linear-gradient(180deg, #DA649F 0%, #C3558E 100%);
+  pointer-events: none;
+}
+
+.tl-month-ribbon::before {
+  left: -12px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 42% 50%);
+}
+
+.tl-month-ribbon::after {
+  right: -12px;
+  clip-path: polygon(0 0, 100% 0, 58% 50%, 100% 100%, 0 100%);
+}
+
+/* ── 小路：相对容器 + 居中虚线（两端渐隐） ─────────────────────── */
+.tl-path {
+  --tl-gap: clamp(76px, 9.5vw, 116px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(22px, 2.8vw, 34px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl-path::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 0;
+  border-left: 3px dashed rgba(246, 176, 208, .92);
+  transform: translateX(-50%);
+  filter: drop-shadow(0 2px 4px rgba(224, 106, 168, .16));
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26px, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 26px, #000 calc(100% - 40px), transparent 100%);
+}
+
+/* ── 条目：桌面左右交替两列 grid，节点钉在中线上 ───────────────── */
+.tl-item {
+  --tl-node-y: clamp(35px, calc(2vw + 17px), 41px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--tl-gap);
+  align-items: start;
+}
+
+/* 节点到卡片之间的虚线「枝桠」 */
+.tl-item::before {
+  content: "";
+  position: absolute;
+  top: var(--tl-node-y);
+  width: calc(var(--tl-gap) / 2 - 21px);
+  height: 2px;
+  background-image: repeating-linear-gradient(90deg, var(--tl-accent, rgba(224, 106, 168, .55)) 0 5px, transparent 5px 10px);
+  opacity: .7;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.tl-item.left::before {
+  right: 50%;
+  margin-right: 18px;
+}
+
+.tl-item.right::before {
+  left: 50%;
+  margin-left: 18px;
+}
+
+/* 类型着色变量：节点线 / 角光 / 徽章胶囊（milestone 玫红、diary 薰衣草、photo 天蓝） */
+.tl-item[data-kind="milestone"] {
+  --tl-accent: rgba(224, 106, 168, .55);
+  --tl-tint: rgba(255, 224, 236, .62);
+  --tl-card-border: #FFE4EF;
+  --tl-pill-bg: rgba(255, 224, 236, .6);
+  --tl-pill-border: #FFC9DD;
+  --tl-pill-ink: #B44C82;
+}
+
+.tl-item[data-kind="diary"] {
+  --tl-accent: rgba(143, 126, 232, .55);
+  --tl-tint: rgba(195, 185, 255, .46);
+  --tl-card-border: #E9E4FF;
+  --tl-pill-bg: rgba(195, 185, 255, .38);
+  --tl-pill-border: #D7CFFF;
+  --tl-pill-ink: var(--plum);
+}
+
+.tl-item[data-kind="photo"] {
+  --tl-accent: rgba(94, 168, 224, .6);
+  --tl-tint: rgba(154, 216, 255, .44);
+  --tl-card-border: #DDF1FF;
+  --tl-pill-bg: rgba(154, 216, 255, .34);
+  --tl-pill-border: #B9E2FF;
+  --tl-pill-ink: #2F7FB8;
+}
+
+/* 类型色圆点：奶白圆环 + 类型色描边环 + 柔光 + 左上高光点 */
+.tl-node {
+  position: absolute;
+  top: var(--tl-node-y);
+  left: 50%;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border: 4px solid #FFFBF5;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #FFB7D0 0%, var(--rose) 70%);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2.5px rgba(255, 157, 190, .7), 0 5px 12px rgba(224, 106, 168, .34);
+}
+
+.tl-node::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .78);
+}
+
+.tl-node[data-kind="diary"] {
+  background: linear-gradient(135deg, #DAD3FF 0%, var(--lavender) 70%);
+  box-shadow: 0 0 0 2.5px rgba(195, 185, 255, .8), 0 5px 12px rgba(143, 126, 232, .32);
+}
+
+.tl-node[data-kind="photo"] {
+  background: linear-gradient(135deg, #C4E9FF 0%, var(--sky) 70%);
+  box-shadow: 0 0 0 2.5px rgba(154, 216, 255, .85), 0 5px 12px rgba(94, 168, 224, .32);
+}
+
+/* ── 记录卡片：奶白纸卡 + 轻微倾斜终态（左 -1deg / 右 +1deg） ────
+   倾斜用 transform 承担（GSAP reveal 只写 inline transform 并在结束时
+   clearProps 清空）；悬停抬升用独立的 translate 属性，互不覆盖。 */
+.tl-card {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding: clamp(18px, 2vw, 24px) clamp(18px, 2.2vw, 26px) clamp(16px, 1.8vw, 22px);
+  border: 2px solid var(--tl-card-border, #FFE4EF);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 90% at var(--tl-glow-x, 0%) 0%, var(--tl-tint, rgba(255, 224, 236, .62)) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, #FFFEFB 0%, var(--paper) 48%, var(--cream) 100%);
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .2), 0 18px 36px rgba(90, 70, 140, .12);
+  transition: box-shadow .3s ease, translate .34s var(--ease-spring);
+}
+
+.tl-item.left .tl-card {
+  grid-column: 1;
+  --tl-glow-x: 0%;
+  transform: rotate(-1deg);
+}
+
+.tl-item.right .tl-card {
+  grid-column: 2;
+  --tl-glow-x: 100%;
+  transform: rotate(1deg);
+}
+
+.tl-card:hover {
+  translate: 0 -5px;
+  box-shadow: 0 8px 0 rgba(180, 160, 220, .24), 0 24px 44px rgba(90, 70, 140, .17);
+}
+
+/* ── 卡片头部：类型徽章 + 日期 + 月龄 chip ──────────────────────── */
+.tl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.tl-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 12px 2px 5px;
+  border: 1.5px solid var(--tl-pill-border, #FFC9DD);
+  border-radius: 999px;
+  background: var(--tl-pill-bg, rgba(255, 224, 236, .6));
+  color: var(--tl-pill-ink, #B44C82);
+  font-family: var(--font-round);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+.tl-kind-icon {
+  display: inline-flex;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 1px 2px rgba(90, 70, 140, .18));
+}
+
+.tl-kind-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tl-date {
+  font-family: var(--font-round);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.4;
+  color: var(--plum);
+  opacity: .82;
+  white-space: nowrap;
+}
+
+.tl-age {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 4px 13px;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #FFE9C4 0%, var(--blush) 100%);
+  color: var(--plum);
+  font-family: var(--font-round);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.45;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(230, 160, 46, .18);
+}
+
+/* ── 标题（文楷）/ 正文（保留换行）/ 标签 ──────────────────────── */
+.tl-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2vw, 24px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: .03em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.tl-body {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 14.5px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tl-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 14px;
+}
+
+.tl-tags .tag {
+  max-width: 100%;
+  padding: 4px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ── 照片缩略图：最多 4 张，圆角白边小相片，静止轻微倾斜，悬停抬升摆正 ── */
+.tl-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tl-thumb {
+  --tl-tilt: 0deg;
+  position: relative;
+  flex: none;
+  display: block;
+  width: calc((100% - 24px) / 4);
+  max-width: 96px;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--cream);
+  cursor: pointer;
+  rotate: var(--tl-tilt);
+  box-shadow: 0 3px 0 rgba(180, 160, 220, .22), 0 8px 16px rgba(90, 70, 140, .14);
+  transition: translate .26s var(--ease-spring), rotate .26s var(--ease-spring), box-shadow .24s ease;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tl-thumb:nth-child(4n+1) { --tl-tilt: -2deg; }
+.tl-thumb:nth-child(4n+2) { --tl-tilt: 1.6deg; }
+.tl-thumb:nth-child(4n+3) { --tl-tilt: -1.2deg; }
+.tl-thumb:nth-child(4n+4) { --tl-tilt: 2deg; }
+
+.tl-thumb:hover,
+.tl-thumb:focus-visible {
+  z-index: 2;
+  translate: 0 -4px;
+  rotate: 0deg;
+  box-shadow: 0 5px 0 rgba(180, 160, 220, .26), 0 14px 22px rgba(90, 70, 140, .2);
+}
+
+.tl-thumb:focus-visible {
+  outline: 3px solid var(--lavender-deep);
+  outline-offset: 2px;
+}
+
+.tl-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: 1;
+  transition: scale .32s var(--ease-out);
+}
+
+.tl-thumb:hover .tl-thumb-img,
+.tl-thumb:focus-visible .tl-thumb-img {
+  scale: 1.07;
+}
+
+/* ── 时间轴空状态：与相册空态同款的居中虚线贴纸卡 ───────────────── */
+.tl-empty {
+  max-width: 620px;
+  margin: clamp(4px, 1vw, 12px) auto 0;
+  padding: clamp(30px, 4.6vw, 48px) clamp(20px, 4vw, 36px);
+  background: linear-gradient(180deg, rgba(255, 253, 249, .94) 0%, rgba(255, 245, 235, .88) 100%);
+  box-shadow: 0 10px 30px rgba(90, 70, 140, .08);
+}
+
+.tl-empty .empty-title {
+  font-size: clamp(20px, 2.4vw, 24px);
+}
+
+.tl-empty .empty-actions {
+  margin-top: 18px;
+}
+
+.tl-empty .empty-actions .btn {
+  min-height: 48px;
+  padding: 11px 28px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+/* ── 窄屏（≤720px）：小路靠左、条目单侧靠左（卡片都在右侧） ───── */
+@media (max-width: 720px) {
+  #view-timeline {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .tl-month {
+    justify-content: flex-start;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding-left: 2px;
+  }
+
+  .tl-path + .tl-month {
+    margin-top: 34px;
+  }
+
+  .tl-month::before {
+    width: 12px;
+    height: 12px;
+  }
+
+  .tl-month::after {
+    width: 8px;
+    height: 8px;
+  }
+
+  .tl-month-ribbon {
+    padding: 7px 22px 8px;
+    border-radius: 10px;
+    font-size: 15px;
+    letter-spacing: .1em;
+    box-shadow:
+      0 3px 0 var(--rose-deep),
+      0 8px 16px rgba(224, 106, 168, .22),
+      inset 0 1px 0 rgba(255, 255, 255, .5);
+  }
+
+  .tl-month-ribbon::before,
+  .tl-month-ribbon::after {
+    top: 6px;
+    bottom: -5px;
+    width: 16px;
+  }
+
+  .tl-month-ribbon::before {
+    left: -10px;
+  }
+
+  .tl-month-ribbon::after {
+    right: -10px;
+  }
+
+  .tl-path {
+    gap: 20px;
+  }
+
+  /* 小路移到左侧：与节点圆心 x=15px 对齐 */
+  .tl-path::before {
+    left: 15px;
+    transform: none;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 28px), transparent 100%);
+  }
+
+  .tl-item {
+    --tl-node-y: 32px;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+    padding-left: 44px;
+  }
+
+  .tl-item::before {
+    display: none;
+  }
+
+  /* 单列后左右条目的卡片都落到第 1 列（不能残留 grid-column: 2） */
+  .tl-item.left .tl-card,
+  .tl-item.right .tl-card {
+    grid-column: 1;
+    --tl-glow-x: 0%;
+    transform: rotate(-.8deg);
+  }
+
+  .tl-node {
+    left: 15px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .tl-card {
+    padding: 16px 16px 16px;
+    border-radius: var(--radius-md);
+  }
+
+  .tl-meta {
+    gap: 6px 8px;
+    margin-bottom: 8px;
+  }
+
+  .tl-kind {
+    min-height: 28px;
+    padding: 1px 10px 1px 4px;
+    font-size: 12px;
+  }
+
+  .tl-kind-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .tl-date {
+    font-size: 12px;
+    letter-spacing: .06em;
+  }
+
+  .tl-age {
+    padding: 3px 10px;
+    font-size: 11.5px;
+  }
+
+  .tl-title {
+    font-size: 19px;
+  }
+
+  .tl-body {
+    margin-top: 6px;
+    font-size: 13.5px;
+    line-height: 1.75;
+  }
+
+  .tl-tags {
+    margin-top: 12px;
+  }
+
+  .tl-thumbs {
+    gap: 7px;
+    margin-top: 12px;
+  }
+
+  .tl-thumb {
+    width: calc((100% - 21px) / 4);
+    border-radius: 12px;
+  }
+
+  .tl-empty {
+    padding: 26px 16px 30px;
+  }
+}
+
+/* ── 减少动效：卡片 / 缩略图无过渡，悬停不做位移、摆正与放大 ────── */
+@media (prefers-reduced-motion: reduce) {
+  .tl-card,
+  .tl-thumb,
+  .tl-thumb-img {
+    transition: none !important;
+  }
+
+  .tl-card:hover {
+    translate: none;
+  }
+
+  .tl-thumb:hover,
+  .tl-thumb:focus-visible {
+    translate: none;
+    rotate: var(--tl-tilt);
+  }
+
+  .tl-thumb:hover .tl-thumb-img,
+  .tl-thumb:focus-visible .tl-thumb-img {
+    scale: 1;
   }
 }

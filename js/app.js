@@ -178,6 +178,11 @@
       renderGalleryView();
       return;
     }
+    /* 时间轴：同上，每次进入都用最新记录重建小路并重新接入揭示 / 懒加载 */
+    if (view === "timeline" && state.session && root) {
+      renderTimelineView();
+      return;
+    }
     if (root && M && typeof M.viewEnter === "function") M.viewEnter(root);
   }
 
@@ -442,6 +447,20 @@
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
+  /* ── 时间轴页「成长小路」：按月份分组的全部记录 ──────────────── */
+  function renderTimelineView() {
+    var timelineRoot = $("view-timeline");
+    if (!timelineRoot) return;
+    if (M && typeof M.killAll === "function") M.killAll();
+    V.renderTimeline(timelineRoot, {
+      groups: L.groupByMonth(L.sortByDateDesc(state.records)),
+      profile: state.profile
+    });
+    media.mountLazy(timelineRoot);
+    wireMotion(timelineRoot);
+    if (M && typeof M.refresh === "function") M.refresh();
+  }
+
   /* 切换月份：回到第一批加载量，并把键盘焦点还给选中的 chip */
   function changeGalleryMonth(month) {
     if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
@@ -469,6 +488,8 @@
     renderHomeView();
     /* 相册正显示时同步刷新（上传后立刻出现新照片）；隐藏时进入相册会重渲染 */
     if (state.view === "gallery") renderGalleryView();
+    /* 时间轴同理：正在看时间轴时数据刷新后立即重建（例如从时间轴新建里程碑） */
+    if (state.view === "timeline") renderTimelineView();
   }
 
   async function loadAll() {

@@ -13,6 +13,12 @@
      相册页 —— 视图头部（照片墙 + 共 N 张 + 添加照片）+ 月份筛选条
      .month-chips + 照片墙 .gallery-wall/.gallery-col（按视口 4/3/2 列）
      + 加载更多 + 空状态。
+   Task 14 提供：
+   - renderTimeline(rootEl, { groups, profile })：
+     时间轴页「成长小路」—— 视图头部（成长时间轴 + 记录里程碑）+
+     月份缎带 .tl-month + 蜿蜒小路 .tl-path（居中虚线、左右交替
+     .tl-item、类型色节点 .tl-node、纸卡 .tl-card、最多 4 张缩略图
+     .tl-thumbs）+ 空状态。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
@@ -509,6 +515,15 @@
     line.setAttribute("d", d);
   }
 
+  /* 「记录里程碑」主按钮：首页里程碑章节空态 / 末尾节点与时间轴头部共用 */
+  function milestoneCta() {
+    var btn = el("button", "btn primary", "记录里程碑");
+    btn.type = "button";
+    btn.setAttribute("data-action", "open-editor");
+    btn.setAttribute("data-kind", "milestone");
+    return btn;
+  }
+
   /* ── 成长的脚印（里程碑）章节 #chapter-milestones ─────────────── */
   function buildMilestones(profile, home) {
     var milestones = home && Array.isArray(home.milestones) ? home.milestones : [];
@@ -525,14 +540,6 @@
     copy.appendChild(sub);
     head.appendChild(copy);
     section.appendChild(head);
-
-    function milestoneCta() {
-      var btn = el("button", "btn primary", "记录里程碑");
-      btn.type = "button";
-      btn.setAttribute("data-action", "open-editor");
-      btn.setAttribute("data-kind", "milestone");
-      return btn;
-    }
 
     if (milestones.length) {
       var wrap = el("div", "mile-path-wrap");
@@ -900,6 +907,180 @@
     }
   }
 
+  /* ═══════════════════════════════════════════════════════════════
+     时间轴页（Task 14）：成长小路 —— 月份缎带 + 蜿蜒小路 + 交替卡片
+     ═══════════════════════════════════════════════════════════════ */
+  /* 类型徽章：文案 + 精灵图标（里程碑=星 / 日记=书 / 照片=相机） */
+  var TL_KINDS = {
+    milestone: { label: "里程碑", sym: "badge-star", box: "0 0 48 48" },
+    diary: { label: "日记", sym: "badge-book", box: "0 0 48 48" },
+    photo: { label: "照片", sym: "badge-camera", box: "0 0 48 48" }
+  };
+  var TL_MAX_THUMBS = 4;
+
+  /* 未知类型按日记呈现（记录类型由服务端/编辑器约束为以上三种） */
+  function timelineKind(kind) {
+    return TL_KINDS[kind] ? kind : "diary";
+  }
+
+  function cleanTimelineTags(tags) {
+    var list = Array.isArray(tags) ? tags : [];
+    return list.map(function (tag) {
+      return String(tag === undefined || tag === null ? "" : tag).trim();
+    }).filter(Boolean);
+  }
+
+  /* 单张缩略图按钮：打开观片器（record 列表）并定位到该照片 */
+  function buildTimelineThumb(record, mediaId, altText) {
+    var btn = el("button", "tl-thumb");
+    btn.type = "button";
+    btn.setAttribute("data-action", "open-lightbox");
+    btn.setAttribute("data-list", "record");
+    btn.setAttribute("data-record-id", record.id ? String(record.id) : "");
+    btn.setAttribute("data-media-id", mediaId);
+
+    var img = el("img", "tl-thumb-img");
+    img.setAttribute("alt", altText);
+    img.setAttribute("data-media-id", mediaId);
+    img.setAttribute("data-variant", "thumb");
+    img.setAttribute("loading", "lazy");
+    img.setAttribute("draggable", "false");
+    btn.appendChild(img);
+    return btn;
+  }
+
+  /* 记录卡片：类型徽章 + 日期 + 月龄 chip + 文楷标题 + 正文 + 标签 + 缩略图 */
+  function buildTimelineCard(record, birthDate) {
+    var L = root.FootprintsLib;
+    var rec = record || {};
+    var kind = timelineKind(rec.kind);
+    var def = TL_KINDS[kind];
+    var title = rec.title ? String(rec.title) : def.label;
+    var card = el("article", "tl-card");
+
+    var meta = el("header", "tl-meta");
+    var badge = el("span", "tl-kind");
+    badge.setAttribute("data-kind", kind);
+    var badgeIcon = el("span", "tl-kind-icon");
+    badgeIcon.setAttribute("aria-hidden", "true");
+    badgeIcon.appendChild(svgUse(def.sym, "tl-kind-svg", def.box));
+    badge.appendChild(badgeIcon);
+    badge.appendChild(el("span", "tl-kind-label", def.label));
+    meta.appendChild(badge);
+
+    var dateText = L && typeof L.formatDate === "function"
+      ? L.formatDate(rec.happened_on)
+      : String(rec.happened_on || "");
+    var date = el("time", "tl-date", dateText);
+    if (rec.happened_on) date.setAttribute("datetime", String(rec.happened_on).slice(0, 10));
+    meta.appendChild(date);
+
+    var age = L && typeof L.monthAge === "function" ? L.monthAge(birthDate, rec.happened_on) : "";
+    if (age) meta.appendChild(el("span", "tl-age", age));
+    card.appendChild(meta);
+
+    card.appendChild(el("h3", "tl-title", title));
+
+    var content = rec.content ? String(rec.content).trim() : "";
+    if (content) card.appendChild(el("p", "tl-body", content));
+
+    var tags = cleanTimelineTags(rec.tags);
+    if (tags.length) {
+      var tagList = el("div", "tl-tags");
+      tags.forEach(function (tag) {
+        tagList.appendChild(el("span", "tag", tag));
+      });
+      card.appendChild(tagList);
+    }
+
+    var mediaIds = (Array.isArray(rec.media_paths) ? rec.media_paths : [])
+      .filter(function (id) { return id !== undefined && id !== null && String(id) !== ""; })
+      .slice(0, TL_MAX_THUMBS);
+    if (mediaIds.length) {
+      var thumbs = el("div", "tl-thumbs");
+      mediaIds.forEach(function (mediaId) {
+        thumbs.appendChild(buildTimelineThumb(rec, String(mediaId), title));
+      });
+      card.appendChild(thumbs);
+    }
+    return card;
+  }
+
+  /* 时间线条目：类型色节点（钉在中心线上）+ 卡片；偶左奇右交替 */
+  function buildTimelineItem(record, index, birthDate) {
+    var rec = record || {};
+    var kind = timelineKind(rec.kind);
+    var item = el("li", "tl-item " + (index % 2 === 0 ? "left" : "right"));
+    item.setAttribute("data-kind", kind);
+
+    var node = el("span", "tl-node");
+    node.setAttribute("data-kind", kind);
+    node.setAttribute("aria-hidden", "true");
+    item.appendChild(node);
+    item.appendChild(buildTimelineCard(rec, birthDate));
+    return item;
+  }
+
+  /* 单个月份分组：缎带标题（data-reveal）+ 小路列表（data-reveal-group，
+     直接子元素 = .tl-item，统一错落揭示，不叠 [data-reveal]） */
+  function buildTimelineGroup(group, birthDate) {
+    var data = group || {};
+    var records = Array.isArray(data.records) ? data.records : [];
+    var frag = root.document.createDocumentFragment();
+
+    var month = el("h3", "tl-month");
+    month.setAttribute("data-reveal", "");
+    month.appendChild(el("span", "tl-month-ribbon", data.label ? String(data.label) : "未注明日期"));
+    frag.appendChild(month);
+
+    if (!records.length) return frag;
+    var path = el("ol", "tl-path");
+    path.setAttribute("data-reveal-group", "");
+    records.forEach(function (record, index) {
+      path.appendChild(buildTimelineItem(record, index, birthDate));
+    });
+    frag.appendChild(path);
+    return frag;
+  }
+
+  /* ── renderTimeline(rootEl, { groups, profile }) ─────────────────
+     groups：L.groupByMonth(L.sortByDateDesc(records))；profile 可空。 */
+  function renderTimeline(rootEl, model) {
+    if (!rootEl) return;
+    var data = model || {};
+    var groups = Array.isArray(data.groups) ? data.groups : [];
+    var profile = data.profile || null;
+    var birthDate = profile && profile.birth_date ? String(profile.birth_date) : "";
+    rootEl.textContent = "";
+
+    /* 头部：标题 + 副句 + 记录里程碑 */
+    var head = el("header", "view-head tl-head");
+    var copy = el("div", "view-head-copy");
+    copy.appendChild(el("p", "eyebrow view-eyebrow", "GROWING PATH"));
+    copy.appendChild(el("h2", "view-title", "成长时间轴"));
+    copy.appendChild(el("p", "view-sub", "一步一步，串成一条长大的小路"));
+    head.appendChild(copy);
+    head.appendChild(milestoneCta());
+    rootEl.appendChild(head);
+
+    if (!groups.length) {
+      var empty = emptyState(
+        "#ill-footsteps",
+        "时间轴还是空的",
+        "记录一次翻身、一声妈妈，都是珍贵的开始。",
+        milestoneCta()
+      );
+      empty.classList.add("tl-empty");
+      empty.setAttribute("data-reveal", "");
+      rootEl.appendChild(empty);
+      return;
+    }
+
+    groups.forEach(function (group) {
+      rootEl.appendChild(buildTimelineGroup(group, birthDate));
+    });
+  }
+
   /* ── 首页渲染入口：六章真实内容（Hero / 照片墙 / 里程碑 /
      成长徽章 / 睡前故事 / 结尾与页脚），无占位章节 ──────────────── */
   function renderHome(rootEl, model) {
@@ -924,4 +1105,5 @@
   root.FootprintsViews.emptyState = emptyState;
   root.FootprintsViews.renderHome = renderHome;
   root.FootprintsViews.renderGallery = renderGallery;
+  root.FootprintsViews.renderTimeline = renderTimeline;
 })(typeof window !== "undefined" ? window : globalThis);
