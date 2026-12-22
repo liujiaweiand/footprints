@@ -1,0 +1,415 @@
+/* ═══════════════════════════════════════════════════════════════
+   views.css — 内页视图（Task 13 起：相册页；后续时间轴 / 日记 / 设置的
+   通用视图头部 .view-head、月份筛选条 .month-chips 也在这里扩展）
+   复用：base.css 令牌 / .chip / .btn；shell.css .shell-main / .view；
+   home.css 通用拍立得 .pola 组件与空状态 .empty-state。
+   本文件只负责内页专属版式：视图头部、月份筛选胶囊条、相册照片墙
+   .gallery-wall / .gallery-col、加载更多按钮与空态间距。
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 相册显示时让外壳主容器铺满（与首页同理，内部 #view-gallery 自限
+   1180px）；其余视图仍保持 shell.css 的 960px 居中 */
+.shell-main:has(> #view-gallery:not(.hidden)) {
+  width: 100%;
+  max-width: none;
+}
+
+#view-gallery {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-left: clamp(16px, 4vw, 48px);
+  padding-right: clamp(16px, 4vw, 48px);
+}
+
+/* ── 通用视图头部：左（eyebrow + 标题行 / 副句）/ 右（主按钮） ── */
+.view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: clamp(14px, 2.4vw, 22px);
+}
+
+.view-head-copy {
+  min-width: 0;
+}
+
+.view-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  letter-spacing: .22em;
+}
+
+.view-eyebrow::before {
+  content: "";
+  width: 22px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rose), var(--coral));
+}
+
+.view-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.view-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4.2vw, 46px);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: .05em;
+  color: var(--ink);
+  text-shadow: 0 2px 0 rgba(255, 255, 255, .72);
+}
+
+/* 数量胶囊：白底薰衣草描边，与标题并排 */
+.view-count {
+  padding: 5px 14px;
+  border: 1.5px solid rgba(195, 185, 255, .8);
+  background: #fff;
+  color: var(--plum);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  box-shadow: 0 2px 0 rgba(180, 160, 220, .22);
+}
+
+.view-sub {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(14px, 1.5vw, 17px);
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: .05em;
+  color: var(--ink-soft);
+}
+
+/* 头部右侧主按钮：略大一号，与首页章节按钮同一套厚底胶囊 */
+.view-head > .btn.primary {
+  flex: none;
+  min-height: 46px;
+  padding: 10px 26px;
+  font-family: var(--font-round);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  box-shadow: 0 4px 0 var(--rose-deep), 0 12px 22px rgba(224, 106, 168, .22);
+}
+
+.view-head > .btn.primary:hover {
+  box-shadow: 0 6px 0 var(--rose-deep), 0 14px 24px rgba(224, 106, 168, .26);
+}
+
+.view-head > .btn.primary:active {
+  box-shadow: 0 2px 0 var(--rose-deep);
+}
+
+/* ── 月份筛选条：横向滚动的粉彩胶囊（隐藏滚动条） ─────────────── */
+.month-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 clamp(14px, 2.4vw, 22px);
+  padding: 4px 2px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.month-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.month-chip {
+  flex: 0 0 auto;
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 38px;
+  padding: 6px 13px 6px 15px;
+  border: 1.5px solid var(--blush);
+  font-family: var(--font-round);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  box-shadow: 0 2px 0 rgba(180, 160, 220, .24);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition:
+    transform .22s var(--ease-spring),
+    box-shadow .22s var(--ease-out),
+    border-color .2s ease,
+    color .2s ease,
+    background-color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.month-chip:hover {
+  transform: translateY(-2px);
+  border-color: var(--rose);
+  box-shadow: 0 4px 0 rgba(180, 160, 220, .28);
+}
+
+.month-chip:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(180, 160, 220, .24);
+}
+
+.month-chip.active {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--rose), var(--coral));
+  color: #fff;
+  box-shadow: 0 3px 0 var(--rose-deep);
+}
+
+.month-chip.active:hover {
+  transform: translateY(-2px);
+  border-color: transparent;
+  box-shadow: 0 5px 0 var(--rose-deep);
+}
+
+.month-chip.active:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--rose-deep);
+}
+
+.month-chip-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(195, 185, 255, .32);
+  color: var(--plum);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.month-chip.active .month-chip-count {
+  background: rgba(255, 255, 255, .28);
+  color: #fff;
+}
+
+/* ── 相册照片墙：桌面 4 列 / ≤1080px 3 列 / ≤720px 2 列 ─────────
+   断点与 js/views.js 的 galleryColCount() 保持一致 */
+.gallery-wall {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 20px;
+  /* 第一排拍立得的纸胶带向上探出约 10px，顶部留出空间 */
+  padding-top: 12px;
+}
+
+@media (max-width: 1080px) {
+  .gallery-wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .gallery-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+}
+
+/* 列：纵向堆叠 + 手贴错落留白。相册列同时带 .wall-col 语义别名，
+   但间距/悬停全部由这里的 .gallery-col 规则接管（本文件在 home.css 之后加载）。
+   注意：JS 按列数 4/3/2 用 galleryColCount() 决定分几列，CSS 只负责网格轨道。 */
+.gallery-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gallery-col:hover,
+.gallery-col:focus-within {
+  z-index: 3;
+}
+
+/* 错落：偶数列整体下沉，第 3 列略微下沉 */
+.gallery-col:nth-child(even) {
+  margin-top: 38px;
+}
+
+.gallery-col:nth-child(4n+3) {
+  margin-top: 20px;
+}
+
+/* 列内拍立得间距交替错开（偶数张更疏） */
+.gallery-col .pola-btn + .pola-btn {
+  margin-top: clamp(20px, 2.6vw, 32px);
+}
+
+.gallery-col .pola-btn:nth-child(even) {
+  margin-top: clamp(30px, 4vw, 46px);
+}
+
+.gallery-col .pola-btn:hover,
+.gallery-col .pola-btn:focus-visible {
+  z-index: 2;
+}
+
+/* ── 加载更多：居中次按钮（薰衣草 → 天蓝渐变，同首页「查看全部」） ── */
+.gallery-more.btn.ghost {
+  display: flex;
+  margin: clamp(26px, 4vw, 42px) auto 0;
+  min-height: 46px;
+  padding: 10px 28px;
+  border-color: #fff;
+  background: linear-gradient(135deg, #EFEBFF 0%, var(--sky-soft) 100%);
+  font-family: var(--font-round);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  box-shadow: 0 4px 0 rgba(143, 126, 232, .42), 0 12px 22px rgba(90, 70, 140, .12);
+}
+
+.gallery-more.btn.ghost:hover {
+  border-color: #fff;
+  box-shadow: 0 6px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .16);
+}
+
+.gallery-more.btn.ghost:active {
+  box-shadow: 0 2px 0 rgba(143, 126, 232, .42);
+}
+
+/* ── 相册空状态：居中收窄的虚线贴纸卡（同首页照片墙空态） ─────── */
+.gallery-empty {
+  max-width: 620px;
+  margin: clamp(4px, 1vw, 12px) auto 0;
+  padding: clamp(30px, 4.6vw, 48px) clamp(20px, 4vw, 36px);
+  background: linear-gradient(180deg, rgba(255, 253, 249, .94) 0%, rgba(255, 245, 235, .88) 100%);
+  box-shadow: 0 10px 30px rgba(90, 70, 140, .08);
+}
+
+.gallery-empty .empty-title {
+  font-size: clamp(20px, 2.4vw, 24px);
+}
+
+.gallery-empty .empty-actions {
+  margin-top: 18px;
+}
+
+.gallery-empty .empty-actions .btn {
+  min-height: 48px;
+  padding: 11px 28px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+/* ── 窄屏（≤720px）：紧凑头部与筛选条、两列墙与可读图注 ────────── */
+@media (max-width: 720px) {
+  #view-gallery {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .view-head {
+    margin-bottom: 16px;
+  }
+
+  .view-eyebrow {
+    margin-bottom: 8px;
+    font-size: 11px;
+  }
+
+  .view-title {
+    letter-spacing: .03em;
+  }
+
+  .view-count {
+    padding: 4px 11px;
+    font-size: 12px;
+  }
+
+  .view-sub {
+    margin-top: 6px;
+  }
+
+  .view-head > .btn.primary {
+    min-height: 44px;
+    padding: 9px 20px;
+    font-size: 14px;
+  }
+
+  .month-chips {
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+
+  .month-chip {
+    min-height: 36px;
+    padding: 5px 11px 5px 13px;
+    font-size: 12.5px;
+  }
+
+  .gallery-col:nth-child(even) {
+    margin-top: 30px;
+  }
+
+  .gallery-col:nth-child(4n+3) {
+    margin-top: 14px;
+  }
+
+  .gallery-col .pola-btn + .pola-btn {
+    margin-top: 20px;
+  }
+
+  .gallery-col .pola-btn:nth-child(even) {
+    margin-top: 28px;
+  }
+
+  /* home.css 在 ≤720px 为 Hero 扇形样片缩小了全站 .pola 图注；相册墙
+     的两列卡片更宽，图注略放大回可读尺寸 */
+  .gallery-col .pola-cap {
+    min-height: 0;
+    padding: 6px 2px 7px;
+  }
+
+  .gallery-col .pola-date {
+    font-size: 10px;
+    letter-spacing: .05em;
+  }
+
+  .gallery-col .pola-title {
+    font-size: 11px;
+  }
+
+  .gallery-more.btn.ghost {
+    min-height: 44px;
+    padding: 9px 24px;
+    font-size: 14px;
+  }
+
+  .gallery-empty {
+    padding: 26px 16px 30px;
+  }
+}
+
+/* ── 减少动效：胶囊与按钮不做位移动画（显隐由 FootprintsMotion 跳过） ── */
+@media (prefers-reduced-motion: reduce) {
+  .month-chip,
+  .view-head > .btn.primary,
+  .gallery-more.btn.ghost {
+    transition: none !important;
+  }
+
+  .month-chip:hover,
+  .month-chip:active,
+  .month-chip.active:hover,
+  .month-chip.active:active {
+    transform: none;
+  }
+}

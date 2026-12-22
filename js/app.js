@@ -8,6 +8,7 @@
 
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
   var MAX_FILES_PER_RECORD = 30;
+  var GALLERY_BATCH = 60;
 
   function $(id) { return document.getElementById(id); }
 
@@ -33,7 +34,8 @@
     profile: null,
     view: "home",
     quickFiles: [],
-    quickUrls: []
+    quickUrls: [],
+    gallery: { month: "all", shown: GALLERY_BATCH }
   };
 
   var media = window.FootprintsMedia.create({
@@ -170,6 +172,12 @@
       renderHomeView();
       return;
     }
+    /* 相册：每次进入都用最新数据重渲染（恢复被 killAll 打断的揭示 / 懒加载），
+       与首页同理 */
+    if (view === "gallery" && state.session && root) {
+      renderGalleryView();
+      return;
+    }
     if (root && M && typeof M.viewEnter === "function") M.viewEnter(root);
   }
 
@@ -177,6 +185,7 @@
     state.session = null;
     state.records = [];
     state.profile = null;
+    state.gallery = { month: "all", shown: GALLERY_BATCH };
     if (media && typeof media.revokeAll === "function") media.revokeAll();
     renderHomeLoading();
     /* 演示模式不触碰这台设备上真实保存的会话 */
@@ -339,7 +348,10 @@
     } else if (list === "wall") {
       raw = L.pickHomeData(state.records).photos;
     } else if (list === "gallery") {
-      raw = L.collectPhotos(state.records);
+      /* 相册：用当前月份过滤后的完整列表（不只已显示的批次），
+         观片器才能翻到过滤结果的最后一张 */
+      var galleryMonth = state.gallery ? state.gallery.month : "all";
+      raw = L.filterPhotosByMonth(L.collectPhotos(state.records), galleryMonth);
     }
     var birthDate = state.profile ? state.profile.birth_date : "";
     return raw.map(function (item) {
@@ -402,8 +414,61 @@
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
+  /* ── 相册页：月份筛选 + 分批加载 ─────────────────────────────── */
+  function renderGalleryView() {
+    if (M && typeof M.killAll === "function") M.killAll();
+    var galleryRoot = $("view-gallery");
+    if (!galleryRoot) return;
+    if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
+    var allPhotos = L.collectPhotos(state.records);
+    var months = L.photoMonths(allPhotos);
+    var month = state.gallery.month || "all";
+    if (month !== "all") {
+      var monthExists = false;
+      for (var i = 0; i < months.length; i += 1) {
+        if (months[i] && months[i].key === month) { monthExists = true; break; }
+      }
+      if (!monthExists) month = "all";
+    }
+    state.gallery.month = month;
+    V.renderGallery(galleryRoot, {
+      photos: L.filterPhotosByMonth(allPhotos, month),
+      months: months,
+      activeMonth: month,
+      shown: state.gallery.shown
+    });
+    media.mountLazy(galleryRoot);
+    wireMotion(galleryRoot);
+    if (M && typeof M.refresh === "function") M.refresh();
+  }
+
+  /* 切换月份：回到第一批加载量，并把键盘焦点还给选中的 chip */
+  function changeGalleryMonth(month) {
+    if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
+    state.gallery.month = month || "all";
+    state.gallery.shown = GALLERY_BATCH;
+    renderGalleryView();
+    var galleryRoot = $("view-gallery");
+    if (!galleryRoot) return;
+    var chips = galleryRoot.querySelectorAll('[data-action="gallery-month"]');
+    for (var i = 0; i < chips.length; i += 1) {
+      if (chips[i].getAttribute("data-month") === state.gallery.month) {
+        try { chips[i].focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
+        break;
+      }
+    }
+  }
+
+  function showMoreGallery() {
+    if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
+    state.gallery.shown += GALLERY_BATCH;
+    renderGalleryView();
+  }
+
   function renderAll() {
     renderHomeView();
+    /* 相册正显示时同步刷新（上传后立刻出现新照片）；隐藏时进入相册会重渲染 */
+    if (state.view === "gallery") renderGalleryView();
   }
 
   async function loadAll() {
@@ -778,6 +843,16 @@
         if (action === "open-lightbox") {
           event.preventDefault();
           openLightboxFromTrigger(actionTrigger);
+          return;
+        }
+        if (action === "gallery-month") {
+          event.preventDefault();
+          changeGalleryMonth(actionTrigger.getAttribute("data-month"));
+          return;
+        }
+        if (action === "gallery-more") {
+          event.preventDefault();
+          showMoreGallery();
           return;
         }
       }
