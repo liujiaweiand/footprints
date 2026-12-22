@@ -19,6 +19,13 @@
      月份缎带 .tl-month + 蜿蜒小路 .tl-path（居中虚线、左右交替
      .tl-item、类型色节点 .tl-node、纸卡 .tl-card、最多 4 张缩略图
      .tl-thumbs）+ 空状态。
+   Task 15 提供：
+   - renderDiary(rootEl, { diaries, profile })：
+     日记页「绘本手账」—— 视图头部（成长日记 + 写一篇）+ 单列纸页
+     .diary-list（直接子元素 = .diary-entry：复用首页睡前故事的
+     .diary-page 纸卡 / 纸纹横线 / 纸胶带 / 日期印章 / 月龄 chip，
+     另加正文 .diary-body、标签 .diary-tags、全部照片缩略图
+     .tl-thumbs）+ 空状态。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
@@ -524,6 +531,15 @@
     return btn;
   }
 
+  /* 「写一篇」主按钮：首页睡前故事与日记页头部 / 空态共用 */
+  function diaryCta() {
+    var btn = el("button", "btn primary", "写一篇");
+    btn.type = "button";
+    btn.setAttribute("data-action", "open-editor");
+    btn.setAttribute("data-kind", "diary");
+    return btn;
+  }
+
   /* ── 成长的脚印（里程碑）章节 #chapter-milestones ─────────────── */
   function buildMilestones(profile, home) {
     var milestones = home && Array.isArray(home.milestones) ? home.milestones : [];
@@ -701,14 +717,6 @@
     all.setAttribute("data-view", "diary");
     head.appendChild(all);
     section.appendChild(head);
-
-    function diaryCta() {
-      var btn = el("button", "btn primary", "写一篇");
-      btn.type = "button";
-      btn.setAttribute("data-action", "open-editor");
-      btn.setAttribute("data-kind", "diary");
-      return btn;
-    }
 
     if (diaries.length) {
       var grid = el("div", "diary-preview-grid");
@@ -923,15 +931,17 @@
     return TL_KINDS[kind] ? kind : "diary";
   }
 
-  function cleanTimelineTags(tags) {
+  /* 标签清洗：去首尾空白、去空值（时间轴卡片与日记手账页共用） */
+  function cleanTags(tags) {
     var list = Array.isArray(tags) ? tags : [];
     return list.map(function (tag) {
       return String(tag === undefined || tag === null ? "" : tag).trim();
     }).filter(Boolean);
   }
 
-  /* 单张缩略图按钮：打开观片器（record 列表）并定位到该照片 */
-  function buildTimelineThumb(record, mediaId, altText) {
+  /* 单张缩略图按钮：打开观片器（record 列表）并定位到该照片
+     （时间轴卡片与日记手账页共用） */
+  function buildRecordThumb(record, mediaId, altText) {
     var btn = el("button", "tl-thumb");
     btn.type = "button";
     btn.setAttribute("data-action", "open-lightbox");
@@ -984,7 +994,7 @@
     var content = rec.content ? String(rec.content).trim() : "";
     if (content) card.appendChild(el("p", "tl-body", content));
 
-    var tags = cleanTimelineTags(rec.tags);
+    var tags = cleanTags(rec.tags);
     if (tags.length) {
       var tagList = el("div", "tl-tags");
       tags.forEach(function (tag) {
@@ -999,7 +1009,7 @@
     if (mediaIds.length) {
       var thumbs = el("div", "tl-thumbs");
       mediaIds.forEach(function (mediaId) {
-        thumbs.appendChild(buildTimelineThumb(rec, String(mediaId), title));
+        thumbs.appendChild(buildRecordThumb(rec, String(mediaId), title));
       });
       card.appendChild(thumbs);
     }
@@ -1081,6 +1091,105 @@
     });
   }
 
+  /* ═══════════════════════════════════════════════════════════════
+     日记页（Task 15）：绘本手账 —— 头部 + 单列纸页手账卡片
+     ═══════════════════════════════════════════════════════════════ */
+
+  /* 单篇手账页：复用首页睡前故事的 .diary-page 纸卡（paper-card +
+     paper-lines 纸纹横线）+ 纸胶带 + 日期印章 + 月龄 chip + 文楷标题 +
+     全文正文 + 标签 + 全部照片缩略图（可开观片器 record 列表）。 */
+  function buildDiaryEntry(record, birthDate) {
+    var L = root.FootprintsLib;
+    var rec = record || {};
+    var title = rec.title ? String(rec.title) : "无题";
+    var card = el("article", "diary-entry diary-page paper-card paper-lines");
+
+    var tape = el("span", "diary-tape");
+    tape.setAttribute("aria-hidden", "true");
+    card.appendChild(tape);
+
+    var head = el("header", "diary-head");
+    var dateText = L && typeof L.formatDate === "function"
+      ? L.formatDate(rec.happened_on)
+      : String(rec.happened_on || "");
+    var stamp = el("time", "diary-stamp", dateText);
+    if (rec.happened_on) stamp.setAttribute("datetime", String(rec.happened_on).slice(0, 10));
+    head.appendChild(stamp);
+
+    var age = L && typeof L.monthAge === "function" ? L.monthAge(birthDate, rec.happened_on) : "";
+    if (age) head.appendChild(el("span", "diary-age", age));
+    card.appendChild(head);
+
+    card.appendChild(el("h3", "diary-title", title));
+
+    var content = rec.content ? String(rec.content).trim() : "";
+    if (content) card.appendChild(el("p", "diary-body", content));
+
+    var tags = cleanTags(rec.tags);
+    if (tags.length) {
+      var tagList = el("div", "diary-tags");
+      tags.forEach(function (tag) {
+        tagList.appendChild(el("span", "tag", tag));
+      });
+      card.appendChild(tagList);
+    }
+
+    var mediaIds = (Array.isArray(rec.media_paths) ? rec.media_paths : [])
+      .filter(function (id) { return id !== undefined && id !== null && String(id) !== ""; });
+    if (mediaIds.length) {
+      var thumbs = el("div", "tl-thumbs diary-thumbs");
+      mediaIds.forEach(function (mediaId) {
+        thumbs.appendChild(buildRecordThumb(rec, String(mediaId), title));
+      });
+      card.appendChild(thumbs);
+    }
+    return card;
+  }
+
+  /* ── renderDiary(rootEl, { diaries, profile }) ───────────────────
+     diaries：L.sortByDateDesc(records.filter(kind === "diary"))；
+     profile 可空。 */
+  function renderDiary(rootEl, model) {
+    if (!rootEl) return;
+    var data = model || {};
+    var diaries = Array.isArray(data.diaries) ? data.diaries : [];
+    var profile = data.profile || null;
+    var birthDate = profile && profile.birth_date ? String(profile.birth_date) : "";
+    rootEl.textContent = "";
+
+    /* 头部：标题 + 副句 + 写一篇 */
+    var head = el("header", "view-head");
+    var copy = el("div", "view-head-copy");
+    copy.appendChild(el("p", "eyebrow view-eyebrow", "STORYBOOK DIARY"));
+    copy.appendChild(el("h2", "view-title", "成长日记"));
+    copy.appendChild(el("p", "view-sub", "把今天的小事，写进绘本手账里"));
+    head.appendChild(copy);
+    head.appendChild(diaryCta());
+    rootEl.appendChild(head);
+
+    if (!diaries.length) {
+      var empty = emptyState(
+        "#ill-book",
+        "还没有日记",
+        "今天发生了什么值得记住的小事？",
+        diaryCta()
+      );
+      empty.classList.add("diary-empty");
+      empty.setAttribute("data-reveal", "");
+      rootEl.appendChild(empty);
+      return;
+    }
+
+    /* 手账列表：data-reveal-group 只包卡片（直接子元素 = .diary-entry），
+       不叠 [data-reveal] */
+    var list = el("div", "diary-list");
+    list.setAttribute("data-reveal-group", "");
+    diaries.forEach(function (record) {
+      list.appendChild(buildDiaryEntry(record, birthDate));
+    });
+    rootEl.appendChild(list);
+  }
+
   /* ── 首页渲染入口：六章真实内容（Hero / 照片墙 / 里程碑 /
      成长徽章 / 睡前故事 / 结尾与页脚），无占位章节 ──────────────── */
   function renderHome(rootEl, model) {
@@ -1106,4 +1215,5 @@
   root.FootprintsViews.renderHome = renderHome;
   root.FootprintsViews.renderGallery = renderGallery;
   root.FootprintsViews.renderTimeline = renderTimeline;
+  root.FootprintsViews.renderDiary = renderDiary;
 })(typeof window !== "undefined" ? window : globalThis);

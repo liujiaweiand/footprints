@@ -183,6 +183,11 @@
       renderTimelineView();
       return;
     }
+    /* 日记：同上，每次进入都用最新记录重建绘本手账并重新接入揭示 / 懒加载 */
+    if (view === "diary" && state.session && root) {
+      renderDiaryView();
+      return;
+    }
     if (root && M && typeof M.viewEnter === "function") M.viewEnter(root);
   }
 
@@ -461,6 +466,22 @@
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
+  /* ── 日记页「绘本手账」：全部日记（按日期倒序） ──────────────── */
+  function renderDiaryView() {
+    var diaryRoot = $("view-diary");
+    if (!diaryRoot) return;
+    if (M && typeof M.killAll === "function") M.killAll();
+    V.renderDiary(diaryRoot, {
+      diaries: L.sortByDateDesc(state.records.filter(function (r) {
+        return r && r.kind === "diary";
+      })),
+      profile: state.profile
+    });
+    media.mountLazy(diaryRoot);
+    wireMotion(diaryRoot);
+    if (M && typeof M.refresh === "function") M.refresh();
+  }
+
   /* 切换月份：回到第一批加载量，并把键盘焦点还给选中的 chip */
   function changeGalleryMonth(month) {
     if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
@@ -490,6 +511,8 @@
     if (state.view === "gallery") renderGalleryView();
     /* 时间轴同理：正在看时间轴时数据刷新后立即重建（例如从时间轴新建里程碑） */
     if (state.view === "timeline") renderTimelineView();
+    /* 日记同理：正在看日记时数据刷新后立即重建（例如从日记页新建一篇） */
+    if (state.view === "diary") renderDiaryView();
   }
 
   async function loadAll() {

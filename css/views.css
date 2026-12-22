@@ -1,13 +1,16 @@
 /* ═══════════════════════════════════════════════════════════════
    views.css — 内页视图（Task 13 起：相册页；Task 14 起：时间轴页「成长
-   小路」；后续日记 / 设置的通用视图头部 .view-head 也在这里扩展）
-   复用：base.css 令牌 / .chip / .btn / .tag；shell.css .shell-main /
-   .view；home.css 通用空状态 .empty-state。
+   小路」；Task 15 起：日记页「绘本手账」；后续设置的通用视图头部
+   .view-head 也在这里扩展）
+   复用：base.css 令牌 / .chip / .btn / .tag / .paper-lines；shell.css
+   .shell-main / .view；home.css 通用空状态 .empty-state 与睡前故事
+   纸卡 .diary-page（日记页只做 #view-diary / .diary-list 作用域内的
+   覆盖，不影响首页预览卡）。
    本文件只负责内页专属版式：视图头部、月份筛选胶囊条、相册照片墙
-   .gallery-wall / .gallery-col、加载更多按钮、时间轴 .tl-* 组件与
-   空态间距。动效约定同 home.css：GSAP 只写 inline transform 并
-   clearProps 清空；卡片倾斜终态用 transform，悬停位移用独立的
-   translate / rotate 属性，互不覆盖。
+   .gallery-wall / .gallery-col、加载更多按钮、时间轴 .tl-* 组件、
+   日记页 .diary-list / .diary-entry 与空态间距。动效约定同 home.css：
+   GSAP 只写 inline transform 并 clearProps 清空；卡片倾斜终态用
+   transform，悬停位移用独立的 translate / rotate 属性，互不覆盖。
    ═══════════════════════════════════════════════════════════════ */
 
 /* 相册显示时让外壳主容器铺满（与首页同理，内部 #view-gallery 自限
@@ -1047,5 +1050,208 @@
   .tl-thumb:hover .tl-thumb-img,
   .tl-thumb:focus-visible .tl-thumb-img {
     scale: 1;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   日记页（Task 15）：绘本手账
+   结构：#view-diary（760px 居中）→ view-head 头部（成长日记 + 写一篇）
+   + .diary-list（data-reveal-group，直接子元素 = .diary-entry）。
+   每篇 .diary-entry 复用 home.css 的 .diary-page 睡前故事纸卡：
+   .paper-card 纸卡 + .paper-lines 纸纹横线 + .diary-tape 纸胶带 +
+   .diary-stamp 日期印章 + .diary-age 月龄 chip + 文楷 .diary-title；
+   这里只新增/覆盖手账页专属部分，选择器一律带 #view-diary /
+   .diary-list 前缀，不会波及首页 .diary-preview-grid 的预览卡。
+   动效约定：卡片微倾由 transform 承担（GSAP reveal 以 clearProps
+   "opacity,transform" 收尾恢复 CSS 倾斜）；悬停抬升用独立 translate
+   属性；缩略图沿用时间轴 .tl-thumb 的 rotate / translate / scale。
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 日记页内容列：与 760px 手账纸页同宽居中（外壳 .shell-main 960px） */
+#view-diary {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+/* 头部与手账列表之间留出纸胶带探出的呼吸空间 */
+#view-diary .view-head {
+  margin-bottom: clamp(22px, 3vw, 32px);
+}
+
+/* ── 手账列表：单列纸页纵向排开，顶部 12px 给第一张的纸胶带 ────── */
+.diary-list {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(26px, 3.6vw, 40px);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-top: 12px;
+}
+
+/* ── 单篇手账页：沿用 .diary-page 纸卡外观，仅覆盖手账页内尺寸 ────
+   顶部内边距 30 + 页眉 30 + 间距 14 = 74 → 纸纹横线仍从标题行起。
+   isolation 让 ::after 角落柔光只叠在本页纸底之上、正文之下。 */
+.diary-list .diary-entry {
+  --paper-line-offset: 74px;
+  isolation: isolate;
+  padding: 30px clamp(22px, 3.4vw, 40px) 34px;
+  border-color: #FFE7F1;
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .24), 0 20px 42px rgba(90, 70, 140, .13);
+  transition: translate .34s var(--ease-spring), box-shadow .3s ease;
+}
+
+/* 角落粉彩柔光：按页轮换玫粉 / 薰衣草 / 天蓝（z-index:-1 叠于纸底之上） */
+.diary-list .diary-entry::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(86% 58% at 100% 0%, rgba(255, 224, 236, .58) 0%, rgba(255, 224, 236, 0) 64%);
+}
+
+.diary-list .diary-entry:nth-child(3n+2)::after {
+  background: radial-gradient(86% 58% at 0% 0%, rgba(195, 185, 255, .46) 0%, rgba(195, 185, 255, 0) 64%);
+}
+
+.diary-list .diary-entry:nth-child(3n)::after {
+  background: radial-gradient(86% 58% at 100% 0%, rgba(189, 230, 255, .52) 0%, rgba(189, 230, 255, 0) 64%);
+}
+
+/* 手贴微倾：奇数页向左、偶数页向右（与纸胶带左右位置呼应）；
+   GSAP reveal 结束后 clearProps 清掉 inline transform，露出此终态 */
+.diary-list .diary-entry:nth-child(odd) {
+  transform: rotate(-.5deg);
+}
+
+.diary-list .diary-entry:nth-child(even) {
+  transform: rotate(.5deg);
+}
+
+/* 悬停抬升用独立 translate 属性，不与 transform 倾斜冲突 */
+@media (hover: hover) {
+  .diary-list .diary-entry:hover {
+    z-index: 2;
+    translate: 0 -6px;
+    box-shadow: 0 9px 0 rgba(180, 160, 220, .28), 0 28px 50px rgba(90, 70, 140, .18);
+  }
+}
+
+/* ── 页眉：日期印章 + 月龄 chip（延长 home.css 同款样式到手账页尺寸） ── */
+.diary-list .diary-stamp {
+  padding: 4px 13px;
+  font-size: 12.5px;
+}
+
+.diary-list .diary-age {
+  padding: 4px 13px;
+  font-size: 12.5px;
+}
+
+/* ── 标题（文楷，行高 28px 对齐纸纹横线） ─────────────────────── */
+.diary-list .diary-title {
+  font-size: clamp(22px, 2.6vw, 27px);
+  line-height: 28px;
+  letter-spacing: .04em;
+}
+
+/* ── 正文：全文保留换行，行高 28px 与纸纹横线同拍，像写在横线上 ── */
+.diary-body {
+  margin: 0;
+  color: #544870;
+  font-size: 15px;
+  line-height: 28px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 标签：粉彩胶囊 ───────────────────────────────────────────── */
+.diary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 16px;
+}
+
+.diary-tags .tag {
+  max-width: 100%;
+  padding: 4px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ── 照片缩略图：复用时间轴 .tl-thumb 小相片按钮（观片器 record 列表），
+   手账页内每行 4 张铺满纸宽、去掉 96px 上限，单张也够大好看 ───── */
+.diary-list .diary-thumbs {
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.diary-list .tl-thumb {
+  width: calc((100% - 30px) / 4);
+  max-width: none;
+  border-radius: 16px;
+}
+
+/* ── 窄屏（≤720px）：收窄内边距；顶部保持 28px → --paper-line-offset 72px ── */
+@media (max-width: 720px) {
+  #view-diary .view-head {
+    margin-bottom: 20px;
+  }
+
+  .diary-list {
+    gap: 24px;
+    padding-top: 10px;
+  }
+
+  .diary-list .diary-entry {
+    --paper-line-offset: 72px;
+    padding: 28px 20px 26px;
+  }
+
+  .diary-list .diary-stamp,
+  .diary-list .diary-age {
+    padding: 3px 10px;
+    font-size: 11.5px;
+  }
+
+  .diary-list .diary-title {
+    font-size: 21px;
+    line-height: 28px;
+  }
+
+  .diary-body {
+    font-size: 14px;
+    line-height: 28px;
+  }
+
+  .diary-tags {
+    margin-top: 14px;
+  }
+
+  .diary-list .diary-thumbs {
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .diary-list .tl-thumb {
+    width: calc((100% - 24px) / 4);
+    border-radius: 12px;
+  }
+}
+
+/* ── 减少动效：无过渡，悬停不做抬升与阴影变化（保留静止微倾；缩略图
+   的 reduced-motion 规则沿用上面 .tl-thumb 块） ─────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .diary-list .diary-entry {
+    transition: none !important;
+  }
+
+  .diary-list .diary-entry:hover {
+    translate: none;
+    box-shadow: 0 6px 0 rgba(180, 160, 220, .24), 0 20px 42px rgba(90, 70, 140, .13);
   }
 }
