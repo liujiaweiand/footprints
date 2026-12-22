@@ -439,7 +439,7 @@ git commit -m "feat: add cloud api layer and demo mode transport"
 - `restoreAuth()`：`api.isDemo` → `validateSession("demo")` 成功直接 `showApp()` + `loadAll()`；否则 `api.readSession()`：无 → `showLogin()`；有 → `api.validateSession(token)`，失败 `resetSession()` + `showLogin("登录已过期，请重新登录。")`，成功更新 `state.session`、`writeSession`、`showApp()`、`loadAll()`；异常 `showLogin("暂时无法连接服务，请检查网络后刷新重试。")`。
 - `resetSession()`：清 `state.session/records/profile`、`api.clearSession()`（媒体 revoke 在 Task 6 接入）。
 - `signOut()`：`resetSession()`、重置表单、`showLogin()`、`api.logout(token)` 尽力而为；绑定 `#signOutTop` 与（Task 16 的）`#signOut` 用事件委托 `document.addEventListener("click", … [data-action="sign-out"] …)`。
-- `showApp()`：隐藏 `#loginView`、显示 `#appShell`、设置 `#whoami` 为 `displayName || username || "已登录"`。
+- `showApp()`：隐藏 `#loginView`、显示 `#appShell`；提供 `userLabel()` 辅助（返回 `state.session.user` 的 `displayName || username || "已登录"`），设置 `#whoami` 为 `userLabel()`（Task 16 的 `#accountLabel` 复用）。
 - 工具：`notice(el, message, kind)`（同旧实现）。
 
 - [ ] **Step 5: 删除旧文件并验证**
@@ -546,14 +546,15 @@ test("old photo without thumb falls back to full and backfills thumb in backgrou
   const thumb = lib.thumbId(id);
   const calls = [];
   const uploads = [];
+  let hasThumb = false;
   const api = baseApi({
     getMedia: async (token, mid) => {
       calls.push(mid);
+      if (mid === thumb) return hasThumb ? { ok: true, mime: "image/jpeg", data: b64 } : { ok: false };
       if (mid === id) return { ok: true, mime: "image/png", data: b64 };
-      if (mid === thumb) return { ok: true, mime: "image/jpeg", data: b64 };
       return { ok: false };
     },
-    uploadMedia: async (token, payload) => { uploads.push(payload); return { ok: true }; },
+    uploadMedia: async (token, payload) => { uploads.push(payload); if (payload.id === thumb) hasThumb = true; return { ok: true }; },
   });
   const media = mediaMod.create({
     api, getToken: () => "tok", onUnauthorized: () => {}, urls: fakeUrls(),
@@ -712,9 +713,9 @@ git commit -m "feat: dreamy lightbox viewer with keyboard and swipe"
 - Hero 内容（`#chapter-hero`，`min-height:100svh`，`position:relative; overflow:hidden`）：
   - 背景层（`aria-hidden="true"`）：天空渐变；`data-parallax` 云朵层（远云 30、中云 60、热气球/纸飞机 90、近景云 -40 等，用 sprite `<use href="#cloud">` 等）；右上太阳光晕 `.hero-sun`；散布星点 `.twinkle`（CSS 闪烁）。
   - 内容（`position:relative; z-index:2`，居中）：eyebrow `footprints · 宝宝成长绘本`（`--font-round`）；`h1.hero-name`（文楷，`clamp(56px, 10vw, 112px)`，`data-reveal`）：`profile && baby_name ? baby_name : "我们的宝贝"`；手绘下划线 SVG（`path[data-draw-path]`，粉彩色）；副句（`data-reveal`）：有 `baby_name` → `baby_name + "，一步一步长大"`，否则「一步一步，记下你的成长」；信息行 `.hero-meta`（`data-reveal`）：有 `birth_date` → `出生于 ` + `formatDate` +（`daysTogether` 非 null 时 ` · 已陪伴 N 天`），否则「那些细小的第一次，值得被好好保存。」；CTA 行：`<button class="btn primary" data-action="open-upload">放一张新照片</button>`、`<button class="btn ghost" data-action="switch-view" data-view="gallery">翻开相册</button>`。
-  - 漂浮拍立得簇 `.hero-polaroids`：`home.photos.slice(0, 5)` → `polaroid(photo, { list: "wall", tilt: 交替 -7°~7°, float: true })`（`data-float` + `data-parallax` 小距离）；无照片 → 3 张插画样片拍立得（sprite 里已有的插画 symbol：小熊/太阳/彩虹等，加 `opacity:.85`）+ 虚线标签「你的第一张照片会贴在这里」。
+  - 漂浮拍立得簇 `.hero-polaroids`：`home.photos.slice(0, 5)` → `polaroid(photo, { list: "wall", tilt: 交替 -7°~7°, float: true })`（`data-float` + `data-parallax` 小距离）；无照片 → 3 张插画样片拍立得（本任务在 sprite 新增正方形样片 symbol `#ill-sample-bear`、`#ill-sample-sun`、`#ill-sample-rainbow`，加 `opacity:.85`）+ 虚线标签「你的第一张照片会贴在这里」。
   - 底部 `.scroll-hint`（`data-reveal`）：「往下翻一页」+ 弹跳箭头（CSS）。
-- `FootprintsViews.polaroid(photo, { list = "wall", tilt = 0, float = false, size } = {}) -> HTMLElement`（本任务实现，后续复用）：`<figure class="pola" data-tilt>` 内含 `.pola-tape`（纸胶带 CSS）、`<img data-media-id="${mediaId}" data-variant="thumb" loading="lazy" alt="${title}">`、`<figcaption>`（日期 + 标题）；外层包 `<button class="pola-btn" data-action="open-lightbox" data-list="${list}" data-media-id record-id>`（button 样式重置）。`tilt` 写入 `style.setProperty("--tilt", tilt + "deg")`。
+- `FootprintsViews.polaroid(photo, { list = "wall", tilt = 0, float = false, size } = {}) -> HTMLElement`（本任务实现，后续复用）：`<figure class="pola" data-tilt>` 内含 `.pola-tape`（纸胶带 CSS）、`<img data-media-id="${mediaId}" data-variant="thumb" loading="lazy" alt="${title}">`、`<figcaption><span class="pola-date">日期(formatDate)</span><span class="pola-title">标题</span></figcaption>`（标题为空则只渲染日期）；外层包 `<button class="pola-btn" data-action="open-lightbox" data-list="${list}" data-media-id record-id>`（button 样式重置）。`tilt` 写入 `style.setProperty("--tilt", tilt + "deg")`。
 
 - [ ] **Step 1: 写 `css/home.css`**（hero 天空渐变、层定位、`.hero-name` 文楷+渐变文字/墨色、`.hero-meta` chip、`.hero-polaroids` 绝对布局与 `.pola` 拍立得样式（白框、`transform: rotate(var(--tilt))`、胶带 `::before` 斜贴粉彩条、悬停摆正抬起）、`.scroll-hint` 弹跳、`@media (max-width:720px)` 堆叠与缩小字号、reduced-motion 关闭 CSS 动画）
 - [ ] **Step 2: `js/views.js`**：实现 `el`、`polaroid`、`emptyState(illustrationId, title, text)`、`renderHome` 的 hero 章节（其余章节先输出空 `<section>` 占位注释 `<!-- 后续任务填充 -->`）
@@ -742,7 +743,7 @@ git commit -m "feat: storybook hero with parallax layers and floating polaroids"
   - 标题区：eyebrow `PHOTO WALL`（`--font-round`）、`h2`「时光照片墙」（文楷）、副句「把日子一张张贴起来」（`data-reveal`）；右侧 `<button class="btn ghost" data-action="switch-view" data-view="gallery">查看全部</button>`。
   - `home.photos.length > 0`：列数 `cols = window.matchMedia("(max-width: 720px)").matches ? 2 : 4`；`L.wallColumns(home.photos, cols)` 生成 `.wall-grid`（CSS grid `repeat(cols, 1fr)`，`align-items:start`），每列 `.wall-col` 加 `data-parallax`（值在 ±40~90 内交替：如桌面 `60,-70,80,-50`，移动 `50,-60`），列内拍立得 `polaroid(photo, { list: "wall", tilt: 交替 -4..4, float: false })`，整列 `data-reveal-group`。
   - 空状态：`emptyState`（插画 symbol 如空画板 `#ill-frame`，在 sprite 中补该插画）标题「第一张照片，等你来贴」+ `<button class="btn primary" data-action="open-upload">放一张新照片</button>`。
-- 说明条：拍立得 `figcaption` 显示 `formatDate(record.happened_on)`，可由 `polaroid` 选项 `{ caption: "date+title" }` 统一。
+- 说明条：复用 Task 9 的 `polaroid` 默认图注（日期 + 标题，`.pola-date`/`.pola-title`）。
 
 - [ ] **Step 1: `css/home.css` 追加** `.home-section`（最大宽 1180px、居中、上下 padding）、`.section-head`（左右 flex、标题+副句+按钮）、`.wall-grid`/`.wall-col`（grid 列、列间距 18px、拍立得错落 `margin-top` 交替）、空状态间距
 - [ ] **Step 2: `js/views.js` 在 `renderHome` 中加 wall 章节 + sprite 补空画板插画 symbol（`index.html`）**
@@ -911,7 +912,7 @@ git commit -m "feat: diary storybook pages view"
 - Modify: `index.html`（`#view-settings` 结构）、`css/views.css`、`js/app.js`
 
 **Interfaces:**
-- `#view-settings` 静态结构（保留全部既有 id 与分区顺序）：`h2`「站点设置」；卡片一（小名 `#babyName`、出生日期 `#birthDate`、`#profileNotice`、`#saveProfile`「保存资料」）；卡片二「数据备份」（沿用旧说明文案：「所有文字记录都可以随时导出为本地 JSON。照片需在相册中逐张打开保存；导出文件只含记录与照片索引，不含照片文件本身。」+ `#exportData`「导出记录 JSON」）；卡片三「账号」（`#accountLabel` + `#signOut`「退出登录」，按钮改用委托 `data-action="sign-out"` 或直接绑定）；卡片四「修改密码」（`#oldPassword`「当前密码」、`#newPassword`「新密码」、`#confirmPassword`「确认新密码」、`#passwordNotice`、`#changePasswordBtn`「更新密码」）。
+- `#view-settings` 静态结构（保留全部既有 id 与分区顺序）：`h2`「站点设置」；卡片一（小名 `#babyName`、出生日期 `#birthDate`、`#profileNotice`、`#saveProfile`「保存资料」）；卡片二「数据备份」（沿用旧说明文案：「所有文字记录都可以随时导出为本地 JSON。照片需在相册中逐张打开保存；导出文件只含记录与照片索引，不含照片文件本身。」+ `#exportData`「导出记录 JSON」）；卡片三「账号」（`#accountLabel` + `#signOut`「退出登录」，`#signOut` 加 `data-action="sign-out"` 走 Task 4 的同一委托）；卡片四「修改密码」（`#oldPassword`「当前密码」、`#newPassword`「新密码」、`#confirmPassword`「确认新密码」、`#passwordNotice`、`#changePasswordBtn`「更新密码」）。
 - `js/app.js` 逻辑（对照 `git show 9136720:app.js` 逐条核对文案与分支）：
   - `loadAll()`/`showApp()` 填 `#babyName`、`#birthDate`（`state.profile` 为空则清空）、`#accountLabel` = 「当前账号：」 + `userLabel()`。
   - `saveProfile()`：禁用按钮、`notice(profileNotice, "正在保存…", "ok")` → `api.saveProfile(token, babyName.trim(), birthDate || null)` → 更新 `state.profile`（`saved[0]`）、`notice(…, "资料已保存。", "ok")`、`renderAll()`（首页 Hero 即时更新）；失败处理同旧（unauthorized → 回登录，否则「保存失败：」+ friendlyError + 「请稍后重试。」）；`finally` 恢复按钮。
