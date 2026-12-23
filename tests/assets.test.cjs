@@ -211,6 +211,15 @@ test("motion.js initScroll creates Lenis once and wires ticker/ScrollTrigger; ki
   assert.equal(calls.destroys, 0);
 });
 
+test("index.html has dock pill and motion.js exposes flip helpers", () => {
+  const html = read("index.html");
+  assert.match(html, /<nav[^>]+id="nav"[^>]*>[\s\S]*?<span[^>]+class="dock-pill"[^>]+aria-hidden="true"/);
+  const motion = read("js/motion.js");
+  ["capturePola", "flipPola", "lightboxFlyIn", "lightboxFlyOut", "moveDockPill"].forEach((name) => {
+    assert.ok(motion.includes(name), name + " missing");
+  });
+});
+
 test("motion.js without Lenis: initScroll no-op and lockScroll degrades safely", () => {
   const { M, calls } = loadMotion({ noLenis: true });
   assert.doesNotThrow(() => M.initScroll());

@@ -114,6 +114,7 @@
     btn.setAttribute("data-action", "open-lightbox");
     btn.setAttribute("data-list", list);
     btn.setAttribute("data-media-id", mediaId);
+    if (mediaId) btn.setAttribute("data-flip-id", "pola-" + mediaId);
     btn.setAttribute("data-record-id", record.id ? String(record.id) : "");
     btn.style.setProperty("--tilt", tilt + "deg");
 

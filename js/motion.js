@@ -179,6 +179,9 @@
       var timeline = g.globalTimeline;
       if (timeline && typeof timeline.getChildren === "function") {
         timeline.getChildren(true, true, true).slice().forEach(function (child) {
+          /* dock 指示块是全局常驻 UI：switchView 在 killAll 之后启动 pill 滑动 tween，
+             随后 render*View 内部还会再调一次 killAll，不能把这段滑动打断 */
+          if (child && child === dockPillTween) return;
           try { child.kill(); } catch (error) { /* 忽略单个实例异常 */ }
         });
       }
@@ -196,6 +199,8 @@
       } catch (error) { /* 元素可能已被重渲染移除 */ }
     });
     splitInstances = [];
+    /* 观片器 FLIP 飞行残留：移除克隆、恢复 #lbImg 可见性、清空 lbFlight（不依赖 GSAP） */
+    cancelLbFlight();
   }
 
   function refresh() {
@@ -1126,6 +1131,386 @@
     });
   }
 
+  /* ═══════════════════════════════════════════════════════════════
+     Task 7 — FLIP 转场：相册月份重排 / 观片器开合飞行 / Dock 指示块
+     - 相册：capturePola(rootEl) 在重渲染前采样 `.pola-btn[data-flip-id]` 的
+       矩形快照；flipPola(rootEl, state) 在新 DOM 渲染后让 Flip 按 data-flip-id
+       匹配重排。重渲染把旧节点整体替换掉了，Flip.from 必须显式拿到新节点作为
+       targets（state.targets 指向的旧节点已脱离文档，仅靠它什么都不会动）。
+     - 观片器：lightboxFlyIn(trigger) 在 openLightbox 之后调用；lightboxFlyOut
+       (overlay) 在 closeOverlay 移除 .open 之前调用。飞行克隆 <img
+       class="lb-flight-clone"> 挂在 body 上（fixed / z-index 60 / pointer-events
+       none），任何退出路径（完成 / 打断 / killAll / 再次打开 / 飞出）都会移除
+       克隆并恢复 #lbImg 的 visibility。
+     - Dock：moveDockPill(immediate) 把 .dock-pill 定位 / 滑动到激活按钮矩形；
+       首次成功调用加 body.has-dock-pill，!ready() 时不启用（旧 active 样式保留）。
+     ═══════════════════════════════════════════════════════════════ */
+  var lbFlight = null;
+  var dockPillTween = null;
+  var dockPillPositioned = false;
+  var dockPillBound = false;
+  var dockResizeTimer = null;
+
+  /* ── 相册月份筛选重排（Flip）─────────────────────────────────────
+     capturePola：采样当前 `.pola-btn[data-flip-id]`；!hasFlip() / 无卡片 → null。
+     flipPola：Flip.from 以新节点为 targets 重排匹配卡片（duration 0.55 /
+     power3.inOut / stagger 0.012 / absolute / prune）。absolute: true 会把卡片
+     临时脱离文档流，列 / 墙高度瞬间塌陷并带动下方按钮与滚动位置跳动，所以飞行
+     期间给 .gallery-wall 锁定 min-height，完成 / 打断 / killAll 时释放。
+     新出现（没有旧位置）的卡片由 Flip 交给 onEnter：轻微淡入 + 放大归位。 ── */
+  function capturePola(rootEl) {
+    if (!rootEl || !hasFlip()) return null;
+    var Flip = pluginRef("Flip");
+    if (!Flip || typeof Flip.getState !== "function") return null;
+    var targets;
+    try {
+      targets = rootEl.querySelectorAll(".pola-btn[data-flip-id]");
+    } catch (error) {
+      return null;
+    }
+    if (!targets || !targets.length) return null;
+    try {
+      return Flip.getState(targets);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function flipPola(rootEl, state) {
+    if (!rootEl || !state || !hasFlip()) return null;
+    var Flip = pluginRef("Flip");
+    if (!Flip || typeof Flip.from !== "function") return null;
+    var targets;
+    try {
+      targets = rootEl.querySelectorAll(".pola-btn[data-flip-id]");
+    } catch (error) {
+      return null;
+    }
+    if (!targets || !targets.length) return null;
+    var g = gsapRef();
+    var wall = typeof rootEl.querySelector === "function" ? rootEl.querySelector(".gallery-wall") : null;
+    var released = false;
+    function releaseWall() {
+      if (released) return;
+      released = true;
+      try {
+        if (wall && wall.style) wall.style.minHeight = "";
+      } catch (error) { /* 元素可能已被重渲染移除 */ }
+    }
+    if (wall && wall.style) {
+      var held = Number(wall.offsetHeight) || 0;
+      if (held > 0) wall.style.minHeight = held + "px";
+    }
+    /* 兜底：重渲染前的 killAll 会执行并清空 cleanups，保证被打断的飞行一定释放高度 */
+    cleanups.push(releaseWall);
+    try {
+      return Flip.from(state, {
+        targets: targets,
+        duration: 0.55,
+        ease: "power3.inOut",
+        stagger: 0.012,
+        absolute: true,
+        prune: true,
+        onEnter: function (els) {
+          if (!g || typeof g.fromTo !== "function" || !els || !els.length) return;
+          return g.fromTo(els, { opacity: 0, scale: 0.93 }, {
+            opacity: 1,
+            scale: 1,
+            duration: 0.42,
+            ease: "power2.out",
+            stagger: 0.012,
+            clearProps: "opacity,scale"
+          });
+        },
+        onComplete: releaseWall,
+        onInterrupt: releaseWall
+      });
+    } catch (error) {
+      releaseWall();
+      return null;
+    }
+  }
+
+  /* ── 观片器开合飞行（缩略图 ⇄ 相框）─────────────────────────────
+     纯装饰层：克隆不拦截事件（pointer-events: none）、aria-hidden，焦点圈闭 /
+     Esc / 方向键 / 删除 / 滑动 / 滚动锁全由 ui.js 既有逻辑负责。 ── */
+  function flightDoc() {
+    return root.document || null;
+  }
+
+  function removeNode(node) {
+    if (node && node.parentNode) {
+      try { node.parentNode.removeChild(node); } catch (error) { /* 忽略 */ }
+    }
+  }
+
+  function removeFlightClones() {
+    var doc = flightDoc();
+    if (!doc || typeof doc.querySelectorAll !== "function") return;
+    var nodes = null;
+    try { nodes = doc.querySelectorAll(".lb-flight-clone"); } catch (error) { nodes = null; }
+    if (!nodes) return;
+    for (var i = 0; i < nodes.length; i += 1) removeNode(nodes[i]);
+  }
+
+  function restoreLbImgVisibility() {
+    var doc = flightDoc();
+    if (!doc || typeof doc.getElementById !== "function") return;
+    var img = doc.getElementById("lbImg");
+    if (img && img.style) {
+      try { img.style.visibility = ""; } catch (error) { /* 忽略 */ }
+    }
+  }
+
+  /* 立即终止进行中的飞行（飞入或飞出）：停 tween、移除克隆、恢复 #lbImg、清空
+     lbFlight；幂等，可在无飞行时安全调用（killAll 用它收拾一切残留）。 */
+  function cancelLbFlight() {
+    var flight = lbFlight;
+    lbFlight = null;
+    if (flight) {
+      flight.done = true;
+      if (flight.tween && typeof flight.tween.kill === "function") {
+        try { flight.tween.kill(); } catch (error) { /* 忽略 */ }
+      }
+      removeNode(flight.clone);
+    }
+    removeFlightClones();
+    restoreLbImgVisibility();
+  }
+
+  /* 单次飞行正常结束 / 被打断：移除克隆、恢复 #lbImg；flyIn 完成时保留 trigger
+     供随后的 lightboxFlyOut 飞回（lbFlight = { trigger }），其余情况清空。 */
+  function settleLbFlight(flight, keepTrigger) {
+    if (!flight || flight.done) return;
+    flight.done = true;
+    removeNode(flight.clone);
+    flight.clone = null;
+    flight.tween = null;
+    restoreLbImgVisibility();
+    if (lbFlight === flight) {
+      lbFlight = keepTrigger && flight.trigger ? { trigger: flight.trigger, flightDone: true } : null;
+    }
+  }
+
+  function viewportRect(el) {
+    if (!el || typeof el.getBoundingClientRect !== "function") return null;
+    var r = null;
+    try { r = el.getBoundingClientRect(); } catch (error) { return null; }
+    if (!r) return null;
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+
+  function usableRect(r) {
+    return !!(r && isFinite(r.left) && isFinite(r.top) && isFinite(r.width) && isFinite(r.height)
+      && r.width > 2 && r.height > 2);
+  }
+
+  function imgSrcOf(img) {
+    if (!img) return "";
+    var src = img.currentSrc || img.src || "";
+    if (!src && typeof img.getAttribute === "function") src = img.getAttribute("src") || "";
+    return String(src || "").replace(/^\s+|\s+$/g, "");
+  }
+
+  function createFlightClone(doc, src, rect) {
+    var clone = doc.createElement("img");
+    clone.className = "lb-flight-clone";
+    clone.setAttribute("aria-hidden", "true");
+    clone.setAttribute("alt", "");
+    clone.setAttribute("draggable", "false");
+    clone.src = src;
+    if (clone.style) {
+      clone.style.position = "fixed";
+      clone.style.pointerEvents = "none";
+      clone.style.zIndex = "60";
+      clone.style.left = rect.left + "px";
+      clone.style.top = rect.top + "px";
+      clone.style.width = rect.width + "px";
+      clone.style.height = rect.height + "px";
+    }
+    return clone;
+  }
+
+  /* 从缩略图（trigger 内 img，缺失或零尺寸时退回 trigger 本身）飞入相框：
+     起始矩形 = 缩略图屏幕矩形；目标矩形 = #lbImg 当前矩形（未加载 / 零尺寸时
+     退回 #lbFrame）。飞行期间隐藏 #lbImg，结束（或被终止）时恢复可见。 */
+  function lightboxFlyIn(trigger) {
+    if (!ready()) { cancelLbFlight(); return; }
+    var doc = flightDoc();
+    var g = gsapRef();
+    if (!doc || !doc.body || !g || typeof g.fromTo !== "function") return;
+    if (!trigger || trigger.nodeType !== 1 || typeof trigger.querySelector !== "function") return;
+    var thumb = trigger.querySelector("img");
+    var src = imgSrcOf(thumb);
+    if (!src) return;
+    var startRect = viewportRect(thumb);
+    if (!usableRect(startRect)) startRect = viewportRect(trigger);
+    if (!usableRect(startRect)) return;
+    var overlay = typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null;
+    var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
+    if (!overlay || !lbImg) return;
+    var targetRect = viewportRect(lbImg);
+    if (!usableRect(targetRect)) {
+      targetRect = viewportRect(doc.getElementById("lbFrame"));
+    }
+    if (!usableRect(targetRect)) return;
+
+    /* 上一次未完成的飞行（包括仍在飞的飞出克隆）先彻底清理，再开始新的飞入 */
+    cancelLbFlight();
+
+    var clone = createFlightClone(doc, src, startRect);
+    doc.body.appendChild(clone);
+    lbImg.style.visibility = "hidden";
+
+    var flight = { trigger: trigger, clone: clone, tween: null, done: false, mode: "in" };
+    lbFlight = flight;
+    try {
+      flight.tween = g.fromTo(clone,
+        {
+          left: startRect.left,
+          top: startRect.top,
+          width: startRect.width,
+          height: startRect.height,
+          borderRadius: 10
+        },
+        {
+          left: targetRect.left,
+          top: targetRect.top,
+          width: targetRect.width,
+          height: targetRect.height,
+          borderRadius: 14,
+          duration: 0.48,
+          ease: "power3.inOut",
+          onComplete: function () { settleLbFlight(flight, true); },
+          onInterrupt: function () { settleLbFlight(flight, false); }
+        }
+      );
+    } catch (error) {
+      settleLbFlight(flight, false);
+    }
+  }
+
+  /* 关闭观片器前的反向飞行（在 #lightbox 仍可见时调用）：
+     - 先终止任何进行中的克隆（例如飞入还没结束就 Esc）；保留 trigger。
+     - trigger 已脱离 DOM / 零尺寸：只清理并重置。
+     - 否则从 #lbImg 当前矩形（无 src 或零尺寸时退回 #lbFrame，src 退回 trigger
+       缩略图）创建克隆，飞回 trigger 内 img（无则 trigger）矩形后移除。 */
+  function lightboxFlyOut(overlay) {
+    if (!ready()) { cancelLbFlight(); return; }
+    var doc = flightDoc();
+    var g = gsapRef();
+    if (!doc || !doc.body || !g || typeof g.to !== "function") return;
+    var el = overlay && overlay.id === "lightbox"
+      ? overlay
+      : (typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null);
+    if (!el) return;
+
+    var prev = lbFlight;
+    var trigger = prev ? prev.trigger : null;
+    cancelLbFlight();
+
+    if (!trigger || trigger.nodeType !== 1) return;
+    var attached = typeof trigger.isConnected === "boolean"
+      ? trigger.isConnected
+      : !!(doc.documentElement && typeof doc.documentElement.contains === "function" && doc.documentElement.contains(trigger));
+    if (!attached) return;
+
+    var triggerImg = typeof trigger.querySelector === "function" ? trigger.querySelector("img") : null;
+    var targetRect = viewportRect(triggerImg);
+    if (!usableRect(targetRect)) targetRect = viewportRect(trigger);
+    if (!usableRect(targetRect)) return;
+
+    var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
+    var lbFrame = typeof doc.getElementById === "function" ? doc.getElementById("lbFrame") : null;
+    var imgSrc = imgSrcOf(lbImg);
+    var startRect = viewportRect(lbImg);
+    var src = imgSrc;
+    if (!imgSrc || !usableRect(startRect)) {
+      startRect = viewportRect(lbFrame);
+      if (!src) src = imgSrcOf(triggerImg);
+    }
+    if (!usableRect(startRect) || !src) return;
+
+    var clone = createFlightClone(doc, src, startRect);
+    doc.body.appendChild(clone);
+
+    var flight = { trigger: null, clone: clone, tween: null, done: false, mode: "out" };
+    lbFlight = flight;
+    try {
+      flight.tween = g.to(clone, {
+        left: targetRect.left,
+        top: targetRect.top,
+        width: targetRect.width,
+        height: targetRect.height,
+        borderRadius: 10,
+        duration: 0.42,
+        ease: "power3.inOut",
+        onComplete: function () { settleLbFlight(flight, false); },
+        onInterrupt: function () { settleLbFlight(flight, false); }
+      });
+    } catch (error) {
+      settleLbFlight(flight, false);
+    }
+  }
+
+  /* ── Dock 指示块：把 .dock-pill 放到激活按钮矩形（相对 #nav 的 offset 值）──
+     !ready() → 直接 return（不启用 pill，CSS 默认 opacity: 0，旧 active 样式完整）；
+     首次成功定位加 body.has-dock-pill 并绑定一次 resize（100ms 去抖 → 立即对齐）；
+     首次 / immediate → gsap.set；之后 → 0.45s power3.out 滑动。 ── */
+  function moveDockPill(immediate) {
+    if (!ready()) return;
+    var doc = root.document;
+    var g = gsapRef();
+    if (!doc || !g || typeof doc.getElementById !== "function") return;
+    var nav = doc.getElementById("nav");
+    if (!nav || typeof nav.querySelector !== "function") return;
+    var pill = nav.querySelector(".dock-pill");
+    var active = nav.querySelector("button.active") || nav.querySelector('button[aria-current="page"]');
+    if (!pill || !active) return;
+    var x = Number(active.offsetLeft);
+    var y = Number(active.offsetTop);
+    var w = Number(active.offsetWidth);
+    var h = Number(active.offsetHeight);
+    if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return;
+
+    if (!dockPillBound) {
+      dockPillBound = true;
+      if (doc.body && doc.body.classList) doc.body.classList.add("has-dock-pill");
+      if (typeof root.addEventListener === "function") {
+        root.addEventListener("resize", function () {
+          if (dockResizeTimer) {
+            try { root.clearTimeout(dockResizeTimer); } catch (error) { /* 忽略 */ }
+          }
+          dockResizeTimer = root.setTimeout(function () {
+            dockResizeTimer = null;
+            moveDockPill(true);
+          }, 100);
+        });
+      }
+    }
+
+    if (!dockPillPositioned || immediate) {
+      if (typeof g.set === "function") g.set(pill, { x: x, y: y, width: w, height: h, opacity: 1 });
+      dockPillPositioned = true;
+      return;
+    }
+    if (typeof g.to === "function") {
+      var tween = g.to(pill, {
+        x: x,
+        y: y,
+        width: w,
+        height: h,
+        duration: 0.45,
+        ease: "power3.out",
+        overwrite: true,
+        onComplete: function () {
+          if (dockPillTween === tween) dockPillTween = null;
+        }
+      });
+      dockPillTween = tween || null;
+    }
+  }
+
   root.FootprintsMotion = {
     reduced: reduced,
     ready: ready,
@@ -1145,6 +1530,11 @@
     wallSkew: wallSkew,
     tilt: tilt,
     magnetic: magnetic,
+    capturePola: capturePola,
+    flipPola: flipPola,
+    lightboxFlyIn: lightboxFlyIn,
+    lightboxFlyOut: lightboxFlyOut,
+    moveDockPill: moveDockPill,
     reveal: reveal,
     splitReveal: splitReveal,
     parallax: parallax,

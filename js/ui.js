@@ -41,6 +41,13 @@
     if (motion && typeof motion.lockScroll === "function") motion.lockScroll(!!locked);
   }
 
+  /* 观片器 FLIP 转场（装饰层）：motion.js 未加载 / 未就绪时静默跳过。
+     飞出必须在移除 .open 之前调用，克隆才能从 #lbImg 当前矩形起飞。 */
+  function lightboxMotion(name, arg) {
+    var motion = root.FootprintsMotion;
+    if (motion && typeof motion[name] === "function") motion[name](arg);
+  }
+
   /* ── Toast ─────────────────────────────────────────────────── */
   function toast(message, kind) {
     var doc = getDoc();
@@ -171,6 +178,8 @@
 
     var entry = overlayStack[index];
     overlayStack.splice(index, 1);
+    /* 观片器关闭前先从相框飞回触发缩略图（#lightbox 此时仍可见） */
+    if (entry.el.id === "lightbox") lightboxMotion("lightboxFlyOut", entry.el);
     entry.el.classList.remove("open");
     entry.el.setAttribute("aria-hidden", "true");
     onLightboxClosed(entry.el);
@@ -644,6 +653,8 @@
     lb.isOpen = true;
     openOverlay(overlay, opener && opener.nodeType === 1 ? opener : undefined);
     lbShowItem(idx);
+    /* 浮层已显示且当前条目已就位后，从触发缩略图飞入相框（opener 非元素时内部跳过） */
+    if (opener && opener.nodeType === 1) lightboxMotion("lightboxFlyIn", opener);
   }
 
   root.FootprintsUI = root.FootprintsUI || {};

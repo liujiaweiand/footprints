@@ -297,6 +297,10 @@
       }
     }
     if (M && typeof M.killAll === "function") M.killAll();
+    /* Dock 指示块滑动：放在 killAll 之后（否则刚启动的滑动 tween 会被立刻杀掉），
+       仍在各视图提前 return 之前；viewEnter 只动 .view 根元素，不与 pill 冲突。
+       随后的 render*View 内部 killAll 也不会打断它（killAll 保留 dockPillTween）。 */
+    if (M && typeof M.moveDockPill === "function") M.moveDockPill();
     var root = $("view-" + view);
     /* R6：killAll 会打断漂浮 / 视差 / 描画，每次回到首页都重新渲染并重新挂载动效；
        首次数据加载完成前首页仍是加载态 / 失败态（!state.loadedOnce），此时不重建。 */
@@ -630,9 +634,24 @@
   }
 
   /* ── 相册页：月份筛选 + 分批加载 ─────────────────────────────── */
-  function renderGalleryView() {
+  /* options.flip=true（仅月份筛选传入）：重渲染前采样 .pola-btn 矩形快照，
+     渲染后由 Flip 把仍然存在的卡片从旧位置平滑重排到新位置；没有共有卡片
+     时不启动 Flip，照常走通用 reveal 入场。 */
+  function renderGalleryView(options) {
     var galleryRoot = $("view-gallery");
     if (!galleryRoot) return;
+    var opts = options || {};
+    var flipState = null;
+    var flipIds = null;
+    if (opts.flip && M && typeof M.capturePola === "function") {
+      flipState = M.capturePola(galleryRoot);
+      if (flipState) {
+        flipIds = {};
+        galleryRoot.querySelectorAll(".pola-btn[data-flip-id]").forEach(function (btn) {
+          flipIds[btn.getAttribute("data-flip-id")] = true;
+        });
+      }
+    }
     if (M && typeof M.killAll === "function") M.killAll();
     if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
     var allPhotos = L.collectPhotos(state.records);
@@ -653,8 +672,27 @@
       shown: state.gallery.shown
     });
     media.mountLazy(galleryRoot);
+    /* FLIP 重排时跳过列上的通用 reveal：reveal 会让整列卡片从 opacity 0 / y 36
+       重新入场并在结束时 clearProps("opacity,transform")，与 Flip 写在同批卡片上
+       的绝对定位 / transform 争抢，导致重排卡片闪烁或中途被清掉位移。匹配卡片
+       的位移动画与新卡片的淡入由 Flip 统一负责；没有共有卡片时保留 reveal。 */
+    if (flipState) {
+      var kept = false;
+      var buttons = galleryRoot.querySelectorAll(".pola-btn[data-flip-id]");
+      for (var b = 0; b < buttons.length; b += 1) {
+        if (flipIds && flipIds[buttons[b].getAttribute("data-flip-id")]) { kept = true; break; }
+      }
+      if (kept) {
+        galleryRoot.querySelectorAll(".gallery-col[data-reveal-group]").forEach(function (col) {
+          col.removeAttribute("data-reveal-group");
+        });
+      } else {
+        flipState = null;
+      }
+    }
     wireMotion(galleryRoot);
     if (M && typeof M.refresh === "function") M.refresh();
+    if (flipState && M && typeof M.flipPola === "function") M.flipPola(galleryRoot, flipState);
   }
 
   /* ── 时间轴页「成长小路」：按月份分组的全部记录 ──────────────── */
@@ -692,7 +730,7 @@
     if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
     state.gallery.month = month || "all";
     state.gallery.shown = GALLERY_BATCH;
-    renderGalleryView();
+    renderGalleryView({ flip: true });
     var galleryRoot = $("view-gallery");
     if (!galleryRoot) return;
     var chips = galleryRoot.querySelectorAll('[data-action="gallery-month"]');
@@ -1283,6 +1321,10 @@
       }
       pendingDeleteMediaId = "";
       notice($("deletePhotoNotice"), "");
+      /* 照片已删除：先停掉观片器装饰飞行（killAll 移除飞行克隆并清空 trigger），
+         否则随后 revokeMedia 撤销 blob 后，飞出克隆会用已失效的 blob URL 重新加载，
+         在控制台留下一条资源加载失败；关闭观片器时也就只做清理、不再飞出 */
+      if (M && typeof M.killAll === "function") M.killAll();
       if (media && typeof media.revokeMedia === "function") media.revokeMedia(mediaId);
       UI.closeOverlay("deletePhotoBackdrop");
       UI.closeOverlay("lightbox");

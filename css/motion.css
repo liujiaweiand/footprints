@@ -225,3 +225,51 @@ body.has-tilt .pola-btn.is-tilting .pola::after {
   opacity: 1;
   animation: none;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Task 7 — FLIP 转场：观片器飞行克隆 / Dock 指示块
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 观片器开合飞行的装饰克隆（motion.js 追加到 body，fixed / z-index 60 高于
+   #lightbox 的 52；pointer-events: none 不拦截任何点击；aria-hidden 由 JS 设置）。
+   left/top/width/height 由 GSAP 动画，border-radius 由 10px 过渡到 14px */
+.lb-flight-clone {
+  position: fixed;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 60;
+  border-radius: 10px;
+  box-shadow: 0 18px 44px rgba(90, 70, 140, .32);
+  will-change: left, top, width, height;
+}
+
+/* ── Dock 指示块：只有 motion.js 成功定位（body.has-dock-pill）后才接管
+   active 背景；未加类时（reduced-motion / 无 GSAP / 未 ready）shell.css 的
+   .dock button.active 旧样式完整保留，pill 默认 opacity: 0 不可见 ── */
+body.has-dock-pill .dock button {
+  position: relative;
+  z-index: 1;
+}
+
+.dock-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--rose), var(--coral));
+  box-shadow: 0 3px 0 var(--rose-deep);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, width, height;
+}
+
+/* active 按钮只保留白色文字 / 图标与 aria-current 语义，粉彩底与投影交给
+   pill；选择器权重高于 .dock button:hover（0,2,1），悬停时激活项文字仍为白色 */
+body.has-dock-pill .dock button.active,
+body.has-dock-pill .dock button[aria-current="page"] {
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+  color: #fff;
+}
