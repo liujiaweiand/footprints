@@ -83,6 +83,12 @@
     return -1;
   }
 
+  /* 忙碌中的浮层（带 data-overlay-locked，如上传中）：忽略 Esc / 遮罩 /
+     关闭按钮等用户关闭路径，只允许程序化 closeOverlay 关闭 */
+  function isOverlayLocked(overlay) {
+    return Boolean(overlay && typeof overlay.hasAttribute === "function" && overlay.hasAttribute("data-overlay-locked"));
+  }
+
   function isVisible(node) {
     if (!node || node.nodeType !== 1) return false;
     if (typeof node.getClientRects === "function" && node.getClientRects().length === 0) return false;
@@ -177,6 +183,7 @@
     var top = overlayStack[overlayStack.length - 1].el;
     var key = event.key;
     if (key === "Escape" || key === "Esc" || event.keyCode === 27) {
+      if (isOverlayLocked(top)) return;
       if (typeof event.preventDefault === "function") event.preventDefault();
       closeOverlay(top);
       return;
@@ -215,14 +222,14 @@
       var owner = closer.closest("[data-overlay]");
       if (owner && stackIndexOf(owner) !== -1) {
         if (typeof event.preventDefault === "function") event.preventDefault();
-        closeOverlay(owner);
+        if (!isOverlayLocked(owner)) closeOverlay(owner);
       }
       return;
     }
 
     /* 点击遮罩本身（卡片之外的容器区域）关闭对应浮层 */
     if (typeof target.hasAttribute === "function" && target.hasAttribute("data-overlay")) {
-      if (stackIndexOf(target) !== -1) closeOverlay(target);
+      if (stackIndexOf(target) !== -1 && !isOverlayLocked(target)) closeOverlay(target);
     }
   }
 

@@ -32,9 +32,13 @@
     session: null,
     records: [],
     profile: null,
+    loadedOnce: false,
+    loadFailed: false,
     view: "home",
     quickFiles: [],
     quickUrls: [],
+    quickUploading: false,
+    quickUploadToken: 0,
     gallery: { month: "all", shown: GALLERY_BATCH }
   };
 
@@ -131,6 +135,37 @@
     rootEl.appendChild(wrap);
   }
 
+  /* 首次加载失败态：替换 .home-loading，给出明确说明与「重试」按钮 */
+  function renderHomeError() {
+    var rootEl = $("view-home");
+    if (!rootEl) return;
+    rootEl.textContent = "";
+    var retry = V.el("button", "btn primary", "重试");
+    retry.type = "button";
+    retry.setAttribute("data-action", "retry-load");
+    var box = V.emptyState("ill-book", "没能翻开绘本", "读取记录失败，请检查网络后重试。", retry);
+    box.classList.add("home-load-error");
+    rootEl.appendChild(box);
+  }
+
+  var PENDING_VIEW_TEXT = {
+    timeline: "成长时间轴加载中",
+    gallery: "照片墙加载中",
+    diary: "成长日记加载中"
+  };
+
+  /* 首次加载完成前（加载中 / 失败）进入其余视图：只显示占位或失败提示，
+     不把尚未加载的数据误报成「空」 */
+  function renderViewPending(root, view) {
+    if (!root) return;
+    root.textContent = "";
+    root.appendChild(V.el(
+      "div",
+      "empty",
+      state.loadFailed ? "读取记录失败，请回到首页重试。" : (PENDING_VIEW_TEXT[view] || "")
+    ));
+  }
+
   function showLogin(message) {
     var shell = $("appShell");
     var loginView = $("loginView");
@@ -178,9 +213,14 @@
     if (M && typeof M.killAll === "function") M.killAll();
     var root = $("view-" + view);
     /* R6：killAll 会打断漂浮 / 视差 / 描画，每次回到首页都重新渲染并重新挂载动效；
-       首次数据加载完成前首页仍是加载态（.home-loading），此时不重建。 */
-    if (view === "home" && state.session && root && !root.querySelector(".home-loading")) {
+       首次数据加载完成前首页仍是加载态 / 失败态（!state.loadedOnce），此时不重建。 */
+    if (view === "home" && state.session && root && state.loadedOnce && !root.querySelector(".home-loading")) {
       renderHomeView();
+      return;
+    }
+    /* 首次加载完成前进入其余视图：显示占位或失败提示，不渲染「空」态 */
+    if ((view === "timeline" || view === "gallery" || view === "diary") && state.session && root && !state.loadedOnce) {
+      renderViewPending(root, view);
       return;
     }
     /* 相册：每次进入都用最新数据重渲染（恢复被 killAll 打断的揭示 / 懒加载），
@@ -206,9 +246,24 @@
     state.session = null;
     state.records = [];
     state.profile = null;
+    state.loadedOnce = false;
+    state.loadFailed = false;
     state.gallery = { month: "all", shown: GALLERY_BATCH };
+    /* 作废进行中的快捷上传并解除面板忙锁 */
+    state.quickUploadToken += 1;
+    setQuickUploading(false);
     if (media && typeof media.revokeAll === "function") media.revokeAll();
     renderHomeLoading();
+    /* 未登录不渲染任何记录：清掉隐藏视图里上一账号遗留的正文 / 标题与账号标签 */
+    ["view-timeline", "view-gallery", "view-diary"].forEach(function (id) {
+      var node = $(id);
+      if (node) node.textContent = "";
+    });
+    var whoami = $("whoami");
+    if (whoami) whoami.textContent = "";
+    var accountLabel = $("accountLabel");
+    if (accountLabel) accountLabel.textContent = "";
+    fillSettingsForm();
     /* 演示模式不触碰这台设备上真实保存的会话 */
     if (!api.isDemo) api.clearSession();
   }
@@ -284,6 +339,7 @@
   }
 
   function addQuickFiles(fileList) {
+    if (state.quickUploading) return;
     var files = fileList ? Array.prototype.slice.call(fileList) : [];
     if (!files.length) return;
     /* 校验合并后的整批：超 30 张或混入非图片都给出提示且不加入 */
@@ -308,6 +364,7 @@
   }
 
   function removeQuickFile(index) {
+    if (state.quickUploading) return;
     if (isNaN(index) || index < 0 || index >= state.quickFiles.length) return;
     var url = state.quickUrls[index];
     if (url) {
@@ -318,17 +375,38 @@
     renderQuickPreview();
   }
 
+  /* 快捷上传进行中锁：面板带 data-overlay-locked（ui.js 据此忽略 Esc / 遮罩 /
+     关闭按钮点击），并禁用面板内的关闭按钮与提交按钮，避免上传中途被关掉 */
+  function setQuickUploading(on) {
+    var busy = Boolean(on);
+    state.quickUploading = busy;
+    var panel = $("quickUpload");
+    if (panel) {
+      if (busy) {
+        panel.setAttribute("data-overlay-locked", "");
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("data-overlay-locked");
+        panel.removeAttribute("aria-busy");
+      }
+      var closers = panel.querySelectorAll("[data-overlay-close]");
+      for (var i = 0; i < closers.length; i += 1) closers[i].disabled = busy;
+    }
+    var submitBtn = $("quickSubmit");
+    if (submitBtn) submitBtn.disabled = busy;
+  }
+
   function openQuickUpload(opener) {
+    if (state.quickUploading) return;
     var dateEl = $("quickDate");
     var captionEl = $("quickCaption");
     var tagsEl = $("quickTags");
     var filesEl = $("quickFiles");
-    var submitEl = $("quickSubmit");
     if (dateEl) dateEl.value = todayLocal();
     if (captionEl) captionEl.value = "";
     if (tagsEl) tagsEl.value = "";
     if (filesEl) filesEl.value = "";
-    if (submitEl) submitEl.disabled = false;
+    setQuickUploading(false);
     notice($("quickNotice"), "");
     resetQuickFiles();
     UI.openOverlay("quickUpload", opener);
@@ -550,18 +628,29 @@
   async function loadAll() {
     if (!state.session) return;
     var token = state.session.token;
+    state.loadFailed = false;
     try {
       var records = await api.listRecords(token);
       var profiles = await api.getProfile(token);
       if (!state.session || state.session.token !== token) return;
       state.records = Array.isArray(records) ? records : [];
       state.profile = Array.isArray(profiles) && profiles.length ? profiles[0] : null;
+      state.loadedOnce = true;
       fillSettingsForm();
       notice($("appNotice"), "");
       renderAll();
     } catch (error) {
+      if (!state.session || state.session.token !== token) return;
       if (handleUnauthorized(error)) return;
+      state.loadFailed = true;
       notice($("appNotice"), "读取记录失败：" + api.friendlyError(error, "请稍后重试。"), "error");
+      /* 首次加载就失败：用失败态 + 重试按钮替换首页加载态，其余视图不报「空」 */
+      if (!state.loadedOnce) {
+        renderHomeError();
+        if (state.view === "timeline" || state.view === "gallery" || state.view === "diary") {
+          renderViewPending($("view-" + state.view), state.view);
+        }
+      }
     }
   }
 
@@ -579,6 +668,7 @@
   /* ── 快捷上传提交 ───────────────────────────────────────────── */
   async function submitQuick(event) {
     if (event) event.preventDefault();
+    if (state.quickUploading) return;
     if (!state.session) {
       showLogin("请先登录。");
       return;
@@ -606,8 +696,9 @@
     var title = caption || L.defaultPhotoTitle(date);
     var tags = L.parseTags(tagsEl ? tagsEl.value : "");
 
-    var submitBtn = $("quickSubmit");
-    if (submitBtn) submitBtn.disabled = true;
+    var submitId = (state.quickUploadToken += 1);
+    var panel = $("quickUpload");
+    setQuickUploading(true);
     notice($("quickNotice"), "正在贴…", "ok");
     try {
       var ids = await media.uploadFiles(state.quickFiles, function (index, total) {
@@ -623,9 +714,13 @@
       });
       var created = Array.isArray(saved) ? saved[0] : saved;
       if (!created || !created.id) throw new Error("保存失败，请检查登录状态后重试。");
-      UI.closeOverlay("quickUpload");
-      resetQuickFiles();
-      notice($("quickNotice"), "");
+      if (submitId === state.quickUploadToken) {
+        if (panel && panel.classList.contains("open")) UI.closeOverlay("quickUpload");
+        resetQuickFiles();
+        notice($("quickNotice"), "");
+        /* 面板已收尾：立刻解锁，允许刷新期间重新打开；令牌保证旧提交不再干扰新面板 */
+        setQuickUploading(false);
+      }
       UI.toast("已贴进照片墙");
       await loadAll();
       /* loadAll 会重渲染首页并 killAll：星光在刷新完成后再放，避免被立刻打断 */
@@ -633,9 +728,16 @@
       if (M && typeof M.sparkleBurst === "function") M.sparkleBurst($("uploadFab"));
     } catch (error) {
       if (handleUnauthorized(error)) return;
-      notice($("quickNotice"), api.friendlyError(error, "保存失败，请稍后重试。"), "error");
+      if (submitId !== state.quickUploadToken) return;
+      var message = api.friendlyError(error, "保存失败，请稍后重试。");
+      if (panel && panel.classList.contains("open")) {
+        notice($("quickNotice"), message, "error");
+      } else {
+        /* 面板已不在：用 toast 兜底，不能把失败悄悄写进隐藏面板 */
+        UI.toast(message, "error");
+      }
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      if (submitId === state.quickUploadToken && state.quickUploading) setQuickUploading(false);
     }
   }
 
@@ -1036,6 +1138,14 @@
         if (action === "sign-out") {
           event.preventDefault();
           signOut();
+          return;
+        }
+        if (action === "retry-load") {
+          event.preventDefault();
+          if (!state.session) return;
+          renderHomeLoading();
+          notice($("appNotice"), "");
+          loadAll();
           return;
         }
         if (action === "open-upload") {
