@@ -578,6 +578,9 @@
     root.querySelectorAll("[data-float]").forEach(function (el) { M.float(el, { y: Number(el.dataset.float) || 8, delay: Math.random() * -3 }); });
     root.querySelectorAll("[data-parallax]").forEach(function (el) { M.parallax(el, { distance: Number(el.dataset.parallax) || 60 }); });
     root.querySelectorAll("[data-countup]").forEach(function (el) { M.countUp(el, Number(el.dataset.countup) || 0); });
+    if (typeof M.splitReveal === "function") {
+      root.querySelectorAll("[data-split]").forEach(function (h) { M.splitReveal(h); });
+    }
     root.querySelectorAll("path[data-draw-path], line[data-draw-path]").forEach(function (p) { M.drawPath(p); });
   }
 

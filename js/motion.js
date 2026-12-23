@@ -18,6 +18,7 @@
   var customEaseRegistered = false;
   var dreamEasesCreated = false;
   var lenisInstance = null;
+  var splitInstances = [];
 
   /* 滚动揭示风格：rise 为默认上浮；sticker 为贴纸斜落；
      slideLeft / slideRight 为侧向柔入；pop 为弹性盖章 */
@@ -113,6 +114,12 @@
   function hasFlip() { return ready() && flipRegistered; }
   function hasCustomEase() { return ready() && customEaseRegistered && dreamEasesCreated; }
 
+  /* 自定义缓动名称：CustomEase 已注册（dream-jelly / dream-ink 已创建）时
+     返回 customName，否则回退 fallback；缺失时不告警、不抛错 */
+  function easeName(customName, fallback) {
+    return hasCustomEase() ? customName : fallback;
+  }
+
   function toElements(targets) {
     if (!targets) return [];
     var list;
@@ -122,22 +129,31 @@
     return list.filter(function (el) { return !!(el && el.nodeType === 1); });
   }
 
-  /* 结束全部 ScrollTrigger 与全局 tween（视图切换 / 重新渲染前调用） */
+  /* 结束全部 ScrollTrigger 与全局 tween（视图切换 / 重新渲染前调用）；
+     随后 revert 全部 SplitText 实例（还原原始文本节点），元素可能已随
+     重渲染移除，逐个 try/catch 保护。不停止 Dream 层与 Lenis。 */
   function killAll() {
-    if (!hasGsap()) return;
-    var g = gsapRef();
-    var ST = scrollRef();
-    if (ST && typeof ST.getAll === "function") {
-      ST.getAll().slice().forEach(function (trigger) {
-        try { trigger.kill(); } catch (error) { /* 忽略单个实例异常 */ }
-      });
+    if (hasGsap()) {
+      var g = gsapRef();
+      var ST = scrollRef();
+      if (ST && typeof ST.getAll === "function") {
+        ST.getAll().slice().forEach(function (trigger) {
+          try { trigger.kill(); } catch (error) { /* 忽略单个实例异常 */ }
+        });
+      }
+      var timeline = g.globalTimeline;
+      if (timeline && typeof timeline.getChildren === "function") {
+        timeline.getChildren(true, true, true).slice().forEach(function (child) {
+          try { child.kill(); } catch (error) { /* 忽略单个实例异常 */ }
+        });
+      }
     }
-    var timeline = g.globalTimeline;
-    if (timeline && typeof timeline.getChildren === "function") {
-      timeline.getChildren(true, true, true).slice().forEach(function (child) {
-        try { child.kill(); } catch (error) { /* 忽略单个实例异常 */ }
-      });
-    }
+    splitInstances.forEach(function (instance) {
+      try {
+        if (instance && typeof instance.revert === "function") instance.revert();
+      } catch (error) { /* 元素可能已被重渲染移除 */ }
+    });
+    splitInstances = [];
   }
 
   function refresh() {
@@ -194,6 +210,21 @@
       try { lenisInstance.scrollTo(0, { immediate: true }); } catch (error) { /* 忽略 */ }
     }
     if (typeof root.scrollTo === "function") root.scrollTo(0, 0);
+  }
+
+  /* 对 el 创建 SplitText chars 实例（aria: "auto" 保持读屏可读）并记入
+     splitInstances；SplitText 缺失 / 未就绪 / 创建失败时返回 null */
+  function createSplit(el) {
+    if (!el || el.nodeType !== 1 || !hasSplit()) return null;
+    var instance = null;
+    try {
+      instance = new root.SplitText(el, { type: "chars", aria: "auto" });
+    } catch (error) {
+      instance = null;
+    }
+    if (!instance || !instance.chars || !instance.chars.length) return null;
+    splitInstances.push(instance);
+    return instance;
   }
 
   /* 计算 SVG 路径长度，准备描画 */
@@ -254,14 +285,32 @@
       tl.from(lead, { opacity: 0, y: 14, duration: 0.6, clearProps: "opacity,transform" }, 0.12);
     }
     if (name) {
-      tl.from(name, {
-        opacity: 0,
-        y: 26,
-        scale: 0.94,
-        duration: 0.88,
-        ease: "back.out(1.2)",
-        clearProps: "opacity,transform"
-      }, 0.24);
+      /* 有 SplitText 时逐字弹入（父级 .hero-name 不做整块动画，避免双重控制）；
+         缺失时保留现有整块 .hero-name tween */
+      var nameText = name.querySelector(".hero-name-text");
+      var nameSplit = createSplit(nameText);
+      if (nameSplit) {
+        tl.from(nameSplit.chars, {
+          opacity: 0,
+          y: 34,
+          rotation: function (i) { return i % 2 ? 4 : -4; },
+          scale: 0.82,
+          transformOrigin: "50% 100%",
+          duration: 0.88,
+          stagger: 0.055,
+          ease: easeName("dream-jelly", "back.out(1.56)"),
+          clearProps: "opacity,transform"
+        }, 0.24);
+      } else {
+        tl.from(name, {
+          opacity: 0,
+          y: 26,
+          scale: 0.94,
+          duration: 0.88,
+          ease: "back.out(1.2)",
+          clearProps: "opacity,transform"
+        }, 0.24);
+      }
     }
     if (rest.length) {
       tl.from(rest, {
@@ -273,18 +322,31 @@
       }, 0.46);
     }
 
-    /* 手绘下划线：首屏即时从左向右描画（不做滚动 scrub，避免首屏不可见） */
+    /* 手绘下划线：首屏即时从左向右描画（不做滚动 scrub，避免首屏不可见）。
+       有 DrawSVG 时由 DrawSVG 接管 dash 属性，不再手动写 strokeDasharray；
+       缺失时回退现有 dashoffset 逻辑 */
     var paths = toElements(hero.querySelectorAll("[data-hero-draw]"));
-    paths.forEach(function (pathEl, index) {
-      var length = pathLength(pathEl);
-      if (!length) return;
-      g.set(pathEl, { strokeDasharray: length, strokeDashoffset: length });
-      tl.to(pathEl, {
-        strokeDashoffset: 0,
-        duration: 0.9 - index * 0.15,
-        ease: "power2.inOut"
-      }, 0.66 + index * 0.12);
-    });
+    if (hasDrawSvg()) {
+      paths.forEach(function (pathEl, index) {
+        g.set(pathEl, { drawSVG: "0%" });
+        tl.to(pathEl, {
+          drawSVG: "100%",
+          duration: 0.9 - index * 0.15,
+          ease: "power2.inOut"
+        }, 0.66 + index * 0.12);
+      });
+    } else {
+      paths.forEach(function (pathEl, index) {
+        var length = pathLength(pathEl);
+        if (!length) return;
+        g.set(pathEl, { strokeDasharray: length, strokeDashoffset: length });
+        tl.to(pathEl, {
+          strokeDashoffset: 0,
+          duration: 0.9 - index * 0.15,
+          ease: "power2.inOut"
+        }, 0.66 + index * 0.12);
+      });
+    }
   }
 
   /* 滚动进入视口时：按风格位移 / 旋转 / 缩放到 CSS 终态；每组一个 once 触发器 */
@@ -322,6 +384,28 @@
       }
     };
     gsapRef().from(els, fromVars);
+  }
+
+  /* 标题逐字浮现：SplitText chars 上浮 + 滚动 once 触发；!ready() / 无 SplitText
+     时直接 return（文字保持可见） */
+  function splitReveal(el) {
+    if (!ready() || !hasSplit()) return;
+    if (!el || el.nodeType !== 1) return;
+    var instance = createSplit(el);
+    if (!instance) return;
+    gsapRef().from(instance.chars, {
+      opacity: 0,
+      y: 26,
+      duration: 0.6,
+      stagger: 0.03,
+      ease: easeName("dream-ink", "power3.out"),
+      clearProps: "opacity,transform",
+      scrollTrigger: {
+        trigger: el,
+        start: "top 82%",
+        once: true
+      }
+    });
   }
 
   /* 滚动视差：从 -distance/2 线性移动到 +distance/2（带 0.6s 惯性平滑） */
@@ -400,14 +484,28 @@
     });
   }
 
-  /* 滚动 scrub 描画 svg path；!ready() 不处理（整条可见） */
+  /* 滚动 scrub 描画 svg path；有 DrawSVG 时由 drawSVG 0% → 100% 接管，
+     缺失时回退现有 dashoffset 实现；!ready() 不处理（整条可见） */
   function drawPath(pathEl, options) {
-    if (!ready()) return;
-    var length = pathLength(pathEl);
-    if (!length) return;
+    if (!ready() || !pathEl || pathEl.nodeType !== 1) return;
     var opts = options || {};
     var trigger = opts.trigger || pathEl.parentElement || pathEl;
     var g = gsapRef();
+    if (hasDrawSvg()) {
+      g.fromTo(pathEl, { drawSVG: "0%" }, {
+        drawSVG: "100%",
+        ease: "none",
+        scrollTrigger: {
+          trigger: trigger,
+          start: "top 85%",
+          end: "bottom 55%",
+          scrub: 0.6
+        }
+      });
+      return;
+    }
+    var length = pathLength(pathEl);
+    if (!length) return;
     g.set(pathEl, { strokeDasharray: length, strokeDashoffset: length });
     g.to(pathEl, {
       strokeDashoffset: 0,
@@ -536,6 +634,7 @@
     heroIntro: heroIntro,
     bindDreamScroll: bindDreamScroll,
     reveal: reveal,
+    splitReveal: splitReveal,
     parallax: parallax,
     float: float,
     countUp: countUp,

@@ -259,7 +259,8 @@
 
     var name = el("h1", "hero-name");
     name.setAttribute("data-hero-enter", "");
-    name.appendChild(root.document.createTextNode(babyName || "我们的宝贝"));
+    var nameText = el("span", "hero-name-text", babyName || "我们的宝贝");
+    name.appendChild(nameText);
     var underline = svgNode("svg", "hero-underline", "0 0 300 28");
     underline.setAttribute("aria-hidden", "true");
     underline.setAttribute("preserveAspectRatio", "none");
@@ -374,7 +375,9 @@
     var copy = el("div", "section-head-copy");
     copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "PHOTO WALL"));
-    copy.appendChild(el("h2", "section-title", "时光照片墙"));
+    var titleEl = el("h2", "section-title", "时光照片墙");
+    titleEl.setAttribute("data-split", "");
+    copy.appendChild(titleEl);
     copy.appendChild(el("p", "section-sub", "把日子一张张贴起来"));
     head.appendChild(copy);
 
@@ -553,7 +556,9 @@
     var copy = el("div", "section-head-copy");
     copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "MILESTONES"));
-    copy.appendChild(el("h2", "section-title", "成长的脚印"));
+    var titleEl = el("h2", "section-title", "成长的脚印");
+    titleEl.setAttribute("data-split", "");
+    copy.appendChild(titleEl);
     copy.appendChild(el("p", "section-sub", "第一次翻身、第一声妈妈，都值得被记住"));
     head.appendChild(copy);
     section.appendChild(head);
@@ -648,7 +653,9 @@
     var copy = el("div", "section-head-copy");
     copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "LITTLE STATS"));
-    copy.appendChild(el("h2", "section-title", "成长徽章"));
+    var titleEl = el("h2", "section-title", "成长徽章");
+    titleEl.setAttribute("data-split", "");
+    copy.appendChild(titleEl);
     copy.appendChild(el("p", "section-sub", "每一个数字，都是长大的印记"));
     head.appendChild(copy);
     section.appendChild(head);
@@ -706,7 +713,9 @@
     var copy = el("div", "section-head-copy");
     copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "BEDTIME STORIES"));
-    copy.appendChild(el("h2", "section-title", "睡前故事"));
+    var titleEl = el("h2", "section-title", "睡前故事");
+    titleEl.setAttribute("data-split", "");
+    copy.appendChild(titleEl);
     copy.appendChild(el("p", "section-sub", "那些今天的碎碎念"));
     head.appendChild(copy);
 
@@ -879,7 +888,9 @@
     var copy = el("div", "view-head-copy");
     copy.appendChild(el("p", "eyebrow view-eyebrow", "PHOTO ALBUM"));
     var titleRow = el("div", "view-title-row");
-    titleRow.appendChild(el("h2", "view-title", "照片墙"));
+    var titleEl = el("h2", "view-title", "照片墙");
+    titleEl.setAttribute("data-split", "");
+    titleRow.appendChild(titleEl);
     titleRow.appendChild(el("span", "chip view-count", "共 " + photos.length + " 张"));
     copy.appendChild(titleRow);
     copy.appendChild(el("p", "view-sub", "把日子一张张贴起来"));
@@ -1068,7 +1079,9 @@
     var head = el("header", "view-head tl-head");
     var copy = el("div", "view-head-copy");
     copy.appendChild(el("p", "eyebrow view-eyebrow", "GROWING PATH"));
-    copy.appendChild(el("h2", "view-title", "成长时间轴"));
+    var titleEl = el("h2", "view-title", "成长时间轴");
+    titleEl.setAttribute("data-split", "");
+    copy.appendChild(titleEl);
     copy.appendChild(el("p", "view-sub", "一步一步，串成一条长大的小路"));
     head.appendChild(copy);
     head.appendChild(milestoneCta());
@@ -1162,7 +1175,9 @@
     var head = el("header", "view-head");
     var copy = el("div", "view-head-copy");
     copy.appendChild(el("p", "eyebrow view-eyebrow", "STORYBOOK DIARY"));
-    copy.appendChild(el("h2", "view-title", "成长日记"));
+    var titleEl = el("h2", "view-title", "成长日记");
+    titleEl.setAttribute("data-split", "");
+    copy.appendChild(titleEl);
     copy.appendChild(el("p", "view-sub", "把今天的小事，写进绘本手账里"));
     head.appendChild(copy);
     head.appendChild(diaryCta());
