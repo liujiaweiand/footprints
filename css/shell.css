@@ -284,14 +284,6 @@
   color: var(--coral-deep);
 }
 
-.login-hint {
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.75;
-  color: var(--ink-soft);
-  text-align: center;
-}
-
 /* 加载失败兜底卡 */
 .fatal-card .login-title {
   margin-bottom: 6px;

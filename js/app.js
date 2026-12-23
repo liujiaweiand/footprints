@@ -9,23 +9,19 @@
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
   var MAX_FILES_PER_RECORD = 30;
   var GALLERY_BATCH = 60;
-  var USERNAME_RE = /^[a-z0-9][a-z0-9_.-]{2,31}$/;
-  var USERNAME_RULE = "账号需为 3–32 位字母、数字、下划线、短横线或点，且以字母或数字开头。";
   var PASSWORD_RULE = "密码至少需要 8 位，且不超过 128 位。";
   var AUTH_COPY = {
     login: {
       title: "欢迎回来",
       lede: "这里只属于你和家人",
       switchText: "还没有账号？",
-      switchAction: "注册一个",
-      hint: "仅家人可见的私密空间。登录状态会在这台设备上保留 30 天。"
+      switchAction: "注册一个"
     },
     register: {
       title: "初次见面",
       lede: "开一本属于你们的新绘本",
       switchText: "已经有账号了？",
-      switchAction: "返回登录",
-      hint: "每个账号都有独立的成长绘本。注册后会自动登录，登录状态保留 30 天。"
+      switchAction: "返回登录"
     }
   };
 
@@ -203,8 +199,6 @@
     if (switchText) switchText.textContent = copy.switchText;
     var switchBtn = $("authSwitch");
     if (switchBtn) switchBtn.textContent = copy.switchAction;
-    var hint = $("loginHint");
-    if (hint) hint.textContent = copy.hint;
     notice($("loginNotice"), "");
     /* 切换模式时清掉上一侧输入的密码，避免残留 */
     ["password", "regPassword", "regConfirm"].forEach(function (id) {
@@ -1137,7 +1131,7 @@
 
   function registerErrorText(reason) {
     var reasonText = {
-      invalid_username: USERNAME_RULE,
+      invalid_username: "账号不能为空，且不超过 64 个字符。",
       username_taken: "这个账号已被注册，换一个试试。",
       weak_password: PASSWORD_RULE,
       invalid_input: "请完整填写账号和密码。"
@@ -1157,11 +1151,6 @@
 
     if (!username) {
       notice(authNotice, "请输入账号。", "error");
-      if (usernameEl) usernameEl.focus();
-      return;
-    }
-    if (!USERNAME_RE.test(username)) {
-      notice(authNotice, USERNAME_RULE, "error");
       if (usernameEl) usernameEl.focus();
       return;
     }

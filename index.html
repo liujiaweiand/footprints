@@ -420,7 +420,7 @@
         <form id="loginForm" novalidate>
           <div class="field">
             <label for="username">账号</label>
-            <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="请输入账号" />
+            <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" placeholder="请输入账号" />
           </div>
           <div class="field">
             <label for="password">密码</label>
@@ -432,7 +432,7 @@
         <form id="registerForm" class="hidden" novalidate>
           <div class="field">
             <label for="regUsername">账号</label>
-            <input id="regUsername" name="regUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="3–32 位字母、数字或 _ . -" />
+            <input id="regUsername" name="regUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" placeholder="请输入账号" />
           </div>
           <div class="field">
             <label for="regPassword">密码</label>
@@ -449,8 +449,6 @@
           <span id="authSwitchText">还没有账号？</span>
           <button class="login-switch-btn" type="button" id="authSwitch">注册一个</button>
         </p>
-
-        <p class="login-hint" id="loginHint">仅家人可见的私密空间。登录状态会在这台设备上保留 30 天。</p>
       </div>
     </div>
   </div>
