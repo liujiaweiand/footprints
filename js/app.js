@@ -269,7 +269,8 @@
     state.view = view;
     setDreamAway(view !== "home");
     if (view !== "home") dreamSetProgress(0.20);
-    if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
+    if (M && typeof M.scrollToTop === "function") M.scrollToTop();
+    else if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
     VIEW_NAMES.forEach(function (name) {
       var section = $("view-" + name);
       if (section) section.classList.toggle("hidden", name !== view);
@@ -1424,6 +1425,7 @@
     }
     if (window.FootprintsDream && typeof window.FootprintsDream.init === "function") window.FootprintsDream.init();
     bindEvents();
+    if (M && typeof M.initScroll === "function") M.initScroll();
     restoreAuth().catch(function () {
       showLogin("加载失败，请检查网络后刷新重试。");
     });

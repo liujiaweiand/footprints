@@ -70,3 +70,8 @@ body.dream-webgl .home-ending .ending-main {
   backdrop-filter: blur(6px);
   box-shadow: 0 0 56px 12px rgba(255, 251, 245, .22), 0 22px 46px rgba(30, 26, 70, .24);
 }
+
+/* ── Lenis 平滑滚动辅助规则（官方推荐；未创建 Lenis 时完全不生效）── */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }

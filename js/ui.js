@@ -34,6 +34,13 @@
     return root.document || null;
   }
 
+  /* 平滑滚动锁（Lenis）：motion.js 未加载 / 未创建 Lenis 时静默跳过，
+     仅依赖现有 CSS .overlay-open 的 overflow: hidden */
+  function lockMotionScroll(locked) {
+    var motion = root.FootprintsMotion;
+    if (motion && typeof motion.lockScroll === "function") motion.lockScroll(!!locked);
+  }
+
   /* ── Toast ─────────────────────────────────────────────────── */
   function toast(message, kind) {
     var doc = getDoc();
@@ -138,6 +145,7 @@
     overlayStack.push({ el: overlay, opener: active || null });
     if (doc.body) doc.body.classList.add("overlay-open");
     if (doc.documentElement) doc.documentElement.classList.add("overlay-open");
+    lockMotionScroll(true);
 
     /* 焦点移入容器：优先首个可聚焦控件，其次卡片本身 */
     var focusables = focusableIn(overlay);
@@ -170,6 +178,7 @@
     if (!overlayStack.length) {
       if (doc.body) doc.body.classList.remove("overlay-open");
       if (doc.documentElement) doc.documentElement.classList.remove("overlay-open");
+      lockMotionScroll(false);
     }
 
     var opener = entry.opener;

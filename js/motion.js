@@ -12,6 +12,12 @@
   "use strict";
 
   var pluginRegistered = false;
+  var splitRegistered = false;
+  var drawSvgRegistered = false;
+  var flipRegistered = false;
+  var customEaseRegistered = false;
+  var dreamEasesCreated = false;
+  var lenisInstance = null;
 
   /* 滚动揭示风格：rise 为默认上浮；sticker 为贴纸斜落；
      slideLeft / slideRight 为侧向柔入；pop 为弹性盖章 */
@@ -46,7 +52,47 @@
     return pluginRegistered;
   }
 
-  ensurePlugin();
+  /* 可按名字取到的可选插件（CDN 失败 / 未加载时为 null） */
+  function pluginRef(name) {
+    return root[name] || null;
+  }
+
+  function tryRegister(g, plugin) {
+    if (!plugin) return false;
+    try {
+      g.registerPlugin(plugin);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /* 注册 ScrollTrigger 后再尝试注册存在的可选插件（SplitText / DrawSVGPlugin /
+     Flip / CustomEase）；任一插件缺失或注册失败只跳过对应能力，绝不抛错。
+     幂等：重复调用不会重复注册，CustomEase 的两条曲线只创建一次。 */
+  function ensurePlugins() {
+    if (!ensurePlugin()) return false;
+    var g = gsapRef();
+    if (!splitRegistered) splitRegistered = tryRegister(g, pluginRef("SplitText"));
+    if (!drawSvgRegistered) drawSvgRegistered = tryRegister(g, pluginRef("DrawSVGPlugin"));
+    if (!flipRegistered) flipRegistered = tryRegister(g, pluginRef("Flip"));
+    if (!customEaseRegistered) customEaseRegistered = tryRegister(g, pluginRef("CustomEase"));
+    if (customEaseRegistered && !dreamEasesCreated) {
+      var customEase = pluginRef("CustomEase");
+      if (customEase && typeof customEase.create === "function") {
+        try {
+          customEase.create("dream-jelly", "M0,0 C0.34,1.56 0.64,1 1,1");
+          customEase.create("dream-ink", "M0,0 C0.22,1 0.36,1 1,1");
+          dreamEasesCreated = true;
+        } catch (error) {
+          dreamEasesCreated = false;
+        }
+      }
+    }
+    return true;
+  }
+
+  ensurePlugins();
 
   function reduced() {
     try {
@@ -58,8 +104,14 @@
 
   function ready() {
     if (reduced()) return false;
-    return ensurePlugin();
+    return ensurePlugins();
   }
+
+  /* 可选插件能力查询：插件存在且已注册、且 !reduced-motion 且 GSAP/ScrollTrigger 就绪 */
+  function hasSplit() { return ready() && splitRegistered; }
+  function hasDrawSvg() { return ready() && drawSvgRegistered; }
+  function hasFlip() { return ready() && flipRegistered; }
+  function hasCustomEase() { return ready() && customEaseRegistered && dreamEasesCreated; }
 
   function toElements(targets) {
     if (!targets) return [];
@@ -92,6 +144,56 @@
     if (!ready()) return;
     var ST = scrollRef();
     if (ST && typeof ST.refresh === "function") ST.refresh();
+  }
+
+  /* 平滑滚动（Lenis）生命周期：boot() 内 bindEvents() 之后调用一次，幂等。
+     reduced-motion / GSAP / ScrollTrigger / Lenis 任一缺失时不创建实例，
+     原生滚动完全不受影响；killAll() 不销毁 Lenis。 */
+  function initScroll() {
+    if (lenisInstance) return;
+    if (reduced() || !hasGsap() || !root.Lenis) return;
+    var g = gsapRef();
+    var ST = scrollRef();
+    if (!g || !g.ticker || typeof g.ticker.add !== "function") return;
+    if (!ST || typeof ST.update !== "function") return;
+    ensurePlugins();
+    var lenis = null;
+    try {
+      lenis = new root.Lenis({
+        autoRaf: false,
+        lerp: 0.11,
+        smoothWheel: true,
+        syncTouch: false
+      });
+      lenis.on("scroll", ST.update);
+      g.ticker.add(function (time) { lenis.raf(time * 1000); });
+      g.ticker.lagSmoothing(0);
+      lenisInstance = lenis;
+    } catch (error) {
+      lenisInstance = null;
+      if (lenis && typeof lenis.destroy === "function") {
+        try { lenis.destroy(); } catch (destroyError) { /* 忽略 */ }
+      }
+    }
+  }
+
+  /* 浮层开合锁定 / 恢复滚动：有 Lenis 时 stop()/start()，无则 no-op
+     （无 Lenis 时仅靠现有 CSS .overlay-open 的 overflow: hidden） */
+  function lockScroll(locked) {
+    if (!lenisInstance) return;
+    try {
+      if (locked) lenisInstance.stop();
+      else lenisInstance.start();
+    } catch (error) { /* 忽略 */ }
+  }
+
+  /* 回到顶部：有 Lenis 时立即跳到 0，随后始终用原生 scrollTo(0, 0) 兜底
+     （无 Lenis / 降级时等同原 window.scrollTo({ top: 0 })） */
+  function scrollToTop() {
+    if (lenisInstance) {
+      try { lenisInstance.scrollTo(0, { immediate: true }); } catch (error) { /* 忽略 */ }
+    }
+    if (typeof root.scrollTo === "function") root.scrollTo(0, 0);
   }
 
   /* 计算 SVG 路径长度，准备描画 */
@@ -421,8 +523,16 @@
   root.FootprintsMotion = {
     reduced: reduced,
     ready: ready,
+    ensurePlugins: ensurePlugins,
+    hasSplit: hasSplit,
+    hasDrawSvg: hasDrawSvg,
+    hasFlip: hasFlip,
+    hasCustomEase: hasCustomEase,
     killAll: killAll,
     refresh: refresh,
+    initScroll: initScroll,
+    lockScroll: lockScroll,
+    scrollToTop: scrollToTop,
     heroIntro: heroIntro,
     bindDreamScroll: bindDreamScroll,
     reveal: reveal,
