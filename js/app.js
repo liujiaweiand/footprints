@@ -9,7 +9,7 @@
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
   var MAX_FILES_PER_RECORD = 30;
   var GALLERY_BATCH = 60;
-  var PASSWORD_RULE = "密码至少需要 8 位，且不超过 128 位。";
+  var PASSWORD_RULE = "密码至少需要 6 位，且不超过 128 位。";
   var AUTH_COPY = {
     login: {
       title: "欢迎回来",
@@ -182,6 +182,24 @@
     ));
   }
 
+  /* 密码框显示 / 隐藏切换：输入类型、图标与无障碍标签同步更新 */
+  function setPasswordVisible(input, button, visible) {
+    if (!input || !button) return;
+    input.type = visible ? "text" : "password";
+    button.setAttribute("aria-label", visible ? "隐藏密码" : "显示密码");
+    button.setAttribute("aria-pressed", visible ? "true" : "false");
+    var use = button.querySelector("use");
+    if (use) use.setAttribute("href", visible ? "#eye-off" : "#eye");
+  }
+
+  function hideAllPasswords() {
+    var buttons = document.querySelectorAll("[data-password-toggle]");
+    for (var i = 0; i < buttons.length; i += 1) {
+      var input = $(buttons[i].getAttribute("data-password-toggle"));
+      if (input && input.type !== "password") setPasswordVisible(input, buttons[i], false);
+    }
+  }
+
   function setAuthMode(mode) {
     var next = mode === "register" ? "register" : "login";
     var isRegister = next === "register";
@@ -205,6 +223,7 @@
       var el = $(id);
       if (el) el.value = "";
     });
+    hideAllPasswords();
   }
 
   function showLogin(message) {
@@ -221,6 +240,7 @@
     var shell = $("appShell");
     if (loginView) loginView.classList.add("hidden");
     if (shell) shell.classList.remove("hidden");
+    hideAllPasswords();
     notice($("loginNotice"), "");
     notice($("appNotice"), "");
     var whoami = $("whoami");
@@ -1040,8 +1060,8 @@
       if (oldEl) oldEl.focus();
       return;
     }
-    if (newPassword.length < 8) {
-      notice($("passwordNotice"), "新密码至少需要 8 位。", "error");
+    if (newPassword.length < 6) {
+      notice($("passwordNotice"), "新密码至少需要 6 位。", "error");
       if (newEl) newEl.focus();
       return;
     }
@@ -1063,7 +1083,7 @@
       if (!result || !result.ok) {
         var reasonText = {
           wrong_old_password: "当前密码不正确。",
-          weak_password: "新密码至少需要 8 位，且不超过 128 位。",
+          weak_password: "新密码至少需要 6 位，且不超过 128 位。",
           same_password: "新密码不能与当前密码相同。",
           invalid_input: "请完整填写密码信息。"
         };
@@ -1073,6 +1093,7 @@
       if (oldEl) oldEl.value = "";
       if (newEl) newEl.value = "";
       if (confirmEl) confirmEl.value = "";
+      hideAllPasswords();
       notice($("passwordNotice"), "密码已更新，其他设备上的登录已失效。", "ok");
     } catch (error) {
       if (handleUnauthorized(error)) return;
@@ -1159,7 +1180,7 @@
       if (passwordEl) passwordEl.focus();
       return;
     }
-    if (password.length < 8 || password.length > 128) {
+    if (password.length < 6 || password.length > 128) {
       notice(authNotice, PASSWORD_RULE, "error");
       if (passwordEl) passwordEl.focus();
       return;
@@ -1221,6 +1242,14 @@
       var el = $(id);
       if (el) el.addEventListener("input", function () { notice($("loginNotice"), ""); });
     });
+
+    var passwordToggles = document.querySelectorAll("[data-password-toggle]");
+    for (var toggleIndex = 0; toggleIndex < passwordToggles.length; toggleIndex += 1) {
+      passwordToggles[toggleIndex].addEventListener("click", function () {
+        var input = $(this.getAttribute("data-password-toggle"));
+        if (input) setPasswordVisible(input, this, input.type === "password");
+      });
+    }
 
     var quickForm = $("quickForm");
     if (quickForm) quickForm.addEventListener("submit", submitQuick);

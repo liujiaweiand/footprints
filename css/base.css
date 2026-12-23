@@ -350,6 +350,49 @@ textarea {
   line-height: 1.7;
 }
 
+/* 密码框：右侧显示 / 隐藏切换按钮 */
+.password-wrap {
+  position: relative;
+}
+
+.password-wrap input {
+  padding-right: 52px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: color .2s ease, background-color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.password-toggle:hover {
+  color: var(--plum);
+  background: rgba(255, 224, 236, .62);
+}
+
+.password-toggle:active {
+  background: var(--blush);
+}
+
+.password-toggle svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+}
+
 /* ── 标签：粉彩胶囊 ───────────────────────────────────────────── */
 .chip {
   display: inline-flex;
