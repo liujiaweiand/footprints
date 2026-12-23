@@ -669,14 +669,7 @@
     transition: none !important;
   }
 
-  /* 悬停 / 按下不做位移与缩放：Dock、FAB 与浮层（含快捷上传面板）控件 */
-  .overlay-close:hover,
-  .overlay-close:active,
-  .quick-dropzone:hover,
-  .quick-dropzone:active,
-  .quick-thumb-remove:hover,
-  .quick-thumb-remove:active,
-  .quick-add:hover,
+  /* 悬停 / 按下不做位移与缩放：Dock 与 FAB（基础规则在此块之前） */
   .dock button:hover,
   .dock button:active,
   #uploadFab:hover,
@@ -1529,6 +1522,15 @@ body.overlay-open {
     transition: none !important;
   }
 
+  /* 浮层（含快捷上传面板）控件与观片器圆形按钮：基础 :hover/:active
+     规则在本文件后段，同优先级下须排在其后才能真正覆盖 */
+  .overlay-close:hover,
+  .overlay-close:active,
+  .quick-dropzone:hover,
+  .quick-dropzone:active,
+  .quick-thumb-remove:hover,
+  .quick-thumb-remove:active,
+  .quick-add:hover,
   .lb-round:hover,
   .lb-round:active {
     transform: none;
