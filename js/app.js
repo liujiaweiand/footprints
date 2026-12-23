@@ -234,6 +234,16 @@
     hideAllPasswords();
   }
 
+  /* 登录 / 注册主按钮磁吸（#loginView 常驻 DOM）：boot() 首次挂载，退出登录
+     重新显示登录页时补挂（switchView 的 killAll 已卸载旧监听并清掉标记）；
+     重复调用由 motion.js 的 data-magnetic-bound 守卫去重 */
+  function bindLoginMagnetic() {
+    if (!M || typeof M.magnetic !== "function") return;
+    var loginView = $("loginView");
+    if (!loginView) return;
+    loginView.querySelectorAll(".btn.primary").forEach(function (el) { M.magnetic(el); });
+  }
+
   function showLogin(message) {
     var shell = $("appShell");
     var loginView = $("loginView");
@@ -243,6 +253,7 @@
     dreamSetProgress(0.10);
     setAuthMode("login");
     if (message) notice($("loginNotice"), message, "error");
+    bindLoginMagnetic();
   }
 
   function showApp() {
@@ -595,6 +606,14 @@
       if (inPinnedStage(p)) return;
       M.drawPath(p);
     });
+    /* 桌面精细指针：拍立得 3D 倾斜 + 主按钮磁吸（内部自带 reduced-motion /
+       指针能力 / GSAP 缺失守卫与重复绑定防护，不满足时静默跳过） */
+    if (typeof M.tilt === "function") {
+      root.querySelectorAll(".pola-btn").forEach(function (el) { M.tilt(el); });
+    }
+    if (typeof M.magnetic === "function") {
+      root.querySelectorAll(".btn.primary").forEach(function (el) { M.magnetic(el); });
+    }
   }
 
   function renderHomeView() {
@@ -1442,6 +1461,7 @@
     if (window.FootprintsDream && typeof window.FootprintsDream.init === "function") window.FootprintsDream.init();
     bindEvents();
     if (M && typeof M.initScroll === "function") M.initScroll();
+    bindLoginMagnetic();
     restoreAuth().catch(function () {
       showLogin("加载失败，请检查网络后刷新重试。");
     });

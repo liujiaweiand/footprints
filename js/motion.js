@@ -142,6 +142,25 @@
     }
   }
 
+  /* 桌面悬停精细指针（鼠标 / 触控笔）：3D tilt 与磁吸按钮只在这样的设备启用 */
+  var TILT_MQ = "(hover: hover) and (pointer: fine)";
+  var MAGNETIC_RANGE = 8;
+  /* 当前已成功绑定 tilt 的元素数：归零时移除 body.has-tilt，样式回到旧版 */
+  var tiltBoundCount = 0;
+
+  function matchesTiltPointer() {
+    try {
+      return !!(root.matchMedia && root.matchMedia(TILT_MQ).matches);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function clampNumber(value, min, max) {
+    if (!isFinite(value)) return 0;
+    return Math.max(min, Math.min(max, value));
+  }
+
   /* 结束全部 ScrollTrigger 与全局 tween（视图切换 / 重新渲染前调用）；
      随后执行并清空登记的自定义清理（matchMedia revert 负责卸下 pin-spacer /
      舞台类、清掉速度倾斜的 timer 与 inline 残留），再 revert 全部 SplitText
@@ -604,7 +623,14 @@
     }
   }
 
-  /* 视图切换入场：子元素淡入上移 16px，stagger 0.05，power3.out */
+  /* 视图切换入场：子元素淡入上移 16px，stagger 0.05，power3.out；整组再以
+     轻微 rotateY(-2.5deg) → 0 带来纸面纵深（0.6s power3.out）。
+     注意：rotateY 作用在视图根元素自身，根元素的 perspective 只对其子元素
+     生效，所以这里用 transformPerspective: 1200 让根元素自己也有透视。
+     CSS 侧的 .view perspective 只加在非首页视图（见 css/motion.css），
+     首页保持 none，且 JS 也不给 #view-home 加根元素 rotateY（见下方守卫），
+     避免根元素成为 fixed 子元素的包含块而破坏里程碑 pin 舞台。
+     快速连续进入同一视图时先杀掉上一段根元素 tween 并清掉残留 transform。 */
   function viewEnter(rootEl) {
     if (!ready() || !rootEl || rootEl.nodeType !== 1) return;
     var kids = [];
@@ -612,7 +638,7 @@
     if (!kids.length) return;
     var g = gsapRef();
     /* 清掉上次被打断的入场残留，确保终态是 CSS 自然状态 */
-    g.killTweensOf(kids);
+    if (typeof g.killTweensOf === "function") g.killTweensOf(kids);
     g.set(kids, { clearProps: "opacity,transform" });
     g.from(kids, {
       opacity: 0,
@@ -622,6 +648,28 @@
       ease: "power3.out",
       clearProps: "opacity,transform"
     });
+    if (typeof g.fromTo === "function" && rootEl.id !== "view-home") {
+      /* #view-home 绝不参与根元素 transform / perspective：里程碑 pin 舞台
+         （#chapter-milestones.is-pinned-stage 的 position:fixed）在里面，根元素
+         上一旦有 transform 或 perspective 就会成为 fixed 后代的包含块，舞台会
+         随文档滚走（而 viewEnter 在启动加载态就会对 #view-home 调用一次，
+         随后的 renderHomeView → killAll 会中途打断它）。首页的入场质感由
+         heroIntro / 章节 reveal 承担；其余视图根元素在 killAll 打断时由
+         onInterrupt 立刻清掉 inline transform，避免隐藏视图残留矩阵。 */
+      if (typeof g.killTweensOf === "function") g.killTweensOf(rootEl);
+      if (typeof g.set === "function") g.set(rootEl, { clearProps: "transform" });
+      g.fromTo(rootEl, { rotateY: -2.5, transformPerspective: 1200 }, {
+        rotateY: 0,
+        duration: 0.6,
+        ease: "power3.out",
+        clearProps: "transform",
+        onInterrupt: function () {
+          try {
+            if (typeof g.set === "function") g.set(rootEl, { clearProps: "transform" });
+          } catch (error) { /* 忽略 */ }
+        }
+      });
+    }
   }
 
   /* 首页整页滚动进度 → Dream 天空时段；由 killAll() 的 ScrollTrigger 清理一并回收 */
@@ -836,6 +884,244 @@
     });
   }
 
+  /* ── 拍立得 3D 倾斜（仅 hover:hover + pointer:fine 且 !reduced()）：
+     在 .pola-btn 上由 GSAP 驱动 rotationX / rotationY（指针相对中心归一化到
+     [-1,1]，最大 ±9°）、抬起 y:-8 / scale:1.05 / rotation:-var(--tilt)，
+     并把指针位置写成 --glare-x / --glare-y 供 .pola::after 的径向光泽跟随。
+     首次成功绑定给 body 加 has-tilt，由 css/motion.css 让 .pola-btn:hover 的
+     CSS 抬起让位给 GSAP（键盘 :focus-visible 轮廓与抬起仍保留）。
+     reveal（clearProps: "opacity,transform"）进行中忽略移动；离场归零后再
+     清掉 inline transform，把终态交还 CSS。dataset.tiltBound 防重复绑定，
+     cleanup 归 killAll / 视图重渲染。 ── */
+  function tilt(el) {
+    if (!el || el.nodeType !== 1 || !ready()) return;
+    var g = gsapRef();
+    if (!g || typeof g.quickTo !== "function" || typeof g.set !== "function" || typeof g.to !== "function") return;
+    if (!matchesTiltPointer()) return;
+    if (!el.dataset) {
+      try { el.dataset = {}; } catch (error) { return; }
+    }
+    if (el.dataset.tiltBound === "1") return;
+    el.dataset.tiltBound = "1";
+    var doc = root.document || null;
+    if (doc && doc.body && doc.body.classList) doc.body.classList.add("has-tilt");
+    tiltBoundCount += 1;
+
+    var baseRotation = 0;
+    try {
+      baseRotation = parseFloat(el.style && typeof el.style.getPropertyValue === "function"
+        ? el.style.getPropertyValue("--tilt")
+        : "") || 0;
+    } catch (error) { baseRotation = 0; }
+    var engaged = false;
+    var settling = false;
+    var qRotX = null;
+    var qRotY = null;
+    var qLiftY = null;
+    var qScaleX = null;
+    var qScaleY = null;
+    var qRot = null;
+
+    function onSettled() {
+      if (engaged) return;
+      settling = false;
+      try { g.set(el, { clearProps: "transform" }); } catch (error) { /* 忽略 */ }
+    }
+
+    /* reveal 是否正在接管该元素：gsap.isTweening() 只看“已激活”的 tween，刚由
+       reveal()/gsap.from 创建、还没被 ticker 首次渲染的那一帧它返回 false；
+       空闲态（未 engaged / 未 settling）下元素上不应存在任何自己的 tween，
+       getTweensOf(el) 非空即说明有外部 tween（reveal / 墙速倾斜等）在跑。 */
+    function isRevealBusy() {
+      if (typeof g.isTweening === "function" && g.isTweening(el)) return true;
+      if (typeof g.getTweensOf === "function") {
+        try { return g.getTweensOf(el).length > 0; } catch (error) { return false; }
+      }
+      return false;
+    }
+
+    function ensureQuick() {
+      if (qRotX) return;
+      qRotX = g.quickTo(el, "rotationX", { duration: 0.45, ease: "power2.out" });
+      qRotY = g.quickTo(el, "rotationY", { duration: 0.45, ease: "power2.out" });
+      qLiftY = g.quickTo(el, "y", { duration: 0.45, ease: "power2.out" });
+      /* GSAP 3.13 的 quickTo 不支持 "scale" 别名（resetTo 找不到对应的 propTween，
+         目标值会被静默忽略），所以拆成 scaleX / scaleY 两个 quickTo 一起驱动，
+         效果等同 scale: 1.05。rotation 放在最后创建 / 最后调用：它与其余 4 条
+         tween 同 duration / ease / 起始时刻，但渲染顺序最后，它的 onComplete
+         触发时其余属性已到终值，此时 clearProps 才是真正的“全部归位”。 */
+      qScaleX = g.quickTo(el, "scaleX", { duration: 0.45, ease: "power2.out" });
+      qScaleY = g.quickTo(el, "scaleY", { duration: 0.45, ease: "power2.out" });
+      qRot = g.quickTo(el, "rotation", { duration: 0.45, ease: "power2.out" });
+      /* 归零动画完成时清掉 inline transform，让 :focus-visible 的 CSS 抬起
+         与 idle 状态（无内联 transform）完整生效 */
+      var settleTween = qRot && qRot.tween;
+      if (settleTween && typeof settleTween.eventCallback === "function") {
+        settleTween.eventCallback("onComplete", onSettled);
+      }
+    }
+
+    function onMove(event) {
+      if (!event) return;
+      /* 未进入交互时若该元素正在 tween（reveal 的 clearProps:"opacity,transform"
+         还没结束），忽略本次移动；已进入 / 离场归零阶段则放行（那是自己的 tween） */
+      if (!engaged && !settling && isRevealBusy()) return;
+      var rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+      if (!rect || !rect.width || !rect.height) return;
+      var nx = clampNumber((((event.clientX - rect.left) / rect.width) * 2) - 1, -1, 1);
+      var ny = clampNumber((((event.clientY - rect.top) / rect.height) * 2) - 1, -1, 1);
+      if (!engaged) {
+        engaged = true;
+        settling = false;
+        /* reveal 的 clearProps:"transform" 会一并清掉 transformPerspective，
+           所以每次进入交互都重新写入透视，保证悬停旋转始终有 3D 纵深 */
+        g.set(el, { transformPerspective: 900 });
+        if (el.classList) el.classList.add("is-tilting");
+      }
+      ensureQuick();
+      qRotX(ny * -9);
+      qRotY(nx * 9);
+      qLiftY(-8);
+      qScaleX(1.05);
+      qScaleY(1.05);
+      qRot(-baseRotation);
+      if (el.style && typeof el.style.setProperty === "function") {
+        el.style.setProperty("--glare-x", ((nx + 1) * 50).toFixed(1) + "%");
+        el.style.setProperty("--glare-y", ((ny + 1) * 50).toFixed(1) + "%");
+      }
+    }
+
+    function onLeave() {
+      /* 只有已进入倾斜的元素才需要归位；未进入时（含 reveal 进行中）绝不写 transform */
+      if (!engaged) return;
+      engaged = false;
+      settling = true;
+      if (el.classList) el.classList.remove("is-tilting");
+      ensureQuick();
+      qRotX(0);
+      qRotY(0);
+      qLiftY(0);
+      qScaleX(1);
+      qScaleY(1);
+      qRot(0);
+    }
+
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
+    el.addEventListener("blur", onLeave);
+
+    cleanups.push(function () {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("blur", onLeave);
+      if (el.dataset && el.dataset.tiltBound === "1") el.dataset.tiltBound = "";
+      if (el.classList) el.classList.remove("is-tilting");
+      tiltBoundCount = Math.max(0, tiltBoundCount - 1);
+      if (tiltBoundCount === 0 && doc && doc.body && doc.body.classList) doc.body.classList.remove("has-tilt");
+      try {
+        if (typeof g.set === "function") g.set(el, { clearProps: "transform" });
+      } catch (error) { /* 忽略 */ }
+      try {
+        if (el.style && typeof el.style.removeProperty === "function" && el.style.transform) {
+          el.style.removeProperty("transform");
+        }
+      } catch (error) { /* 忽略 */ }
+    });
+  }
+
+  /* ── 磁吸主按钮（同样仅 hover:hover + pointer:fine 且 !reduced()）：
+     pointermove 按指针相对按钮中心的偏移（dx, dy），quickTo 把 x / y 拉向
+     指针：x = clamp(dx * 0.25, ±8)、y = clamp(dy * 0.3, ±8)，duration 0.3；
+     pointerleave / blur 用 elastic.out(1, 0.45) 弹回原点（0.55s），完成后
+     清掉 inline x/y 把 hover / active 的 CSS 位移交还。只写 transform，
+     不改布局；键盘 / 触屏零影响。dataset.magneticBound 防重复绑定。 ── */
+  function magnetic(el) {
+    if (!el || el.nodeType !== 1 || !ready()) return;
+    var g = gsapRef();
+    if (!g || typeof g.quickTo !== "function" || typeof g.to !== "function") return;
+    if (!matchesTiltPointer()) return;
+    if (!el.dataset) {
+      try { el.dataset = {}; } catch (error) { return; }
+    }
+    if (el.dataset.magneticBound === "1") return;
+    el.dataset.magneticBound = "1";
+
+    var qX = null;
+    var qY = null;
+    var engaged = false;
+    var settling = false;
+
+    function bindQuick() {
+      /* 离场弹性 tween 的 overwrite:true 会杀掉旧的 quickTo 内部 tween，
+         所以每次重新进入都重建，保证下一次移动仍然顺滑 */
+      qX = g.quickTo(el, "x", { duration: 0.3, ease: "power2.out" });
+      qY = g.quickTo(el, "y", { duration: 0.3, ease: "power2.out" });
+    }
+
+    function onMove(event) {
+      if (!event) return;
+      if (!settling && typeof g.isTweening === "function" && g.isTweening(el)) return;
+      var rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+      if (!rect || !rect.width || !rect.height) return;
+      var dx = event.clientX - (rect.left + rect.width / 2);
+      var dy = event.clientY - (rect.top + rect.height / 2);
+      if (!engaged) {
+        engaged = true;
+        settling = false;
+        try {
+          if (typeof g.killTweensOf === "function") g.killTweensOf(el, "x,y");
+        } catch (error) { /* 忽略 */ }
+        bindQuick();
+      }
+      qX(clampNumber(dx * 0.25, -MAGNETIC_RANGE, MAGNETIC_RANGE));
+      qY(clampNumber(dy * 0.3, -MAGNETIC_RANGE, MAGNETIC_RANGE));
+    }
+
+    function onLeave() {
+      if (!engaged) return;
+      engaged = false;
+      settling = true;
+      qX = null;
+      qY = null;
+      g.to(el, {
+        x: 0,
+        y: 0,
+        duration: 0.55,
+        ease: "elastic.out(1, 0.45)",
+        overwrite: true,
+        onComplete: function () {
+          settling = false;
+          if (engaged) return;
+          try {
+            if (typeof g.set === "function") g.set(el, { clearProps: "x,y" });
+          } catch (error) { /* 忽略 */ }
+        }
+      });
+    }
+
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
+    el.addEventListener("blur", onLeave);
+
+    cleanups.push(function () {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("blur", onLeave);
+      if (el.dataset && el.dataset.magneticBound === "1") el.dataset.magneticBound = "";
+      try {
+        if (typeof g.killTweensOf === "function") g.killTweensOf(el, "x,y");
+      } catch (error) { /* 忽略 */ }
+      try {
+        if (typeof g.set === "function") g.set(el, { clearProps: "x,y" });
+      } catch (error) { /* 忽略 */ }
+      try {
+        if (el.style && typeof el.style.removeProperty === "function" && el.style.transform) {
+          el.style.removeProperty("transform");
+        }
+      } catch (error) { /* 忽略 */ }
+    });
+  }
+
   root.FootprintsMotion = {
     reduced: reduced,
     ready: ready,
@@ -853,6 +1139,8 @@
     bindDreamScroll: bindDreamScroll,
     milestonesStory: milestonesStory,
     wallSkew: wallSkew,
+    tilt: tilt,
+    magnetic: magnetic,
     reveal: reveal,
     splitReveal: splitReveal,
     parallax: parallax,

@@ -151,3 +151,62 @@ html.lenis, html.lenis body { height: auto; }
 #chapter-milestones.is-pinned-stage .mile-path-wrap {
   will-change: transform;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Task 6 — 拍立得 3D 倾斜 / 主按钮磁吸 / 视图切换纵深
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 视图切换纵深：透视只加在非首页视图。#view-home 必须保持 perspective:none ——
+   非 none 的 perspective 会让 #view-home 成为 fixed 后代的包含块，里程碑 pin
+   舞台（#chapter-milestones.is-pinned-stage 的 position:fixed）会相对 #view-home
+   固定并随文档滚走。其余视图内没有 fixed 后代，透视只服务于 viewEnter 的
+   轻微 3D 入场（根元素自身的 rotateY 另由 JS transformPerspective:1200 提供
+   纵深，因为元素自身的 perspective 只对其子元素生效）。 */
+#view-timeline,
+#view-gallery,
+#view-diary,
+#view-settings {
+  perspective: 1200px;
+}
+
+/* ── body.has-tilt：仅在 motion.js 成功绑定 tilt（hover:hover + pointer:fine
+   且非 reduced-motion）后出现。此时 .pola-btn 的 hover 抬起交给 GSAP 驱动
+   （rotationX / rotationY + y + scale + rotation，并写 --glare-x/--glare-y），
+   CSS 过渡关闭避免争抢；键盘 :focus-visible 的轮廓与抬起仍由 CSS 保留
+   （GSAP 离场归零后会清掉 inline transform，让 CSS 终态重新生效）。 ── */
+body.has-tilt .pola-btn {
+  transition: none;
+}
+
+body.has-tilt .pola-btn:hover {
+  transform: none;
+}
+
+/* 悬停与键盘聚焦同时成立时仍保留 :focus-visible 的 CSS 抬起 */
+body.has-tilt .pola-btn:focus-visible {
+  transform: perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt, 0deg) * -1)) rotateX(4deg);
+}
+
+/* 径向光泽跟随指针：--glare-x / --glare-y 由 motion.js 写在 .pola-btn 上
+   （子元素 .pola::after 继承）；opacity 只在 .is-tilting 时打开，未悬停为 0。
+   同时停用原来的 pola-gloss 扫光动画与 hover/focus 扫光 opacity，避免与
+   径向柔光互相覆盖。非 has-tilt（触屏 / reduced-motion / 无 JS）保持旧行为。 */
+body.has-tilt .pola::after {
+  background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(255, 255, 255, .55), transparent 55%);
+  background-size: 100% 100%;
+  background-position: 0 0;
+  opacity: 0;
+  animation: none;
+  transition: opacity .24s ease;
+}
+
+body.has-tilt .pola-btn:hover .pola::after,
+body.has-tilt .pola-btn:focus-visible .pola::after {
+  opacity: 0;
+  animation: none;
+}
+
+body.has-tilt .pola-btn.is-tilting .pola::after {
+  opacity: 1;
+  animation: none;
+}
