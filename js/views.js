@@ -183,6 +183,7 @@
     for (var i = 1; i <= HERO_STAR_COUNT; i += 1) {
       sky.appendChild(svgUse("spark", "hero-star tw-" + i, "0 0 24 24"));
     }
+    sky.appendChild(el("span", "hero-meteor"));
     return sky;
   }
 
@@ -253,11 +254,11 @@
     var content = el("div", "hero-content");
 
     var eyebrow = el("p", "eyebrow hero-eyebrow", "footprints · 宝宝成长绘本");
-    eyebrow.setAttribute("data-reveal", "");
+    eyebrow.setAttribute("data-hero-enter", "");
     content.appendChild(eyebrow);
 
     var name = el("h1", "hero-name");
-    name.setAttribute("data-reveal", "");
+    name.setAttribute("data-hero-enter", "");
     name.appendChild(root.document.createTextNode(babyName || "我们的宝贝"));
     var underline = svgNode("svg", "hero-underline", "0 0 300 28");
     underline.setAttribute("aria-hidden", "true");
@@ -265,17 +266,17 @@
     underline.setAttribute("focusable", "false");
     var lineMain = svgNode("path", "hero-underline-main");
     lineMain.setAttribute("d", "M8 19 C 52 7, 104 25, 156 15 S 250 7, 292 17");
-    lineMain.setAttribute("data-draw-path", "");
+    lineMain.setAttribute("data-hero-draw", "");
     underline.appendChild(lineMain);
     var lineSub = svgNode("path", "hero-underline-sub");
     lineSub.setAttribute("d", "M30 25 C 92 18, 190 25, 270 21");
-    lineSub.setAttribute("data-draw-path", "");
+    lineSub.setAttribute("data-hero-draw", "");
     underline.appendChild(lineSub);
     name.appendChild(underline);
     content.appendChild(name);
 
     var tagline = el("p", "hero-tagline", babyName ? babyName + "，一步一步长大" : "一步一步，记下你的成长");
-    tagline.setAttribute("data-reveal", "");
+    tagline.setAttribute("data-hero-enter", "");
     content.appendChild(tagline);
 
     var metaText;
@@ -285,11 +286,11 @@
       metaText = "那些细小的第一次，值得被好好保存。";
     }
     var meta = el("p", "hero-meta", metaText);
-    meta.setAttribute("data-reveal", "");
+    meta.setAttribute("data-hero-enter", "");
     content.appendChild(meta);
 
     var cta = el("div", "hero-cta");
-    cta.setAttribute("data-reveal", "");
+    cta.setAttribute("data-hero-enter", "");
     var uploadBtn = el("button", "btn primary", "放一张新照片");
     uploadBtn.type = "button";
     uploadBtn.setAttribute("data-action", "open-upload");
@@ -302,14 +303,16 @@
     content.appendChild(cta);
 
     if (!photos.length) {
-      content.appendChild(el("p", "hero-samples", "你的第一张照片会贴在这里"));
+      var samples = el("p", "hero-samples", "你的第一张照片会贴在这里");
+      samples.setAttribute("data-hero-enter", "");
+      content.appendChild(samples);
     }
 
     hero.appendChild(content);
     hero.appendChild(buildHeroPolaroids(photos));
 
     var hint = el("div", "scroll-hint");
-    hint.setAttribute("data-reveal", "");
+    hint.setAttribute("data-hero-enter", "");
     hint.appendChild(el("span", "", "往下翻一页"));
     var arrow = svgNode("svg", "scroll-hint-arrow", "0 0 24 24");
     arrow.setAttribute("aria-hidden", "true");
@@ -346,7 +349,7 @@
       rendered += 1;
       var column = el("div", "wall-col");
       column.setAttribute("data-parallax", String(distances[colIndex % distances.length]));
-      column.setAttribute("data-reveal-group", "");
+      column.setAttribute("data-reveal-group", "sticker");
       items.forEach(function (photo, rowIndex) {
         column.appendChild(polaroid(photo, {
           list: "wall",
@@ -369,15 +372,15 @@
 
     var head = el("header", "section-head");
     var copy = el("div", "section-head-copy");
+    copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "PHOTO WALL"));
     copy.appendChild(el("h2", "section-title", "时光照片墙"));
-    var sub = el("p", "section-sub", "把日子一张张贴起来");
-    sub.setAttribute("data-reveal", "");
-    copy.appendChild(sub);
+    copy.appendChild(el("p", "section-sub", "把日子一张张贴起来"));
     head.appendChild(copy);
 
     var more = el("button", "btn ghost", "查看全部");
     more.type = "button";
+    more.setAttribute("data-reveal", "slideRight");
     more.setAttribute("data-action", "switch-view");
     more.setAttribute("data-view", "gallery");
     head.appendChild(more);
@@ -398,7 +401,7 @@
       cta
     );
     empty.classList.add("wall-empty");
-    empty.setAttribute("data-reveal", "");
+    empty.setAttribute("data-reveal", "pop");
     section.appendChild(empty);
     return section;
   }
@@ -548,11 +551,10 @@
 
     var head = el("header", "section-head");
     var copy = el("div", "section-head-copy");
+    copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "MILESTONES"));
     copy.appendChild(el("h2", "section-title", "成长的脚印"));
-    var sub = el("p", "section-sub", "第一次翻身、第一声妈妈，都值得被记住");
-    sub.setAttribute("data-reveal", "");
-    copy.appendChild(sub);
+    copy.appendChild(el("p", "section-sub", "第一次翻身、第一声妈妈，都值得被记住"));
     head.appendChild(copy);
     section.appendChild(head);
 
@@ -563,14 +565,14 @@
       /* reveal 组只包卡片（直接子元素 = 卡片），SVG 小路与末尾节点不在组内，
          避免同一元素被 data-reveal-group 与 data-reveal 重复接管 */
       var cardsEl = el("div", "mile-cards");
-      cardsEl.setAttribute("data-reveal-group", "");
+      cardsEl.setAttribute("data-reveal-group", "sticker");
       milestones.forEach(function (record, index) {
         cardsEl.appendChild(buildMileCard(record, index, birthDate));
       });
       wrap.appendChild(cardsEl);
 
       var next = el("div", "mile-next");
-      next.setAttribute("data-reveal", "");
+      next.setAttribute("data-reveal", "pop");
       next.appendChild(svgUse("spark", "mile-next-star", "0 0 24 24"));
       next.appendChild(el("p", "mile-next-text", "下一次第一次，正在路上…"));
       next.appendChild(milestoneCta());
@@ -582,7 +584,7 @@
 
     var empty = emptyState("#ill-footsteps", "还没有里程碑", "记录下第一个第一次吧", milestoneCta());
     empty.classList.add("mile-empty");
-    empty.setAttribute("data-reveal", "");
+    empty.setAttribute("data-reveal", "pop");
     section.appendChild(empty);
     return section;
   }
@@ -644,16 +646,15 @@
 
     var head = el("header", "section-head section-head-center");
     var copy = el("div", "section-head-copy");
+    copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "LITTLE STATS"));
     copy.appendChild(el("h2", "section-title", "成长徽章"));
-    var sub = el("p", "section-sub", "每一个数字，都是长大的印记");
-    sub.setAttribute("data-reveal", "");
-    copy.appendChild(sub);
+    copy.appendChild(el("p", "section-sub", "每一个数字，都是长大的印记"));
     head.appendChild(copy);
     section.appendChild(head);
 
     var row = el("div", "badge-row");
-    row.setAttribute("data-reveal-group", "");
+    row.setAttribute("data-reveal-group", "pop");
     var rendered = 0;
     BADGE_DEFS.forEach(function (def) {
       if (def.key === "days" && (days === null || days === undefined)) return;
@@ -703,15 +704,15 @@
 
     var head = el("header", "section-head");
     var copy = el("div", "section-head-copy");
+    copy.setAttribute("data-reveal", "slideLeft");
     copy.appendChild(el("p", "eyebrow section-eyebrow", "BEDTIME STORIES"));
     copy.appendChild(el("h2", "section-title", "睡前故事"));
-    var sub = el("p", "section-sub", "那些今天的碎碎念");
-    sub.setAttribute("data-reveal", "");
-    copy.appendChild(sub);
+    copy.appendChild(el("p", "section-sub", "那些今天的碎碎念"));
     head.appendChild(copy);
 
     var all = el("button", "btn ghost", "全部日记");
     all.type = "button";
+    all.setAttribute("data-reveal", "slideRight");
     all.setAttribute("data-action", "switch-view");
     all.setAttribute("data-view", "diary");
     head.appendChild(all);
@@ -719,7 +720,7 @@
 
     if (diaries.length) {
       var grid = el("div", "diary-preview-grid");
-      grid.setAttribute("data-reveal-group", "");
+      grid.setAttribute("data-reveal-group", "sticker");
       grid.setAttribute("data-count", String(diaries.length));
       diaries.forEach(function (record) {
         grid.appendChild(buildDiaryCard(record, birthDate));
@@ -727,7 +728,7 @@
       section.appendChild(grid);
 
       var actions = el("div", "diary-actions");
-      actions.setAttribute("data-reveal", "");
+      actions.setAttribute("data-reveal", "pop");
       actions.appendChild(diaryCta());
       section.appendChild(actions);
       return section;
@@ -740,7 +741,7 @@
       diaryCta()
     );
     empty.classList.add("diary-empty");
-    empty.setAttribute("data-reveal", "");
+    empty.setAttribute("data-reveal", "pop");
     section.appendChild(empty);
     return section;
   }
@@ -757,11 +758,11 @@
     main.appendChild(el("p", "eyebrow ending-eyebrow", "TO BE CONTINUED"));
 
     var line = el("h2", "ending-line", "把今天，贴进绘本里");
-    line.setAttribute("data-reveal", "");
+    line.setAttribute("data-reveal", "pop");
     main.appendChild(line);
 
     var cta = el("div", "ending-cta");
-    cta.setAttribute("data-reveal", "");
+    cta.setAttribute("data-reveal", "pop");
     var btn = el("button", "btn primary", "放一张新照片");
     btn.type = "button";
     btn.setAttribute("data-action", "open-upload");

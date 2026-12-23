@@ -548,11 +548,16 @@
   }
 
   /* ── 数据加载与渲染 ─────────────────────────────────────────── */
-  /* 每次渲染后接入声明式动效（data-reveal / data-float / data-parallax / …） */
+  /* 每次渲染后接入声明式动效（首屏编排 / data-reveal 风格 / 视差 / …） */
   function wireMotion(root) {
     if (!window.FootprintsMotion) return;
-    root.querySelectorAll("[data-reveal-group]").forEach(function (g) { M.reveal(g.children); });
-    root.querySelectorAll("[data-reveal]").forEach(function (el) { M.reveal([el]); });
+    if (typeof M.heroIntro === "function") M.heroIntro(root);
+    root.querySelectorAll("[data-reveal-group]").forEach(function (g) {
+      M.reveal(g.children, { style: g.getAttribute("data-reveal-group") || "rise" });
+    });
+    root.querySelectorAll("[data-reveal]").forEach(function (el) {
+      M.reveal([el], { style: el.getAttribute("data-reveal") || "rise" });
+    });
     root.querySelectorAll("[data-float]").forEach(function (el) { M.float(el, { y: Number(el.dataset.float) || 8, delay: Math.random() * -3 }); });
     root.querySelectorAll("[data-parallax]").forEach(function (el) { M.parallax(el, { distance: Number(el.dataset.parallax) || 60 }); });
     root.querySelectorAll("[data-countup]").forEach(function (el) { M.countUp(el, Number(el.dataset.countup) || 0); });

@@ -4,12 +4,24 @@
    - 元素在 CSS 中默认完全可见；!ready()（prefers-reduced-motion 或
      GSAP / ScrollTrigger 缺失）时所有方法静默降级（直接 return，或直接
      写终值），绝不先把元素隐藏。
-   - 只动画 transform / opacity（外加 drawPath 的 dashoffset 与 countUp 文本）。
+   - 只动画 transform / opacity（外加路径描画的 dashoffset 与 countUp 文本）。
+   - 首页 Hero 由 heroIntro 独立编排，其余章节由声明式 data-reveal /
+     data-reveal-group 的风格参数驱动。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
 
   var pluginRegistered = false;
+
+  /* 滚动揭示风格：rise 为默认上浮；sticker 为贴纸斜落；
+     slideLeft / slideRight 为侧向柔入；pop 为弹性盖章 */
+  var REVEAL_VARIANTS = {
+    rise: { y: 36, ease: "power3.out" },
+    sticker: { y: -26, scale: 0.92, rotate: "alternate", ease: "back.out(1.35)" },
+    slideLeft: { x: -32, ease: "power3.out" },
+    slideRight: { x: 32, ease: "power3.out" },
+    pop: { y: 18, scale: 0.86, ease: "back.out(1.45)" }
+  };
 
   function gsapRef() { return root.gsap || null; }
   function scrollRef() { return root.ScrollTrigger || null; }
@@ -82,23 +94,123 @@
     if (ST && typeof ST.refresh === "function") ST.refresh();
   }
 
-  /* 滚动进入视口时：位移 / 旋转 / 透明度到 CSS 终态；每组一个 once 触发器 */
+  /* 计算 SVG 路径长度，准备描画 */
+  function pathLength(pathEl) {
+    if (!pathEl || typeof pathEl.getTotalLength !== "function") return 0;
+    try {
+      var length = pathEl.getTotalLength();
+      return length && isFinite(length) ? length : 0;
+    } catch (error) {
+      return 0;
+    }
+  }
+
+  /* 首页首屏「翻开绘本」编排入场：天空柔入 → 拍立得错落弹入 →
+     标题浮起 + 手绘下划线即时描画 → 副文案 / 按钮 / 滚动提示依次浮现。
+     只动画 opacity / transform / strokeDashoffset，且 !ready() 时完全跳过。 */
+  function heroIntro(rootEl) {
+    if (!ready() || !rootEl || rootEl.nodeType !== 1) return;
+    var hero = rootEl.querySelector("#chapter-hero") || (rootEl.id === "chapter-hero" ? rootEl : null);
+    if (!hero) return;
+
+    var g = gsapRef();
+    var tl = g.timeline({ defaults: { ease: "power3.out" } });
+
+    /* 天空装饰：柔和淡入（闲置漂浮由 CSS 独立属性负责，不冲突） */
+    var decor = hero.querySelectorAll(".hero-sun, .hero-cloud, .hero-plane, .hero-balloon, .hero-star");
+    if (decor.length) {
+      tl.from(decor, {
+        opacity: 0,
+        duration: 1.1,
+        stagger: 0.035,
+        ease: "sine.out",
+        clearProps: "opacity"
+      }, 0);
+    }
+
+    /* 拍立得：只写 opacity / scale / rotation，位移 y 留给 parallax */
+    var slots = hero.querySelectorAll(".hero-pola-slot");
+    if (slots.length) {
+      tl.from(slots, {
+        opacity: 0,
+        scale: 0.86,
+        rotation: function (i) { return i % 2 ? 7 : -7; },
+        duration: 0.92,
+        stagger: 0.09,
+        ease: "back.out(1.45)",
+        clearProps: "opacity"
+      }, 0.06);
+    }
+
+    var lead = hero.querySelector(".hero-eyebrow");
+    var name = hero.querySelector(".hero-name");
+    var rest = toElements(hero.querySelectorAll("[data-hero-enter]")).filter(function (el) {
+      return el !== lead && el !== name;
+    });
+
+    if (lead) {
+      tl.from(lead, { opacity: 0, y: 14, duration: 0.6, clearProps: "opacity,transform" }, 0.12);
+    }
+    if (name) {
+      tl.from(name, {
+        opacity: 0,
+        y: 26,
+        scale: 0.94,
+        duration: 0.88,
+        ease: "back.out(1.2)",
+        clearProps: "opacity,transform"
+      }, 0.24);
+    }
+    if (rest.length) {
+      tl.from(rest, {
+        opacity: 0,
+        y: 18,
+        duration: 0.66,
+        stagger: 0.1,
+        clearProps: "opacity,transform"
+      }, 0.46);
+    }
+
+    /* 手绘下划线：首屏即时从左向右描画（不做滚动 scrub，避免首屏不可见） */
+    var paths = toElements(hero.querySelectorAll("[data-hero-draw]"));
+    paths.forEach(function (pathEl, index) {
+      var length = pathLength(pathEl);
+      if (!length) return;
+      g.set(pathEl, { strokeDasharray: length, strokeDashoffset: length });
+      tl.to(pathEl, {
+        strokeDashoffset: 0,
+        duration: 0.9 - index * 0.15,
+        ease: "power2.inOut"
+      }, 0.66 + index * 0.12);
+    });
+  }
+
+  /* 滚动进入视口时：按风格位移 / 旋转 / 缩放到 CSS 终态；每组一个 once 触发器 */
   function reveal(targets, options) {
     if (!ready()) return;
     var els = toElements(targets);
     if (!els.length) return;
     var opts = options || {};
-    var y = opts.y != null ? Number(opts.y) : 36;
+    var variant = REVEAL_VARIANTS[opts.style] || REVEAL_VARIANTS.rise;
+    var y = opts.y != null ? Number(opts.y) : (variant.y || 0);
+    var x = opts.x != null ? Number(opts.x) : (variant.x || 0);
+    var scale = opts.scale != null ? Number(opts.scale) : (variant.scale != null ? variant.scale : 1);
     var rotate = opts.rotate != null ? Number(opts.rotate) : 0;
+    var alternateRotate = variant.rotate === "alternate";
     var stagger = opts.stagger != null ? Number(opts.stagger) : 0.08;
-    var duration = opts.duration != null ? Number(opts.duration) : 0.7;
+    var duration = opts.duration != null ? Number(opts.duration) : 0.72;
     var start = opts.start != null ? opts.start : "top 85%";
-    gsapRef().from(els, {
+
+    var fromVars = {
       opacity: 0,
-      y: isFinite(y) ? y : 36,
-      rotate: isFinite(rotate) ? rotate : 0,
-      duration: isFinite(duration) && duration > 0 ? duration : 0.7,
-      ease: "power3.out",
+      x: isFinite(x) ? x : 0,
+      y: isFinite(y) ? y : 0,
+      scale: isFinite(scale) ? scale : 1,
+      rotate: alternateRotate
+        ? function (i) { return (i % 2 ? 1 : -1) * 5; }
+        : (isFinite(rotate) ? rotate : 0),
+      duration: isFinite(duration) && duration > 0 ? duration : 0.72,
+      ease: variant.ease || "power3.out",
       stagger: isFinite(stagger) ? stagger : 0.08,
       clearProps: "opacity,transform",
       scrollTrigger: {
@@ -106,10 +218,11 @@
         start: start,
         once: true
       }
-    });
+    };
+    gsapRef().from(els, fromVars);
   }
 
-  /* 滚动视差：从 -distance/2 线性移动到 +distance/2（scrub） */
+  /* 滚动视差：从 -distance/2 线性移动到 +distance/2（带 0.6s 惯性平滑） */
   function parallax(el, options) {
     if (!ready() || !el || el.nodeType !== 1) return;
     var opts = options || {};
@@ -121,7 +234,7 @@
       ease: "none",
       scrollTrigger: {
         trigger: trigger,
-        scrub: true,
+        scrub: 0.6,
         start: "top bottom",
         end: "bottom top"
       }
@@ -145,7 +258,7 @@
     });
   }
 
-  /* 进入视口时从 0 数到 target；!ready() 直接写终值 */
+  /* 进入视口时从 0 数到 target；数完轻轻回弹一下，像盖上一枚贴纸章 */
   function countUp(el, target, options) {
     if (!el || el.nodeType !== 1) return;
     var end = Number(target);
@@ -159,7 +272,8 @@
     if (!isFinite(duration) || duration <= 0) duration = 1.4;
     el.textContent = "0";
     var counter = { innerText: 0 };
-    gsapRef().to(counter, {
+    var g = gsapRef();
+    g.to(counter, {
       innerText: end,
       duration: duration,
       ease: "power2.out",
@@ -174,20 +288,21 @@
       },
       onComplete: function () {
         el.textContent = String(end);
+        if (end > 0) {
+          g.fromTo(el,
+            { scale: 1.14 },
+            { scale: 1, duration: 0.55, ease: "elastic.out(1, 0.55)", clearProps: "transform" }
+          );
+        }
       }
     });
   }
 
   /* 滚动 scrub 描画 svg path；!ready() 不处理（整条可见） */
   function drawPath(pathEl, options) {
-    if (!ready() || !pathEl || typeof pathEl.getTotalLength !== "function") return;
-    var length = 0;
-    try {
-      length = pathEl.getTotalLength();
-    } catch (error) {
-      return;
-    }
-    if (!length || !isFinite(length)) return;
+    if (!ready()) return;
+    var length = pathLength(pathEl);
+    if (!length) return;
     var opts = options || {};
     var trigger = opts.trigger || pathEl.parentElement || pathEl;
     var g = gsapRef();
@@ -197,7 +312,7 @@
       ease: "none",
       scrollTrigger: {
         trigger: trigger,
-        scrub: true,
+        scrub: 0.6,
         start: "top 85%",
         end: "bottom 55%"
       }
@@ -291,6 +406,7 @@
     ready: ready,
     killAll: killAll,
     refresh: refresh,
+    heroIntro: heroIntro,
     reveal: reveal,
     parallax: parallax,
     float: float,

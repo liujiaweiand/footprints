@@ -53,6 +53,26 @@
   pointer-events: none;
 }
 
+/* 天空柔光：极淡的两团光晕缓慢游走，让整片天空有「呼吸」而不是死板渐变 */
+.chapter-hero::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(36% 28% at 22% 30%, rgba(255, 255, 255, .48), transparent 72%),
+    radial-gradient(34% 26% at 78% 68%, rgba(255, 224, 236, .40), transparent 72%);
+  animation: hero-aurora 20s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes hero-aurora {
+  0% { transform: translate3d(-2%, -1%, 0) scale(1); }
+  50% { transform: translate3d(1%, 1.2%, 0) scale(1.03); }
+  100% { transform: translate3d(3%, -1.5%, 0) scale(1.01); }
+}
+
 .hero-sun {
   position: absolute;
   top: 2%;
@@ -64,12 +84,31 @@
   animation: hero-sun-breathe 7s ease-in-out infinite alternate;
 }
 
-@keyframes hero-sun-breathe {
-  from { scale: .95; opacity: .88; }
-  to { scale: 1.05; opacity: 1; }
+/* 外层柔光环缓慢转动，像阳光轻轻洒下来 */
+.hero-sun::after {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    rgba(255, 217, 122, .13) 0deg, rgba(255, 217, 122, .04) 60deg,
+    rgba(255, 217, 122, .13) 120deg, rgba(255, 217, 122, .04) 180deg,
+    rgba(255, 217, 122, .13) 240deg, rgba(255, 217, 122, .04) 300deg,
+    rgba(255, 217, 122, .13) 360deg);
+  animation: hero-sun-halo 28s linear infinite;
 }
 
-/* 云朵：GSAP 视差写 transform，闲置漂移用独立 translate 属性 */
+@keyframes hero-sun-halo {
+  to { rotate: 360deg; }
+}
+
+@keyframes hero-sun-breathe {
+  0% { scale: .95; opacity: .86; }
+  50% { scale: 1.02; opacity: .97; }
+  100% { scale: 1.06; opacity: 1; }
+}
+
+/* 云朵：GSAP 视差写 transform，闲置漂移用独立 translate 属性（带轻微起伏） */
 .hero-cloud {
   position: absolute;
   display: block;
@@ -79,8 +118,9 @@
 }
 
 @keyframes hero-cloud-drift {
-  from { translate: -14px 0; }
-  to { translate: 16px 0; }
+  0% { translate: -16px 0; }
+  50% { translate: 2px -6px; }
+  100% { translate: 18px 3px; }
 }
 
 /* 远云（data-parallax 30 / 36） */
@@ -129,12 +169,13 @@
   height: auto;
   rotate: -6deg;
   filter: drop-shadow(0 8px 12px rgba(90, 70, 140, .14));
-  animation: hero-plane-bob 6.5s ease-in-out infinite alternate;
+  animation: hero-plane-bob 7.2s ease-in-out infinite alternate;
 }
 
 @keyframes hero-plane-bob {
-  from { translate: 0 -8px; rotate: -9deg; }
-  to { translate: 8px 10px; rotate: -3deg; }
+  0% { translate: -6px -8px; rotate: -11deg; }
+  50% { translate: 8px 2px; rotate: -5deg; }
+  100% { translate: 24px 12px; rotate: -2deg; }
 }
 
 .hero-balloon {
@@ -144,12 +185,13 @@
   width: clamp(66px, 7.5vw, 110px);
   height: auto;
   filter: drop-shadow(0 10px 14px rgba(90, 70, 140, .14));
-  animation: hero-balloon-bob 7.5s ease-in-out infinite alternate;
+  animation: hero-balloon-bob 8s ease-in-out infinite alternate;
 }
 
 @keyframes hero-balloon-bob {
-  from { translate: 0 -10px; rotate: -3deg; }
-  to { translate: 0 12px; rotate: 3deg; }
+  0% { translate: 0 -12px; rotate: -4deg; }
+  50% { translate: 6px 1px; rotate: 1deg; }
+  100% { translate: -3px 14px; rotate: 4deg; }
 }
 
 /* 近景大云（data-parallax -40 / -52） */
@@ -186,8 +228,30 @@
 }
 
 @keyframes hero-twinkle {
-  from { opacity: .22; scale: .68; rotate: 0deg; }
-  to { opacity: 1; scale: 1.06; rotate: 24deg; }
+  0% { opacity: .24; scale: .68; rotate: 0deg; }
+  50% { opacity: .86; scale: 1.12; rotate: 12deg; }
+  100% { opacity: 1; scale: .94; rotate: 26deg; }
+}
+
+/* 偶发流星：每 11 秒轻轻划过一次，克制地点亮天空 */
+.hero-meteor {
+  position: absolute;
+  top: 6%;
+  left: 52%;
+  width: clamp(84px, 10vw, 138px);
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 251, 245, 0) 0%, rgba(255, 251, 245, .88) 72%, #FFFFFF 100%);
+  filter: drop-shadow(0 0 6px rgba(255, 217, 122, .9));
+  opacity: 0;
+  rotate: 28deg;
+  animation: hero-meteor 11s ease-in-out infinite;
+}
+
+@keyframes hero-meteor {
+  0%, 78% { opacity: 0; translate: -70px -36px; scale: .6; }
+  82% { opacity: .95; }
+  92%, 100% { opacity: 0; translate: 250px 132px; scale: 1; }
 }
 
 .hero-star.tw-1 { top: 15%; left: 6%; width: 20px; height: 20px; animation-duration: 3.1s; }
@@ -442,11 +506,11 @@
   transition: transform .34s var(--ease-spring);
 }
 
-/* 悬停/聚焦：按钮整体抬起缩放，并以反向旋转抵消拍立得倾斜（摆正）。
+/* 悬停/聚焦：按钮整体抬起、微微后仰摆正，带一点 3D 纸片质感；
    位移留在按钮上，不与 figure 上的 GSAP inline transform 抢占 */
 .pola-btn:hover,
 .pola-btn:focus-visible {
-  transform: translateY(-6px) scale(1.04) rotate(calc(var(--tilt, 0deg) * -1));
+  transform: perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt, 0deg) * -1)) rotateX(4deg);
 }
 
 .pola-btn:focus-visible {
@@ -466,16 +530,59 @@
   transition: box-shadow .3s ease;
 }
 
+/* 漂浮拍立得：独立 rotate 属性轻摆，与 GSAP 的 y 漂浮叠加、互不覆盖 */
+.pola[data-float] {
+  animation: pola-sway 6.2s ease-in-out infinite alternate;
+}
+
+.pola[data-float]:nth-of-type(2n) {
+  animation-duration: 7.4s;
+  animation-delay: -2.6s;
+}
+
+@keyframes pola-sway {
+  from { rotate: -1.2deg; }
+  to { rotate: 1.2deg; }
+}
+
+/* 悬停时一道柔光扫过照片表面 */
+.pola::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  aspect-ratio: 1 / 1;
+  border-radius: 5px;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, .54) 50%, transparent 68%);
+  background-size: 220% 100%;
+  background-position: 160% 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .24s ease;
+}
+
 .pola-btn:hover .pola,
 .pola-btn:focus-visible .pola {
-  box-shadow: 0 6px 0 rgba(180, 160, 220, .30), 0 24px 40px rgba(90, 70, 140, .28);
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .30), 0 26px 42px rgba(90, 70, 140, .30);
+}
+
+.pola-btn:hover .pola::after,
+.pola-btn:focus-visible .pola::after {
+  opacity: 1;
+  animation: pola-gloss .85s ease-out forwards;
+}
+
+@keyframes pola-gloss {
+  from { background-position: 160% 0; }
+  to { background-position: -60% 0; }
 }
 
 .pola-sample {
   cursor: default;
 }
 
-/* 纸胶带：斜贴粉彩条纹 */
+/* 纸胶带：斜贴粉彩条纹，悬停时轻轻翘起 */
 .pola-tape {
   position: absolute;
   top: -10px;
@@ -490,6 +597,14 @@
   background: repeating-linear-gradient(135deg, rgba(255, 157, 190, .88) 0 6px, rgba(255, 224, 236, .92) 6px 12px);
   box-shadow: 0 2px 4px rgba(90, 70, 140, .18);
   opacity: .92;
+  transition: transform .34s var(--ease-spring), rotate .34s var(--ease-spring), opacity .3s ease;
+}
+
+.pola-btn:hover .pola-tape,
+.pola-btn:focus-visible .pola-tape {
+  transform: translateY(-4px) scale(1.04);
+  rotate: -8deg;
+  opacity: 1;
 }
 
 /* 照片区域：正方形，未加载时显示粉彩骨架微光 */
@@ -598,8 +713,9 @@
 }
 
 @keyframes scroll-hint-bounce {
-  0%, 100% { transform: translateY(0); opacity: .7; }
-  50% { transform: translateY(7px); opacity: 1; }
+  0%, 100% { transform: translateY(0); opacity: .62; }
+  45% { transform: translateY(8px); opacity: 1; }
+  75% { transform: translateY(5px); opacity: .9; }
 }
 
 /* ── 通用空状态（emptyState builder；后续章节与视图复用） ────── */
@@ -760,6 +876,12 @@
     border-radius: 8px;
   }
 
+  .pola::after {
+    top: 5px;
+    right: 5px;
+    left: 5px;
+  }
+
   .pola-tape {
     top: -7px;
     height: 13px;
@@ -825,19 +947,29 @@
 
 /* ── 减少动效：关闭全部 Hero CSS 动画，元素保持静态可见 ────────── */
 @media (prefers-reduced-motion: reduce) {
+  .chapter-hero::before,
   .hero-sun,
+  .hero-sun::after,
   .hero-cloud,
   .hero-plane,
   .hero-balloon,
   .hero-star,
+  .hero-meteor,
   .scroll-hint-arrow,
+  .pola[data-float],
+  .pola::after,
   .pola img:not(.is-loaded) {
     animation: none !important;
   }
 
+  .hero-meteor {
+    display: none;
+  }
+
   .hero-cta .btn,
   .pola-btn,
-  .pola {
+  .pola,
+  .pola-tape {
     transition: none !important;
   }
 
@@ -845,6 +977,12 @@
   .pola-btn:hover,
   .pola-btn:focus-visible {
     transform: none;
+  }
+
+  .pola-btn:hover .pola-tape,
+  .pola-btn:focus-visible .pola-tape {
+    transform: none;
+    rotate: -3deg;
   }
 }
 
@@ -1940,6 +2078,13 @@
   height: auto;
   margin-inline: auto;
   filter: drop-shadow(0 10px 16px rgba(90, 70, 140, .12));
+  /* 独立 translate，不与 parallax 的 transform 冲突 */
+  animation: ending-rainbow-float 8s ease-in-out infinite alternate;
+}
+
+@keyframes ending-rainbow-float {
+  from { translate: 0 0; }
+  to { translate: 0 -8px; }
 }
 
 .ending-hills {
@@ -2121,8 +2266,12 @@
   }
 }
 
-/* ── 减少动效：徽章不摇摆、贴纸/卡片/按钮无过渡 ────────────────── */
+/* ── 减少动效：徽章不摇摆、彩虹不漂浮、贴纸/卡片/按钮无过渡 ───── */
 @media (prefers-reduced-motion: reduce) {
+  .ending-rainbow {
+    animation: none !important;
+  }
+
   .stat-badge:hover {
     animation: none !important;
     translate: none;
