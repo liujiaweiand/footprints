@@ -426,4 +426,10 @@ textarea {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+
+  /* 胶囊按钮悬停 / 按下不再位移（底色与厚底影变化保留为静态反馈） */
+  .btn:hover,
+  .btn:active {
+    transform: none;
+  }
 }

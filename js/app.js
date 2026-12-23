@@ -437,9 +437,9 @@
 
   /* ── 相册页：月份筛选 + 分批加载 ─────────────────────────────── */
   function renderGalleryView() {
-    if (M && typeof M.killAll === "function") M.killAll();
     var galleryRoot = $("view-gallery");
     if (!galleryRoot) return;
+    if (M && typeof M.killAll === "function") M.killAll();
     if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
     var allPhotos = L.collectPhotos(state.records);
     var months = L.photoMonths(allPhotos);
@@ -512,8 +512,29 @@
 
   function showMoreGallery() {
     if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
+    var previous = state.gallery.shown;
     state.gallery.shown += GALLERY_BATCH;
     renderGalleryView();
+    var galleryRoot = $("view-gallery");
+    if (!galleryRoot) return;
+    /* 重渲染替换了被点击的「加载更多照片」按钮：按钮仍在时把焦点还给新按钮，
+       全部展开后落到本批第一张新照片，避免键盘焦点丢回 body */
+    var more = galleryRoot.querySelector('[data-action="gallery-more"]');
+    if (more) {
+      try { more.focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
+      return;
+    }
+    var photos = L.filterPhotosByMonth(L.collectPhotos(state.records), state.gallery.month || "all");
+    var firstNew = photos[previous];
+    var targetId = firstNew && firstNew.mediaId ? String(firstNew.mediaId) : "";
+    if (!targetId) return;
+    var buttons = galleryRoot.querySelectorAll(".gallery-col .pola-btn");
+    for (var i = 0; i < buttons.length; i += 1) {
+      if (buttons[i].getAttribute("data-media-id") === targetId) {
+        try { buttons[i].focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
+        return;
+      }
+    }
   }
 
   function renderAll() {
@@ -606,14 +627,27 @@
       resetQuickFiles();
       notice($("quickNotice"), "");
       UI.toast("已贴进照片墙");
-      if (M && typeof M.sparkleBurst === "function") M.sparkleBurst($("uploadFab"));
       await loadAll();
+      /* loadAll 会重渲染首页并 killAll：星光在刷新完成后再放，避免被立刻打断 */
+      if (!state.session) return;
+      if (M && typeof M.sparkleBurst === "function") M.sparkleBurst($("uploadFab"));
     } catch (error) {
       if (handleUnauthorized(error)) return;
       notice($("quickNotice"), api.friendlyError(error, "保存失败，请稍后重试。"), "error");
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }
+  }
+
+  /* 编辑器保存后目标视图已重渲染（原触发按钮被替换）：把焦点移交给视图标题
+     （tabindex="-1"，不进入 Tab 顺序，仅作程序化焦点落点） */
+  function focusViewHeading(view) {
+    var root = $("view-" + view);
+    if (!root) return;
+    var heading = root.querySelector(".view-title") || root.querySelector("h2");
+    if (!heading) return;
+    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    try { heading.focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
   }
 
   /* ── 编辑器提交 ─────────────────────────────────────────────── */
@@ -674,7 +708,10 @@
       UI.closeOverlay("editorBackdrop");
       UI.toast("记录已保存");
       await loadAll();
-      switchView(kind === "milestone" ? "timeline" : "diary");
+      if (!state.session) return; /* 保存期间登录过期：已回到登录页，不再切视图 */
+      var nextView = kind === "milestone" ? "timeline" : "diary";
+      switchView(nextView);
+      focusViewHeading(nextView);
     } catch (error) {
       if (handleUnauthorized(error)) return;
       notice($("editorNotice"), api.friendlyError(error, "保存失败，请稍后重试。"), "error");
@@ -718,6 +755,13 @@
 
   function onWindowDrop(event) {
     if (!dragHasFiles(event)) return;
+    /* 编辑器打开时拖到「照片」文件框上：不拦截，交给浏览器原生 drop 填充文件 */
+    var target = event.target;
+    var entryFiles = $("entryFiles");
+    if (target && entryFiles && (target === entryFiles || (entryFiles.contains && entryFiles.contains(target)))) {
+      UI.showDragOverlay(false);
+      return;
+    }
     event.preventDefault();
     UI.showDragOverlay(false);
     if (!state.session) return;
@@ -977,6 +1021,8 @@
       quickFiles.addEventListener("change", function () {
         addQuickFiles(quickFiles.files);
         try { quickFiles.value = ""; } catch (error) { /* 忽略 */ }
+        /* 隐藏的原生输入（aria-hidden）不保留焦点 */
+        try { quickFiles.blur(); } catch (error) { /* 忽略 */ }
       });
     }
 

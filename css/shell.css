@@ -659,8 +659,29 @@
     animation: none !important;
   }
 
-  .toast {
+  .toast,
+  .overlay-close,
+  .quick-dropzone,
+  .quick-thumb-remove,
+  .quick-add,
+  .dock button,
+  #uploadFab {
     transition: none !important;
+  }
+
+  /* 悬停 / 按下不做位移与缩放：Dock、FAB 与浮层（含快捷上传面板）控件 */
+  .overlay-close:hover,
+  .overlay-close:active,
+  .quick-dropzone:hover,
+  .quick-dropzone:active,
+  .quick-thumb-remove:hover,
+  .quick-thumb-remove:active,
+  .quick-add:hover,
+  .dock button:hover,
+  .dock button:active,
+  #uploadFab:hover,
+  #uploadFab:active {
+    transform: none;
   }
 }
 
@@ -1097,85 +1118,6 @@ body.overlay-open {
   letter-spacing: .04em;
 }
 
-/* ── 临时首屏记录列表（Task 9 替换为正式首页长卷后删除） ──────── */
-.home-temp {
-  padding-top: 16px;
-}
-
-.home-temp-title {
-  margin: 0 0 12px;
-  font-size: 24px;
-}
-
-.home-temp-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.home-temp-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.home-temp-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 2px solid var(--blush);
-  border-radius: var(--radius-md);
-  background: rgba(255, 253, 249, .88);
-  box-shadow: 0 3px 0 rgba(180, 160, 220, .22);
-}
-
-.home-temp-thumb {
-  flex: none;
-  width: 64px;
-  height: 64px;
-  padding: 0;
-  border: 0;
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--cream);
-  cursor: pointer;
-  box-shadow: 0 2px 0 rgba(180, 160, 220, .3);
-  transition: transform .2s var(--ease-spring);
-}
-
-.home-temp-thumb:hover {
-  transform: translateY(-2px) rotate(-2deg);
-}
-
-.home-temp-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  background: linear-gradient(135deg, var(--blush), var(--sky-soft));
-}
-
-.home-temp-body {
-  min-width: 0;
-}
-
-.home-temp-row-title {
-  margin: 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-
-.home-temp-row-meta {
-  margin: 2px 0 0;
-  font-family: var(--font-round);
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
 /* ── 浮层响应式：移动端底部抽屉 ───────────────────────────────── */
 @media (max-width: 720px) {
   [data-overlay] {
@@ -1585,5 +1527,10 @@ body.overlay-open {
   #lbImg,
   .lb-round {
     transition: none !important;
+  }
+
+  .lb-round:hover,
+  .lb-round:active {
+    transform: none;
   }
 }

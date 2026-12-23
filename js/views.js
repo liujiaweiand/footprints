@@ -129,7 +129,7 @@
     tape.setAttribute("aria-hidden", "true");
     fig.appendChild(tape);
 
-    var img = el("img", "pola-img");
+    var img = el("img");
     img.setAttribute("alt", title);
     img.setAttribute("data-media-id", mediaId);
     img.setAttribute("data-variant", "thumb");
@@ -181,7 +181,7 @@
       sky.appendChild(svg);
     });
     for (var i = 1; i <= HERO_STAR_COUNT; i += 1) {
-      sky.appendChild(svgUse("spark", "hero-star twinkle tw-" + i, "0 0 24 24"));
+      sky.appendChild(svgUse("spark", "hero-star tw-" + i, "0 0 24 24"));
     }
     return sky;
   }
@@ -225,7 +225,6 @@
       });
       return cluster;
     }
-    cluster.className = "hero-polaroids hero-polaroids-samples";
     HERO_SAMPLES.forEach(function (spec, index) {
       var slot = el("div", "hero-pola-slot slot-" + (index + 1));
       slot.setAttribute("data-parallax", String(spec.distance));
@@ -311,7 +310,7 @@
 
     var hint = el("div", "scroll-hint");
     hint.setAttribute("data-reveal", "");
-    hint.appendChild(el("span", "scroll-hint-text", "往下翻一页"));
+    hint.appendChild(el("span", "", "往下翻一页"));
     var arrow = svgNode("svg", "scroll-hint-arrow", "0 0 24 24");
     arrow.setAttribute("aria-hidden", "true");
     arrow.setAttribute("focusable", "false");
@@ -1045,6 +1044,7 @@
 
     if (!records.length) return frag;
     var path = el("ol", "tl-path");
+    path.setAttribute("role", "list"); /* Safari/VoiceOver 对 list-style:none 的 ol 仍保留列表语义 */
     path.setAttribute("data-reveal-group", "");
     records.forEach(function (record, index) {
       path.appendChild(buildTimelineItem(record, index, birthDate));

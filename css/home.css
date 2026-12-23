@@ -227,6 +227,7 @@
   font-weight: 700;
   letter-spacing: .2em;
   line-height: 1.5;
+  text-transform: none; /* 覆盖 .eyebrow 的全大写：文案固定为小写 footprints · 宝宝成长绘本 */
   box-shadow: 0 6px 16px rgba(90, 70, 140, .10);
 }
 
@@ -240,6 +241,7 @@
   line-height: 1.12;
   letter-spacing: .04em;
   color: var(--ink);
+  overflow-wrap: anywhere; /* 超长小名不撑破窄屏 */
   text-shadow: 0 3px 0 rgba(255, 255, 255, .6), 0 16px 34px rgba(90, 70, 140, .18);
 }
 
@@ -837,6 +839,12 @@
   .pola-btn,
   .pola {
     transition: none !important;
+  }
+
+  /* 悬停/聚焦不再抬起缩放（首页与相册的拍立得共用 .pola-btn） */
+  .pola-btn:hover,
+  .pola-btn:focus-visible {
+    transform: none;
   }
 }
 
@@ -1605,7 +1613,7 @@
   font-weight: 700;
   line-height: 1.5;
   letter-spacing: .1em;
-  color: var(--ink-soft);
+  color: var(--plum); /* 粉彩徽章底上对 ink-soft 仅 ~4.1–4.3:1，plum 提到 ~5.1–5.3:1 过 AA */
 }
 
 /* 悬停：整体上抬 + 弹性摇摆（独立属性，不与 GSAP transform 抢占） */
@@ -2117,6 +2125,10 @@
 @media (prefers-reduced-motion: reduce) {
   .stat-badge:hover {
     animation: none !important;
+    translate: none;
+  }
+
+  .diary-page:hover {
     translate: none;
   }
 

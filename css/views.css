@@ -589,14 +589,15 @@
   margin-left: 18px;
 }
 
-/* 类型着色变量：节点线 / 角光 / 徽章胶囊（milestone 玫红、diary 薰衣草、photo 天蓝） */
+/* 类型着色变量：节点线 / 角光 / 徽章胶囊（milestone 玫红、diary 薰衣草、photo 天蓝）
+   胶囊文字色均已压深，保证 12.5px 粗体在粉彩胶囊底上 ≥ 4.5:1（AA） */
 .tl-item[data-kind="milestone"] {
   --tl-accent: rgba(224, 106, 168, .55);
   --tl-tint: rgba(255, 224, 236, .62);
   --tl-card-border: #FFE4EF;
   --tl-pill-bg: rgba(255, 224, 236, .6);
   --tl-pill-border: #FFC9DD;
-  --tl-pill-ink: #B44C82;
+  --tl-pill-ink: #9A3A6E;
 }
 
 .tl-item[data-kind="diary"] {
@@ -605,7 +606,7 @@
   --tl-card-border: #E9E4FF;
   --tl-pill-bg: rgba(195, 185, 255, .38);
   --tl-pill-border: #D7CFFF;
-  --tl-pill-ink: var(--plum);
+  --tl-pill-ink: #52428F;
 }
 
 .tl-item[data-kind="photo"] {
@@ -614,7 +615,7 @@
   --tl-card-border: #DDF1FF;
   --tl-pill-bg: rgba(154, 216, 255, .34);
   --tl-pill-border: #B9E2FF;
-  --tl-pill-ink: #2F7FB8;
+  --tl-pill-ink: #1D5F8F;
 }
 
 /* 类型色圆点：奶白圆环 + 类型色描边环 + 柔光 + 左上高光点 */
@@ -705,7 +706,7 @@
   border: 1.5px solid var(--tl-pill-border, #FFC9DD);
   border-radius: 999px;
   background: var(--tl-pill-bg, rgba(255, 224, 236, .6));
-  color: var(--tl-pill-ink, #B44C82);
+  color: var(--tl-pill-ink, #9A3A6E);
   font-family: var(--font-round);
   font-size: 12.5px;
   font-weight: 700;
@@ -1351,15 +1352,6 @@
 
 #view-settings .form-row {
   min-width: 0;
-}
-
-#view-settings .form-row + .form-row {
-  margin-top: 14px;
-}
-
-/* 网格内由 gap 控制间距，抵消相邻行的 margin-top */
-#view-settings .form-grid > .form-row + .form-row {
-  margin-top: 0;
 }
 
 #view-settings .form-row-wide {

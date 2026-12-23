@@ -239,6 +239,12 @@
       spark.appendChild(use);
       hostEl.appendChild(spark);
 
+      var removeSpark = (function (node) {
+        return function () {
+          if (node.parentNode) node.parentNode.removeChild(node);
+        };
+      })(spark);
+
       g.fromTo(spark, {
         x: 0,
         y: 0,
@@ -253,11 +259,9 @@
         rotate: (Math.random() - 0.5) * 180,
         duration: 0.75 + Math.random() * 0.35,
         ease: "power2.out",
-        onComplete: (function (node) {
-          return function () {
-            if (node.parentNode) node.parentNode.removeChild(node);
-          };
-        })(spark)
+        onComplete: removeSpark,
+        /* killAll() 打断 tween 时同样清理节点，避免星点残留在 FAB 上 */
+        onInterrupt: removeSpark
       });
     }
   }
