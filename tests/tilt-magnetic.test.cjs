@@ -296,6 +296,55 @@ test("magnetic guards and clamp math", () => {
   assert.equal(qy.values[2], -8);
 });
 
+test("magnetic keeps following pointer while its own quickTo tween is active; only idle foreign tweens block", () => {
+  const { M, calls, state } = loadMotion({});
+  const el = fakeEl({ rect: { left: 0, top: 0, width: 100, height: 100 } });
+  M.magnetic(el);
+
+  /* idle + foreign tween on the element (e.g. reveal / viewEnter): ignored */
+  state.tweening = true;
+  el.dispatch("pointermove", { clientX: 54, clientY: 52 }); /* dx=4, dy=2 -> x=1, y=0.6 */
+  assert.equal(calls.quickTo.length, 0);
+  assert.equal(el.dataset.magneticBound, "1");
+
+  /* foreign tween over: first accepted move engages and starts quickTo */
+  state.tweening = false;
+  el.dispatch("pointermove", { clientX: 54, clientY: 52 });
+  const qx = calls.quickTo.find((q) => q.property === "x");
+  const qy = calls.quickTo.find((q) => q.property === "y");
+  assert.equal(qx.values.length, 1);
+  assert.equal(qx.values[0], 1);
+  assert.equal(qy.values[0], 0.6);
+  const killAfterEngage = calls.killTweensOf.length;
+
+  /* the 0.3s quickTo tween itself counts as "tweening" the element: a second
+     move at +60px / +40px during it must still retarget x/y (clamped ±8) */
+  state.tweening = true;
+  el.dispatch("pointermove", { clientX: 160, clientY: 140 });
+  assert.equal(qx.values.length, 2);
+  assert.equal(qx.values[1], 8);
+  assert.equal(qy.values[1], 8);
+  /* still the same quickTo pair: engaged moves never rebuild / kill tweens */
+  assert.equal(calls.quickTo.filter((q) => q.property === "x").length, 1);
+  assert.equal(calls.killTweensOf.length, killAfterEngage);
+
+  /* a move back inside the dead zone keeps tracking (same tween, new target) */
+  el.dispatch("pointermove", { clientX: 65, clientY: 45 }); /* dx=15 -> 3.75; dy=-5 -> -1.5 */
+  assert.equal(qx.values[2], 3.75);
+  assert.equal(qy.values[2], -1.5);
+
+  /* after leave, the elastic return owns the element (settling): moves pass
+     again, kill the return and rebuild quickTo with the new clamped target */
+  el.dispatch("pointerleave", {});
+  el.dispatch("pointermove", { clientX: 160, clientY: 140 });
+  assert.ok(calls.killTweensOf.some((k) => k.target === el && k.props === "x,y"));
+  const qxNew = calls.quickTo.filter((q) => q.property === "x")[1];
+  const qyNew = calls.quickTo.filter((q) => q.property === "y")[1];
+  assert.ok(qxNew && qyNew, "quickTo rebuilt after re-enter");
+  assert.equal(qxNew.values[0], 8);
+  assert.equal(qyNew.values[0], 8);
+});
+
 test("magnetic leaves with elastic return, clears transform on complete, and cleans up on killAll", () => {
   const { M, calls, state } = loadMotion({});
   const el = fakeEl({ rect: { left: 0, top: 0, width: 100, height: 100 } });
@@ -387,6 +436,22 @@ test("viewEnter keeps kids stagger and adds a rotateY depth tween on the view ro
   rm.M.viewEnter(home);
   assert.equal(rm.calls.fromTo.length, 0);
   assert.equal(rm.calls.from.length, 0);
+});
+
+test("motion.css removes transform from magnetic-bound button transitions without has-tilt scoping", () => {
+  const css = read("css/motion.css");
+  const m = /(^|\n)\[data-magnetic-bound="1"\]\s*\{([^}]*)\}/.exec(css);
+  assert.ok(m, "unscoped [data-magnetic-bound=\"1\"] rule present");
+  const body = m[2];
+  assert.match(body, /transition\s*:/);
+  assert.doesNotMatch(body, /transform/, "GSAP-driven transform must not be CSS-transitioned");
+  for (const prop of ["box-shadow", "background-color", "border-color", "filter"]) {
+    assert.match(body, new RegExp(prop + "\\s+\\.2s"), prop + " transition kept");
+  }
+  assert.doesNotMatch(css, /body\.has-tilt\s+\[data-magnetic-bound/, "login buttons bind without body.has-tilt");
+  /* motion.js resets the dataset flag in cleanup, so the selector matches only bound buttons */
+  assert.match(read("js/motion.js"), /el\.dataset\.magneticBound = "1";/);
+  assert.match(read("js/motion.js"), /el\.dataset\.magneticBound = "";/);
 });
 
 test("motion.css scopes perspective away from #view-home and overrides hover sweep under has-tilt", () => {

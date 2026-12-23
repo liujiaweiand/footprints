@@ -1060,7 +1060,11 @@
 
     function onMove(event) {
       if (!event) return;
-      if (!settling && typeof g.isTweening === "function" && g.isTweening(el)) return;
+      /* 与 tilt 相同的 reveal 守卫：只在尚未进入交互（未 engaged / 未 settling）时
+         把元素上的 tween 视为外部 tween（reveal / viewEnter）并忽略本次移动；
+         已 engaged 后元素上的 tween 就是自己的 quickTo 磁吸 tween，必须继续放行，
+         否则 0.3s tween 期间的每次 pointermove 都会被丢弃，按钮跟不上指针 */
+      if (!engaged && !settling && typeof g.isTweening === "function" && g.isTweening(el)) return;
       var rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
       if (!rect || !rect.width || !rect.height) return;
       var dx = event.clientX - (rect.left + rect.width / 2);

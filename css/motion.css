@@ -169,6 +169,21 @@ html.lenis, html.lenis body { height: auto; }
   perspective: 1200px;
 }
 
+/* 磁吸按钮：motion.js 成功绑定 magnetic() 才写 data-magnetic-bound="1"（cleanup
+   重置为空值，选择器不再匹配），因此无需 has-tilt 限定 —— 登录页按钮没有
+   body.has-tilt 也照样生效。.btn 原过渡含 transform .2s var(--ease-spring)，
+   会把 GSAP 每帧写的 inline transform 再过滤成 200ms 滞后（磁吸跟手变慢、
+   离场弹性回弹被抹平、clearProps 后还多拖一段过渡）；这里把 transform 从
+   过渡属性中去掉，只保留原有的 box-shadow / background-color / border-color /
+   filter 过渡（时长与缓动与 .btn 完全一致）。 */
+[data-magnetic-bound="1"] {
+  transition:
+    box-shadow .2s var(--ease-out),
+    background-color .2s ease,
+    border-color .2s ease,
+    filter .2s ease;
+}
+
 /* ── body.has-tilt：仅在 motion.js 成功绑定 tilt（hover:hover + pointer:fine
    且非 reduced-motion）后出现。此时 .pola-btn 的 hover 抬起交给 GSAP 驱动
    （rotationX / rotationY + y + scale + rotation，并写 --glare-x/--glare-y），
