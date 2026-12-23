@@ -92,8 +92,10 @@ html.lenis, html.lenis body { height: auto; }
    这里用 !important 把舞台改写成整屏宽 × 100svh 的不透明纸幕，保证左右
    全幅铺满（挡住天空与后文章节）、用 overflow: hidden 裁掉向上平移中的
    内容。离开 pin 后类名被移除，章节立即回到 home.css 的透明版式。
-   顶部 24px 内边距 + 标题 margin-bottom: 0 与 motion.js 的 measureShift
-   公式（wrap 底部在平移结束时恰好对齐视口底部）配套。
+   pin 态的 padding-top 与标题 margin-bottom 复用未 pin 时 .home-section /
+   .section-head 的同款响应式 clamp 值（任何宽度下数值完全一致），pin 开始 /
+   结束瞬间标题、卡片与 .mile-next 都不会跳动；motion.js 的 measureShift
+   从同一组计算样式推导平移终点（wrap 底边在平移结束时对齐 dock 上方）。
    ═══════════════════════════════════════════════════════════════ */
 #chapter-milestones.is-pinned-stage {
   position: fixed !important;
@@ -106,7 +108,9 @@ html.lenis, html.lenis body { height: auto; }
   max-height: none !important;
   min-height: 560px;
   margin: 0 !important;
-  padding: 24px clamp(16px, 4vw, 48px) 0 !important;
+  /* top 与 .home-section 的 padding-top 完全一致（≥900px 时最小 81px，
+     已高于约 72px 的固定顶栏）；bottom 0 即可（舞台固定一屏高 + overflow hidden） */
+  padding: clamp(68px, 9vw, 112px) clamp(16px, 4vw, 48px) 0 !important;
   overflow: hidden;
   background: linear-gradient(180deg, #FFFBF5 0%, #FFF4E6 46%, #FFE9F2 100%);
   box-shadow: 0 24px 60px rgba(90, 70, 140, .18);
@@ -131,17 +135,17 @@ html.lenis, html.lenis body { height: auto; }
   margin-right: auto;
 }
 
-/* 标题：24px 舞台顶距 + 88px 上外边距 = 112px，与未 pin 时 .home-section 的顶部
-   留白一致（标题在 pin 开始 / 结束瞬间不跳动），同时让出约 76px 高的固定顶栏；
-   用 margin-top 而非 padding-top，使 head.offsetHeight 在 pin 内外一致（motion.js
-   的 measureShift 常量 STAGE_HEAD_TOP = 88 与之对应）。
-   margin-bottom: 0 与 measureShift 公式配套（wrap 在平移结束时对齐视口底部）；
+/* 标题版式与未 pin 时完全一致：舞台的 padding-top 已复用 .home-section 的
+   clamp(68px, 9vw, 112px)（≥900px 时最小 81px，高于约 72px 的固定顶栏），
+   所以不再加额外 margin-top；margin-bottom 恢复 home.css .section-head 的
+   clamp(26px, 4vw, 46px)，卡片栈 / .mile-next 在 pin 开始与结束瞬间位置不变。
+   motion.js 的 measureShift 读取同一组计算样式，pin 内外求值结果一致。
    z-index 2 让标题压在向上平移的卡片与小路之上 */
 #chapter-milestones.is-pinned-stage .section-head {
   position: relative;
   z-index: 2;
-  margin-top: 88px;
-  margin-bottom: 0;
+  margin-top: 0;
+  margin-bottom: clamp(26px, 4vw, 46px);
 }
 
 #chapter-milestones.is-pinned-stage .mile-path-wrap {

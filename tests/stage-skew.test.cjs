@@ -19,6 +19,7 @@ function loadMotion(opts) {
     stCreate: [],
     mmAdd: [],
     stKilled: 0,
+    tlKilled: 0,
   };
   let mmReverts = 0;
   const gsap = {
@@ -26,11 +27,19 @@ function loadMotion(opts) {
     set(target, vars) { calls.set.push({ target, vars }); },
     registerPlugin(plugin) { calls.register.push(plugin && plugin.__name); },
     timeline(vars) {
+      if (o.timelineThrows) throw new Error("timeline boom");
       const tl = {
         vars,
-        from(target, fromVars, pos) { calls.from.push({ inline: true, target, vars: fromVars, pos }); },
-        fromTo(target, fromVars, toVars, pos) { calls.fromTo.push({ inline: true, target, fromVars, toVars, pos }); },
+        from(target, fromVars, pos) {
+          if (o.tweenThrows) throw new Error("tween boom");
+          calls.from.push({ inline: true, target, vars: fromVars, pos });
+        },
+        fromTo(target, fromVars, toVars, pos) {
+          if (o.tweenThrows) throw new Error("tween boom");
+          calls.fromTo.push({ inline: true, target, fromVars, toVars, pos });
+        },
         to() {},
+        kill() { calls.tlKilled += 1; },
       };
       calls.timelines.push(tl);
       return tl;
@@ -81,6 +90,12 @@ function loadMotion(opts) {
     },
   };
   if (!o.missingDraw) sandbox.DrawSVGPlugin = { __name: "DrawSVGPlugin" };
+  if (!o.noComputed) {
+    sandbox.getComputedStyle = function (el) {
+      if (el && el.__computed) return el.__computed;
+      return { paddingTop: "0px", marginTop: "0px", marginBottom: "0px", bottom: "0px" };
+    };
+  }
   sandbox.window = sandbox;
   vm.runInNewContext(read("js/motion.js"), sandbox);
   return { M: sandbox.FootprintsMotion, calls, sandbox, mmReverts: () => mmReverts };
@@ -98,7 +113,14 @@ function fakeClassList() {
 function fakeMilestones(opts) {
   const o = opts || {};
   const wrap = { nodeType: 1, offsetHeight: o.wrapH != null ? o.wrapH : 1200 };
-  const head = { nodeType: 1, offsetHeight: o.headH != null ? o.headH : 134 };
+  const head = {
+    nodeType: 1,
+    offsetHeight: o.headH != null ? o.headH : 134,
+    __computed: {
+      marginTop: o.marginTop != null ? o.marginTop : "0px",
+      marginBottom: o.marginBottom != null ? o.marginBottom : "46px",
+    },
+  };
   const pathEl = { nodeType: 1 };
   const next = { nodeType: 1 };
   const cards = Array.from({ length: o.cards != null ? o.cards : 3 }, () => ({ nodeType: 1 }));
@@ -106,6 +128,7 @@ function fakeMilestones(opts) {
     nodeType: 1,
     id: "chapter-milestones",
     classList: fakeClassList(),
+    __computed: { paddingTop: o.paddingTop != null ? o.paddingTop : "112px" },
     querySelector(sel) {
       if (sel === ".mile-path-wrap") return wrap;
       if (sel === ".section-head") return head;
@@ -165,13 +188,14 @@ test("milestonesStory setup builds the pinned timeline and returns true when mat
   assert.equal(st.anticipatePin, 1);
   assert.equal(st.toggleClass, "is-pinned-stage");
   assert.equal(typeof st.end, "function");
-  /* shift = 1200 - (800 - 134 - 88 - 24 - 0) = 646 ; end = max(800*1.2, 646*1.1) = 960 */
+  /* wrapTopOffset = paddingTop 112 + marginTop 0 + headH 134 + marginBottom 46 = 292
+     shift = 292 + 1200 - (800 - 0) = 692 ; end = max(800*1.2, 692*1.1) = 960 */
   assert.equal(st.end(), "+=960");
   assert.equal(calls.fromTo.length, 3);
   const wrapTween = calls.fromTo[0];
   assert.equal(wrapTween.target, f.wrap);
   assert.equal(JSON.stringify(wrapTween.fromVars), JSON.stringify({ y: 0 }));
-  assert.equal(wrapTween.toVars.y(), -646);
+  assert.equal(wrapTween.toVars.y(), -692);
   assert.equal(wrapTween.toVars.ease, "none");
   assert.equal(wrapTween.toVars.duration, 0.7);
   assert.equal(wrapTween.pos, 0.25);
@@ -200,6 +224,58 @@ test("milestonesStory setup builds the pinned timeline and returns true when mat
   assert.equal(cardsTween.vars.rotation(1), 5);
   /* cleanup via killAll reverts matchMedia and removes has-mile-stage */
   M.killAll();
+  assert.equal(mmReverts(), 1);
+  assert.equal(f.section.classList.contains("has-mile-stage"), false);
+});
+
+test("measureShift derives from computed padding/margins and is state-independent", () => {
+  const { M, calls } = loadMotion({});
+  /* 1024x768 responsive values: padding-top 9vw = 92.16, head margin-bottom 4vw = 40.96 */
+  const f = fakeMilestones({ wrapH: 1200, headH: 134, paddingTop: "92.16px", marginBottom: "40.96px", cards: 3 });
+  assert.equal(M.milestonesStory(f.rootEl), true);
+  const st = calls.timelines[0].vars.scrollTrigger;
+  const shift = 92.16 + 0 + 134 + 40.96 + 1200 - 800;
+  assert.ok(Math.abs(calls.fromTo[0].toVars.y() + shift) < 1e-9);
+  assert.equal(st.end(), "+=960");
+  /* pinned stage uses the same clamp values as the unpinned layout: same numbers */
+  f.section.__computed = { paddingTop: "92.16px" };
+  f.head.__computed = { marginTop: "0px", marginBottom: "40.96px" };
+  assert.ok(Math.abs(calls.fromTo[0].toVars.y() + shift) < 1e-9);
+
+  /* no getComputedStyle available: falls back to 0 spacings without throwing */
+  const noCs = loadMotion({ noComputed: true });
+  const f2 = fakeMilestones({ wrapH: 1200, headH: 134, cards: 3 });
+  assert.equal(noCs.M.milestonesStory(f2.rootEl), true);
+  /* shift = 0 + 0 + 134 + 0 + 1200 - 800 = 534 */
+  assert.equal(noCs.calls.fromTo[0].toVars.y(), -534);
+});
+
+test("milestonesStory setup is exception-safe: timeline throw removes class and returns false", () => {
+  const { M, calls, mmReverts } = loadMotion({ timelineThrows: true });
+  const f = fakeMilestones({ cards: 3 });
+  let ret;
+  assert.doesNotThrow(() => { ret = M.milestonesStory(f.rootEl); });
+  assert.equal(ret, false);
+  assert.equal(calls.timelines.length, 0);
+  assert.equal(f.section.classList.contains("has-mile-stage"), false);
+  /* mm.add ran and the cleanup was still registered; killAll reverts cleanly */
+  assert.equal(calls.mmAdd.length, 1);
+  assert.doesNotThrow(() => M.killAll());
+  assert.equal(mmReverts(), 1);
+  assert.equal(f.section.classList.contains("has-mile-stage"), false);
+});
+
+test("milestonesStory setup is exception-safe: tween throw kills the timeline and removes class", () => {
+  const { M, calls, mmReverts } = loadMotion({ tweenThrows: true });
+  const f = fakeMilestones({ cards: 3 });
+  let ret;
+  assert.doesNotThrow(() => { ret = M.milestonesStory(f.rootEl); });
+  assert.equal(ret, false);
+  assert.equal(calls.timelines.length, 1);
+  assert.equal(calls.tlKilled, 1);
+  assert.equal(f.section.classList.contains("has-mile-stage"), false);
+  assert.equal(calls.mmAdd.length, 1);
+  assert.doesNotThrow(() => M.killAll());
   assert.equal(mmReverts(), 1);
   assert.equal(f.section.classList.contains("has-mile-stage"), false);
 });

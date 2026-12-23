@@ -676,66 +676,87 @@
       return Math.ceil(rect.height + bottom + 14);
     }
 
-    /* 小路容器高于「视口 - 标题 - 顶栏让位(88) - 24px 顶部呼吸位 - dock 让位」的
-       部分，就是舞台内需要向上平移的距离。STAGE_HEAD_TOP 对应 css/motion.css 中
-       .is-pinned-stage .section-head 的 margin-top（让出固定顶栏）；用常量参与公式
-       保证 measureShift() 在 pin 内 / pin 外求值结果一致（margin 不计入 offsetHeight） */
-    var STAGE_HEAD_TOP = 88;
+    /* 小路容器顶边到章节（= pin 后视口）顶边的偏移：章节上内边距 + 标题上外边距 +
+       标题高度 + 标题下外边距。全部读自当前计算样式——css/motion.css 中
+       .is-pinned-stage 的 padding-top / 标题 margin 与未 pin 时的 .home-section /
+       .section-head 是完全相同的响应式 clamp 值，所以 pin 内外求值结果一致
+       （measureShift() 与状态无关）。平移终点：wrap 底边恰好落在
+       「视口底 - dockClearance()」处，不遮挡底部固定 dock。 */
+    function stageTopOffset() {
+      var cs = root.getComputedStyle;
+      var secStyle = typeof cs === "function" ? cs.call(root, section) : null;
+      var headStyle = typeof cs === "function" ? cs.call(root, head) : null;
+      var paddingTop = secStyle ? parseFloat(secStyle.paddingTop) || 0 : 0;
+      var marginTop = headStyle ? parseFloat(headStyle.marginTop) || 0 : 0;
+      var marginBottom = headStyle ? parseFloat(headStyle.marginBottom) || 0 : 0;
+      return paddingTop + marginTop + head.offsetHeight + marginBottom;
+    }
     function measureShift() {
       if (!wrap || !head) return 0;
       var vh = root.innerHeight || 0;
-      return Math.max(0, wrap.offsetHeight - (vh - head.offsetHeight - STAGE_HEAD_TOP - 24 - dockClearance()));
+      return Math.max(0, stageTopOffset() + wrap.offsetHeight - (vh - dockClearance()));
     }
 
     function setup() {
       /* 文档流里把章节压到约一屏高（CSS .has-mile-stage）：pin 释放后下一章
          紧接滚入，不留下「平移轨道全高」的空白；pin 前卡片本就在时间线起点
-         （不可见），超出部分由 overflow: clip 裁掉 */
+         （不可见），超出部分由 overflow: clip 裁掉。
+         整段 setup 异常安全：任一步骤抛错都回滚已建时间线、摘掉 has-mile-stage、
+         active 保持 false 并正常返回（不把异常抛给 wireMotion，后续 wallSkew /
+         reveal 照常执行；mm.revert 由 mm.add 之后注册的 cleanup 负责）。 */
+      var tl = null;
       try {
         if (section.classList) section.classList.add("has-mile-stage");
-      } catch (error) { /* 忽略 */ }
-      var tl = g.timeline({
-        scrollTrigger: {
-          trigger: section,
-          pin: true,
-          start: "top top",
-          end: function () { return "+=" + Math.max(root.innerHeight * 1.2, measureShift() * 1.1); },
-          invalidateOnRefresh: true,
-          scrub: 0.8,
-          anticipatePin: 1,
-          toggleClass: "is-pinned-stage"
+        tl = g.timeline({
+          scrollTrigger: {
+            trigger: section,
+            pin: true,
+            start: "top top",
+            end: function () { return "+=" + Math.max(root.innerHeight * 1.2, measureShift() * 1.1); },
+            invalidateOnRefresh: true,
+            scrub: 0.8,
+            anticipatePin: 1,
+            toggleClass: "is-pinned-stage"
+          }
+        });
+        if (wrap) {
+          tl.fromTo(wrap, { y: 0 }, {
+            y: function () { return -measureShift(); },
+            ease: "none",
+            duration: 0.7
+          }, 0.25);
         }
-      });
-      if (wrap) {
-        tl.fromTo(wrap, { y: 0 }, {
-          y: function () { return -measureShift(); },
-          ease: "none",
-          duration: 0.7
-        }, 0.25);
-      }
-      if (path) {
-        tl.fromTo(path, { drawSVG: "0%" }, {
-          drawSVG: "100%",
-          ease: "none",
-          duration: 0.9
-        }, 0);
-      }
-      tl.from(cards, {
-        opacity: 0,
-        y: 44,
-        rotation: function (i) { return i % 2 ? 5 : -5; },
-        stagger: 0.12,
-        duration: 0.45,
-        ease: "back.out(1.45)"
-      }, 0.08);
-      if (next) {
-        tl.fromTo(next, { opacity: 0, y: 26, scale: 0.9 }, {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.25,
+        if (path) {
+          tl.fromTo(path, { drawSVG: "0%" }, {
+            drawSVG: "100%",
+            ease: "none",
+            duration: 0.9
+          }, 0);
+        }
+        tl.from(cards, {
+          opacity: 0,
+          y: 44,
+          rotation: function (i) { return i % 2 ? 5 : -5; },
+          stagger: 0.12,
+          duration: 0.45,
           ease: "back.out(1.45)"
-        }, 0.75);
+        }, 0.08);
+        if (next) {
+          tl.fromTo(next, { opacity: 0, y: 26, scale: 0.9 }, {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            duration: 0.25,
+            ease: "back.out(1.45)"
+          }, 0.75);
+        }
+      } catch (error) {
+        try { if (tl && typeof tl.kill === "function") tl.kill(); } catch (killError) { /* 忽略 */ }
+        try {
+          if (section.classList) section.classList.remove("has-mile-stage");
+        } catch (removeError) { /* 元素可能已被重渲染移除 */ }
+        active = false;
+        return teardown;
       }
       active = true;
       return teardown;
