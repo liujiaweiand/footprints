@@ -17,8 +17,8 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 
 ### 目标
 
-1. **第一眼震撼**：登录页与首页首屏覆盖动态 WebGL 天空；滚动时天空从晨曦 → 晴昼 → 蜜暮 → 星夜连续变化，云层缓缓流动，星屑随指针散开又归位。
-2. **电影级文字与滚动叙事**：Hero 宝宝名逐字弹入 + 手绘下划线描画；章节标题滚动逐字浮现；桌面端「成长的脚印」章节被 pin 住，小路随滚动描画、里程碑卡片依序入场。
+1. **第一眼震撼**：登录页与整个首页长卷（首屏 → 结尾）都覆盖动态 WebGL 天空；滚动时天空从晨曦 → 晴昼 → 蜜暮 → 星夜 → 深星夜连续变化，云层缓缓流动，星屑随指针散开又归位；结尾章节透明融入夜空。
+2. **电影级文字与滚动叙事**：Hero 宝宝名逐字弹入 + 手绘下划线描画；章节标题滚动逐字浮现；桌面端「成长的脚印」章节被 pin 住并配上全屏舞台衬底，小路随滚动描画、里程碑卡片依序入场，之后再翻入下一章。
 3. **电影级转场与照片交互**：拍立得 3D 倾斜 + 光泽跟随；观片器从缩略图 FLIP 飞入/飞回；相册月份筛选 FLIP 平滑重排；Dock 激活指示块滑动；主按钮磁吸；视图切换带纸面纵深。
 4. **顺滑滚动质感**：Lenis 平滑滚动并与 ScrollTrigger 联动；浮层打开时自动停滚、关闭恢复。
 5. **全部效果可降级**：WebGL 不可用 / 插件缺失 / `prefers-reduced-motion: reduce` 时退化为现有静态绘本，不破坏任何功能与无障碍。
@@ -36,7 +36,7 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 - 动效妨碍使用：不能卡顿、劫持滚动或拖慢表单 / 观片器 / 上传流程。
 - 为炫技牺牲可读性：文字对比度、表单可用性、键盘焦点、读屏体验不得退化。
 - 移动端帧率崩溃或发热：必须限制分辨率 / DPR / 粒子数并有自适应降级。
-- 破坏既有约定：禁止 `innerHTML` 渲染用户内容、禁止 emoji；`?demo=1` / `?demo=1&empty=1` 演示模式必须保持可用；现有 `node --test` 与 138 项验收涉及的交互不得回归。
+- 破坏既有约定：禁止 `innerHTML` 渲染用户内容、禁止 emoji；`?demo=1` / `?demo=1&empty=1` 演示模式必须保持可用；现有 `node --test` 与既有验收走查项涉及的交互不得回归。
 
 ## 3. 约束（来自现有项目）
 
@@ -61,7 +61,7 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
   - `gsap@3.13.0/dist/CustomEase.min.js`
   - `gsap@3.13.0/dist/MorphSVGPlugin.min.js`
   - `lenis@1.3.32/dist/lenis.min.js`
-- **当前样式与层级**：`body::before` 固定纸纹 `z-index: 0`；`.login-view` `z-index: 1`，不透明天空渐变 `linear-gradient(180deg,#BFE9FF 0%,#FFE3F0 56%,#FFF3D6 100%)`；`.chapter-hero` 同样不透明渐变，内部 `.hero-sky` 放 DOM 云 / 太阳 / 纸飞机 / 热气球 / 星点（部分带 `data-parallax`）；`.pola-btn` 已有 CSS `:hover` 的 3D 抬起 `perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt) * -1)) rotateX(4deg)`，`.pola` 本体 `transform: rotate(var(--tilt))`，`::after` 为 hover 扫光；`.wall-col` 有 `data-parallax` 与 `data-reveal-group="sticker"`；Hero 拍立得 slot 有 `data-parallax`，内层 `.pola` 有 `data-float`。
+- **当前样式与层级**：`body::before` 固定纸纹 `z-index: 0`；`body` 为纸底不透明背景；`.login-view` `z-index: 1`，不透明天空渐变 `linear-gradient(180deg,#BFE9FF 0%,#FFE3F0 56%,#FFF3D6 100%)`；`.chapter-hero` 同样不透明渐变，内部 `.hero-sky` 放 DOM 云 / 太阳 / 纸飞机 / 热气球 / 星点（部分带 `data-parallax`）；`.home-section` 均为透明背景（仅 `::before` 粉彩柔光，靠 body 纸底透出）；`#chapter-ending`（`.home-ending`）与 `.site-footer` 为不透明渐变；`#chapter-diaries` 等章节标题直接压在背景上（需按 6.1 增加纸幕托底）；`.pola-btn` 已有 CSS `:hover` 的 3D 抬起 `perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt) * -1)) rotateX(4deg)`，`.pola` 本体 `transform: rotate(var(--tilt))`，`::after` 为 hover 扫光；`.wall-col` 有 `data-parallax` 与 `data-reveal-group="sticker"`；Hero 拍立得 slot 有 `data-parallax`，内层 `.pola` 有 `data-float`。
 - **测试环境**：`node --test`（在 `C:/footprints`）；手工验证 `python -m http.server 4173 --directory C:/footprints` + `http://localhost:4173/?demo=1` 与 `?demo=1&empty=1`。
 
 ## 4. 方案对比与选择（已在对话中完成）
@@ -79,6 +79,7 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 - 视觉基调沿用现有「云上童话绘本」：象牙纸底、粉彩糖果色、深梅紫墨色、圆润插画、弹性回弹动效。
 - 效果优先，不限制改动大小；方案要高大上、有电影感。
 - 开发流程沿用 Superpowers：设计文档评审 → 实施计划 → 测试驱动分步开发 → 独立审查。
+- 评审追问后确认：① 动态天空**铺满整个首页长卷**（结尾透明融入夜空，页脚保持纸底衔接）；② 「成长的脚印」**做 pin + 全屏舞台衬底**（授权为该章节新增舞台样式）。
 
 ## 6. 设计决定（实现者按此执行；发现阻塞再提出）
 
@@ -101,10 +102,12 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 - `.dream-canvas`：`position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block;`。默认 `opacity: 0`。
 - **渐进增强**：默认 `body` 无任何标记，`.login-view` / `.chapter-hero` 保留现有不透明天空渐变——即**现有视觉就是降级态**，reduced-motion / WebGL 不可用 / JS 缺失时观感与今天完全一致。
 - `FootprintsDream.init()` 成功（WebGL 上下文创建 + 编译通过）后给 `body` 加 `.dream-webgl`：
-  - `body.dream-webgl .login-view, body.dream-webgl .chapter-hero { background: transparent; }`，露出固定 canvas 天空；
+  - `body.dream-webgl .login-view, body.dream-webgl .chapter-hero, body.dream-webgl .home-ending { background: transparent; }`，露出固定 canvas 天空；首页中间各章节本就透明，天空自然贯穿整条首页长卷（用户已确认「全首页铺满」）；
   - `.login-view` 需保持 `z-index: 1` 及以上内容在 canvas 之上；确保 `.topbar`、`.dock`、`#uploadFab`、浮层、`#toastHost` 都在 canvas 之上（检查现有 z-index；如有不足在 `motion.css` 修正）。
   - `.hero-sky` / `.login-sky` 的 DOM 插画（太阳、云、纸飞机、热气球、星点、流星）保留在 canvas 之上作为前景层；`.chapter-hero::before` 的极淡光晕保留但可把不透明度略降，避免与 shader 光斑过曝（实现者调优）。
-- **显示范围**：WebGL 天空只在登录页与首页透出；其他应用视图保留现有纸底。`body.dream-away` 时 `.dream-canvas` 淡出到 `opacity: 0`。维护点：
+  - **结尾与页脚（用户已确认全首页铺满）**：`#chapter-ending`（`.home-ending`）的背景在 `body.dream-webgl` 下改为透明，让夜空铺满结尾；彩虹 / 山丘景带等 DOM 装饰保留在天空之上；`.site-footer` 保持现有薄荷 → 暖纸底的不透明渐变（页脚可读性优先），在 `.home-ending` 底部加一层向页脚首色过渡的渐变（如向 `#A9EFD6` 衔接的过渡层），保证从夜空到页脚的交接自然。降级态（无 `.dream-webgl`）保留现有暮色渐变背景。
+  - **章节文字可读性**：直接压在天空上的文字（尤其是 `#chapter-diaries` 的标题/副句与各章节 `section-head`）必须加奶白纸幕或柔光托底——在 `body.dream-webgl` 下为 `.section-head` 增加半透明纸底（`rgba(255,251,245,.72~.86)` 的胶囊/羽化光斑或径向渐变），确保在晴昼/蜜暮/星夜任意时段下正文对比度 ≥ 4.5:1、大标题 ≥ 3:1；卡片（`.pola`、`.mile-card`、`.badge`、日记卡等）本身是奶白不透明纸底，保持不动。实现时用截图与对比度校验最暗星夜时段。
+- **显示范围**：WebGL 天空在登录页与**整个首页滚动过程**透出；其他应用视图保留现有纸底（`body.dream-away` 时 `.dream-canvas` 淡出到 `opacity: 0`）。维护点：
   - `app.js switchView()`：`view === "home"` 时移除 `.dream-away`，否则添加；
   - `showLogin()`：移除 `.dream-away`；`showApp()`：若当前 view 非 home 则添加；
   - 初始状态由首次 `showLogin` / `showApp` / `switchView` 决定，`boot()` 时若尚未加类，默认无 `.dream-away`（登录页可见）。
@@ -126,17 +129,19 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 | p | 时段 | top | mid | bottom | glow |
 |---|---|---|---|---|---|
 | 0.00 | 晨曦 | `#FFE9D6` | `#FFE3F0` | `#FFF6E0` | `#FFF3C4` |
-| 0.30 | 晴昼 | `#BFE9FF` | `#FFE3F0` | `#FFF3D6` | `#FFF6D8` |
-| 0.65 | 蜜暮 | `#B8B4F2` | `#FFC9D6` | `#FFE0B8` | `#FFD3A1` |
-| 1.00 | 星夜 | `#2E2A5E` | `#5B4B9A` | `#8A6FB8` | `#FFE9B0` |
+| 0.20 | 晴昼 | `#BFE9FF` | `#FFE3F0` | `#FFF3D6` | `#FFF6D8` |
+| 0.50 | 蜜暮 | `#B8B4F2` | `#FFC9D6` | `#FFE0B8` | `#FFD3A1` |
+| 0.76 | 星夜 | `#3A3470` | `#6A57A8` | `#A98BC8` | `#FFE9B0` |
+| 1.00 | 深星夜 | `#2E2A5E` | `#5B4B9A` | `#8A6FB8` | `#FFE9B0` |
 
-- p=0.30 的晴昼等于当前 Hero 渐变，保证视觉延续。
+- 进度按**首页整页滚动高度**计；星夜（0.76）提前到来，保证滚到 `#chapter-ending` 时已是星夜/深星夜，夜空一直铺到页脚前。
+- p=0.20 的晴昼等于当前 Hero 渐变，保证视觉延续。
 - 插值在 sRGB 空间线性插值即可；`paletteAt(p)` 返回 `{ top, mid, bottom, glow }`，每色为 `[r,g,b]`（0..255 整数或 0..1 浮点，全模块统一一种即可，测试按实现约定）。越界 `p` 先 clamp。
 
 #### 滚动进度来源
 
 - 定义首页滚动进度 `p = clamp(scrollTop / (scrollHeight - viewportHeight), 0, 1)`。
-- 仅 `view-home` 且无 `.dream-away` 时跟随滚动；其他视图锁定晴昼偏亮（p ≈ 0.28）；登录页固定 p = 0.18（晨曦偏晴）。
+- 仅 `view-home` 且无 `.dream-away` 时跟随滚动；其他视图锁定晴昼偏亮（p ≈ 0.20）；登录页固定 p = 0.10（晨曦偏晴）。
 - 由 app.js 在首页挂一个 ScrollTrigger（或 rAF 读取滚动）调用 `FootprintsDream.setProgress(p)`；`dream.js` 内部对 progress 再做平滑（lerp）后进 shader，避免抖动。
 - 滚动回顶部自然回到晨曦/晴昼；离开首页 `dream-away` 淡出，返回首页淡入并重新同步当前进度。
 
@@ -193,11 +198,11 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 
 #### ScrollTrigger Pin 滚动叙事（仅桌面）
 
-- **成长脚印章节 `#chapter-milestones`**：在 `gsap.matchMedia()` 的 `(min-width: 900px) and (pointer: fine)` 且 `!reduced()` 且里程碑卡片数 ≥ 2 时创建 pin 时间线：
-  - `pin: section`，`start: "top top"`（或视觉合适的 `top top+=...`），`end: "+=120%"`，`scrub: 0.8`，`anticipatePin: 1`；
-  - 章节内的小路 path 用 DrawSVG 0% → 100% 随滚动描画；里程碑卡片按序 `opacity / y / rotation` 归位，末尾「下一次第一次」节点最后出现，节点处星光小爆闪一次（复用 `sparkleBurst` 或轻量版）；
-  - 卡片 ≤ 1 或移动端 / 减弱动效：完全走现有 reveal，不 pin，不建 pin 时间线。
-  - 实现需确认 `.chapter-milestones` 现有 CSS 背景/间距在 pin spacer 下不异常；pin 触发器和 `killAll()` 清理正常。
+- **成长脚印章节 `#chapter-milestones`（用户已确认「做 pin + 全屏舞台」）**：在 `gsap.matchMedia()` 的 `(min-width: 900px) and (pointer: fine)` 且 `!reduced()` 且里程碑卡片数 ≥ 2 时创建 pin 时间线：
+  - **全屏舞台衬底（已授权改造该章节）**：pin 生效时为该章节加状态类（如 ScrollTrigger `toggleClass: "is-pinned-stage"` 或 `onToggle` 维护）。`.is-pinned-stage` 下章节占满视口高度（`min-height: 100svh`，内容在舞台内垂直居中/排布），并铺一层**不透明绘本纸幕背景**（奶白/奶油纸底 + 现有 blush/lavender 粉彩柔光 + 极淡纸纹，如「翻开新的一页纸」），左右全幅铺满 `100vw`；同时给该章节设置 `z-index` 高于后续章节（如 `z-index: 5`）并形成独立层叠上下文，保证 pin 期间后面的 `#chapter-badges` 不会从卡片上穿插过去，而是等 pin 结束后再滚入。舞台外观需与现有「云上童话绘本」风格一致，具体底色/光晕可由实现者调优，但必须不透明（挡住舞台内的天空）且对比度达标。
+  - **时间线**：`pin: section`，`start: "top top"`，`end: "+=120%"`（视舞台内容量可调），`scrub: 0.8`，`anticipatePin: 1`；章节内小路 path 用 DrawSVG 0% → 100% 随滚动描画；里程碑卡片按序 `opacity / y / rotation` 归位，末尾「下一次第一次」节点最后出现并星光小爆闪一次（复用 `sparkleBurst` 或轻量版）；舞台内卡片数量过多超出视口时，实现者可将卡片排布/入场改为两列紧凑布局或分阶段平移，避免裁切。
+  - 卡片 ≤ 1 或移动端 / 减弱动效：完全走现有 reveal，不加 `.is-pinned-stage`，不 pin，不建 pin 时间线（天空照常透出，章节保持现有透明版式）。
+  - 实现需确认 pin spacer、`.is-pinned-stage` 高度/背景与 `killAll()` 清理正常；退出 pin 后状态类移除、章节恢复正常高度与背景。
 - **照片墙滚动速度微倾斜**（可调 polish）：桌面 fine pointer 下对 `.wall-col .pola`：ScrollTrigger `onUpdate` 用 `self.getVelocity()` 映射为 `skewY(±2.5deg)` 与 `scaleY(1 ± 0.02)`，`gsap.quickTo` 平滑归零；移动端 / 减弱动效关闭。若实测卡顿或观感突兀，实现者可移除并记录。
 - 其余章节沿用现有 `data-reveal` / `data-reveal-group` / `data-parallax` / `data-float` / `data-countup`，不重复接管。
 
@@ -235,7 +240,7 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 ### 6.5 CSS 组织与视觉细节
 
 - **新增 `css/motion.css`** 承载：`.dream-canvas` 层级与显隐、`.dream-webgl` 下登录/首页透明背景、`body.dream-away` 淡出、FLIP 克隆样式、`.dock-pill`、拍立得 3D tilt 与光泽（`--glare-x/--glare-y`）、SplitText 分片通用样式、Lenis 辅助规则也可放这里或 base.css（二选一，全项目一致）、磁吸按钮无需专属样式。
-- 修改现有样式要克制且带限定：`home.css`（`.chapter-hero` 的透明规则只写在 `body.dream-webgl` 下；`.pola-btn:hover` 在 `body.has-tilt` 下让位给 GSAP）、`shell.css`（`.login-view` 透明规则同 `body.dream-webgl`；dock pill 样式）、`views.css`（如需标题 split 换行修正）。不得全局改动影响现有降级态。
+- 修改现有样式要克制且带限定：`home.css`（`.chapter-hero` / `.home-ending` 的透明规则、页脚衔接渐变与章节标题纸幕只写在 `body.dream-webgl` 下；`.pola-btn:hover` 在 `body.has-tilt` 下让位给 GSAP；`#chapter-milestones.is-pinned-stage` 舞台背景与层级）、`shell.css`（`.login-view` 透明规则同 `body.dream-webgl`；dock pill 样式）、`views.css`（如需标题 split 换行修正）。不得全局改动影响现有降级态。
 - 保持所有设计令牌、字体、插画不动；不新增外部字体/图片。
 - 移动端（≤720px）：Dream 渲染缩放 0.6 + 粒子 70；tilt/磁吸/pin/速度倾斜全部禁用；Lenis `syncTouch: false`；FLIP 观片器可简化为缩放淡入（避免飞行遮挡小屏）。
 - `@media (prefers-reduced-motion: reduce)`：不初始化 Dream、不创建 Lenis、所有新增 JS 动效跳过；现有 CSS 动效关闭规则沿用并补充新增动画名。
@@ -263,13 +268,15 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 - SplitText 使用 `aria: "auto"`，保证读屏仍读出完整标题；Heading 语义标签不变。
 - 键盘路径不受任何影响：Tab/Enter/Esc/方向键、`:focus-visible` 样式保留；tilt/磁吸仅 fine pointer 且只写 transform。
 - reduced-motion：全部新增动效禁用且内容直接终态。
-- 对比度：星夜 mood 只出现在首页底部，正文都在纸底卡片上，不受影响；WebGL 层在文字下方且低对比（不叠在正文上）。实现时用截图验证首屏副标题、按钮在动态天空上的可读性。
+- 对比度：星夜/深星夜 mood 覆盖首页下半段与结尾；卡片与日记内容本身是奶白纸底，直接压在天空上的章节标题区必须加纸幕/柔光托底（见 6.1），正文对比度 ≥ 4.5:1、大标题 ≥ 3:1。实现时用截图验证首屏副标题、按钮以及 `#chapter-diaries` 等在蜜暮/星夜下的可读性。
 
 ### 6.8 测试计划
 
+**回归基线**：仓库没有维护中的「138 项验收」清单（只有 `tests/*.test.cjs` 单元测试与上一轮实施计划 Task 17 的走查文字；该走查仍提到已在 `bfe2bfe` 移除的导出功能，需忽略该条）。回归门禁 = 现有 `node --test` 全绿 + 本设计 §6.8 浏览器验证清单 + 上一轮实施计划 Task 17 走查项（剔除已删除的导出）。
+
 **Node 单元测试（新增 `tests/dream.test.cjs`，先写失败测试再实现）**
 - `scrollProgress`：`scrollTop=0` → 0；`scrollTop=max` → 1；越界 clamp；`scrollHeight <= viewportHeight`（max<=0）→ 0。
-- `paletteAt`：在 p=0 / 0.30 / 0.65 / 1 返回四个关键调色板（按实现约定比较 RGB）；中间值线性插值正确且分量不越界；输入 <0 / >1 clamp；返回结构含 `top/mid/bottom/glow`。
+- `paletteAt`：在 p=0 / 0.20 / 0.50 / 0.76 / 1 返回五个关键调色板（按实现约定比较 RGB）；中间值线性插值正确且分量不越界；输入 <0 / >1 clamp；返回结构含 `top/mid/bottom/glow`。
 - `particleBudget`：桌面 160、移动 70、低配减半；极端/零尺寸不崩溃并返回合理下限。
 - `dprCap`：`1 → 1`、`2 → 1.5`、`1.25 → 1.25`、非法值有兜底。
 - `renderScale`：移动 0.6、桌面 0.8（按传入 width/mobile 规则）。
@@ -280,15 +287,15 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 - 若 motion.js 导出可测的纯配置/常量（如缓动名称、能力检查逻辑），覆盖之；`index.html` 解析验证新增 CDN 标签存在、版本固定（`gsap@3.13.0` 插件、`lenis@1.3.32`）、script 加载顺序在 `app.js` 之前；保持项目既有「不使用 innerHTML / emoji」约束。
 
 **浏览器手工验证清单（`python -m http.server 4173 --directory C:/footprints`，headless Chrome CDP + 人工目检）**
-1. `?demo=1` 首页：WebGL 天空渲染（canvas 有绘制内容、控制台无报错）；向下滚动天空由晴昼 → 蜜暮 → 星夜；回顶恢复；云层/星屑运动；指针移动有视差与散开；`body.dream-webgl` 生效且 hero 背景透明。
-2. 无参数登录页：WebGL 天空可见、登录卡可读可操作；模拟 reduced-motion 时无 canvas、渐变兜底、无 rAF 循环。
-3. 首页：Hero 名字逐字入场 + 下划线描画；章节标题逐字浮现；桌面宽屏里程碑 pin、路径随滚动描画、卡片依序；390×844 移动视口不 pin、正常 reveal。
+1. `?demo=1` 首页：WebGL 天空渲染（canvas 有绘制内容、控制台无报错）；天空贯穿整条首页（Hero → 照片墙 → 里程碑舞台外 → 徽章 → 睡前故事 → 结尾），滚动经历 晨曦 → 晴昼（p≈0.20）→ 蜜暮（p≈0.50）→ 星夜（p≈0.76）→ 深星夜（p=1）；结尾章节透明融入夜空、页脚过渡自然；回顶恢复；云层/星屑运动；指针移动有视差与散开；`body.dream-webgl` 生效且 hero / 结尾背景透明；各章节标题在晴昼/蜜暮/星夜下对比度达标。
+2. 无参数登录页：WebGL 天空可见（晨曦偏晴 p=0.10）、登录卡可读可操作；模拟 reduced-motion 时无 canvas、渐变兜底、无 rAF 循环。
+3. 首页：Hero 名字逐字入场 + 下划线描画；章节标题逐字浮现；桌面宽屏里程碑 pin 舞台（不透明纸幕衬底挡住后续章节，路径随滚动描画、卡片依序、结束释放后 `#chapter-badges` 正常滚入）；390×844 移动视口不 pin、无舞台类、正常 reveal。
 4. 拍立得：hover 3D 倾斜 + 光泽跟随、离开归位；键盘 Tab/Enter 仍能开观片器且焦点样式可见；磁吸主按钮 hover 偏移/回弹。
 5. 观片器：缩略图 → 全屏飞入、关闭飞回（触发按钮不在时淡出）；左右切换 / Esc / 焦点恢复 / 删除 / 滑动正常；打开时背景锁定滚动，关闭恢复。
 6. 相册月份筛选：卡片 FLIP 平滑重排、无残影/错位/滚动异常；Dock pill 随视图切换滑动且与激活按钮对齐；窗口 resize 后重新对齐。
-7. 视图切换：天空淡出、纸底恢复、返回首页淡入；`?demo=1&empty=1` 空状态全部正常（无 pin 卡死、无卡片时跳过 FLIP）。
+7. 视图切换：天空淡出、纸底恢复、返回首页淡入并同步当前天空时段；`?demo=1&empty=1` 空状态全部正常（无 pin 卡死、无卡片时跳过 FLIP）。
 8. 性能与清理：反复切视图 / 月份 / 开关观片器后 DOM 无残留克隆、监听无增长、内存稳定；页面隐藏（切后台）时 rAF 停止；移动视口帧率流畅。
-9. 回归：现有 138 项验收覆盖的功能（登录/上传/压缩/观片器/时间轴/相册/日记/设置/导出/改密/退出/演示模式/空状态/键盘/焦点/响应式）全部通过；`node --test` 全绿。
+9. 回归：按上方「回归基线」——`node --test` 全绿；上一轮 Task 17 走查项（登录/上传/压缩/观片器/时间轴/相册/日记/设置/改密/退出/演示模式/空状态/键盘/焦点/响应式，剔除已删除的导出）全部通过；本清单无失败项。
 
 ## 7. 留给实现者决定的部分
 
@@ -306,8 +313,9 @@ footprints 已完成「云上童话绘本」视觉重设计（登录、时间轴
 
 1. **不引 Three.js**，用原生 WebGL2 + GLSL 自写 `js/dream.js`（原因见 6.0）。
 2. **平滑滚动用 Lenis 而非 ScrollSmoother**：不改变 DOM 包裹结构，fixed 元素与现有浮层零风险，且与 ScrollTrigger 原生兼容。
-3. **WebGL 层只在登录页 + 首页透出**，其他视图保持现有纸底（保护可读性，不改现有视觉基调）。
-4. **SplitText 只用于标题**（Hero 宝宝名、章节/视图标题），不做段落逐行；中文按 char。
-5. **tilt 统一由 GSAP 在 `.pola-btn` 上驱动**，`body.has-tilt` 时禁用原 CSS `:hover` transform，`:focus-visible` 仍走 CSS。
-6. **观片器 FLIP / 相册 FLIP / pin / 速度倾斜 / 磁吸 / tilt 全部只在非 reduced-motion 且能力可用时生效**，失败自动回落现有体验。
-7. **WebGL 降级态 = 现有静态渐变**（`body.dream-webgl` 只在成功初始化后添加），保证零风险渐进增强。
+3. **WebGL 层铺满整个首页长卷**（已确认），其他应用视图保持现有纸底（保护可读性与导航切换节奏）；结尾透明融入夜空，页脚保持纸底衔接。
+4. **桌面端里程碑章节做 pin + 不透明全屏舞台衬底**（已确认）；移动端与减弱动效不 pin，保持现有透明版式。
+5. **SplitText 只用于标题**（Hero 宝宝名、章节/视图标题），不做段落逐行；中文按 char。
+6. **tilt 统一由 GSAP 在 `.pola-btn` 上驱动**，`body.has-tilt` 时禁用原 CSS `:hover` transform，`:focus-visible` 仍走 CSS。
+7. **观片器 FLIP / 相册 FLIP / pin / 速度倾斜 / 磁吸 / tilt 全部只在非 reduced-motion 且能力可用时生效**，失败自动回落现有体验。
+8. **WebGL 降级态 = 现有静态渐变**（`body.dream-webgl` 只在成功初始化后添加），保证零风险渐进增强。
