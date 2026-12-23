@@ -19,6 +19,11 @@
   var dreamEasesCreated = false;
   var lenisInstance = null;
   var splitInstances = [];
+  /* 自定义清理回调：pin 舞台的 matchMedia revert、速度倾斜的 timer / clearProps 等；
+     killAll() 逐个执行后清空，后续模块可继续 push */
+  var cleanups = [];
+  /* 桌面精细指针：里程碑 pin 舞台与照片墙速度倾斜只在桌面端启用 */
+  var FINE_DESKTOP_MQ = "(min-width: 900px) and (pointer: fine)";
 
   /* 滚动揭示风格：rise 为默认上浮；sticker 为贴纸斜落；
      slideLeft / slideRight 为侧向柔入；pop 为弹性盖章 */
@@ -129,9 +134,20 @@
     return list.filter(function (el) { return !!(el && el.nodeType === 1); });
   }
 
+  function matchesFineDesktop() {
+    try {
+      return !!(root.matchMedia && root.matchMedia(FINE_DESKTOP_MQ).matches);
+    } catch (error) {
+      return false;
+    }
+  }
+
   /* 结束全部 ScrollTrigger 与全局 tween（视图切换 / 重新渲染前调用）；
-     随后 revert 全部 SplitText 实例（还原原始文本节点），元素可能已随
-     重渲染移除，逐个 try/catch 保护。不停止 Dream 层与 Lenis。 */
+     随后执行并清空登记的自定义清理（matchMedia revert 负责卸下 pin-spacer /
+     舞台类、清掉速度倾斜的 timer 与 inline 残留），再 revert 全部 SplitText
+     实例（还原原始文本节点），元素可能已随重渲染移除，逐个 try/catch 保护。
+     自定义清理不依赖 GSAP 可用（无 GSAP 时也要清 timer / inline 残留）。
+     不停止 Dream 层与 Lenis。 */
   function killAll() {
     if (hasGsap()) {
       var g = gsapRef();
@@ -148,6 +164,13 @@
         });
       }
     }
+    var pendingCleanups = cleanups;
+    cleanups = [];
+    pendingCleanups.forEach(function (cleanup) {
+      try {
+        if (typeof cleanup === "function") cleanup();
+      } catch (error) { /* 忽略单个清理异常 */ }
+    });
     splitInstances.forEach(function (instance) {
       try {
         if (instance && typeof instance.revert === "function") instance.revert();
@@ -618,6 +641,180 @@
     dream.setProgress(0);
   }
 
+  /* ── 里程碑 pin 舞台：桌面 fine pointer 且 ≥2 张卡片时，把「成长的脚印」
+     章节钉住约一屏多，随滚动平移小路容器并描画小路、卡片依次归位、末尾
+     节点最后出现。返回 true 表示当前环境已由 pin 接管（调用方跳过章节内
+     的通用 reveal / 描画）；任何守卫不满足时返回 false，元素保持默认可见，
+     通用 reveal 照常接管。初始隐藏态只在 setup() 内由时间线建立，绝不在
+     !ready() / 不匹配屏幕时预先隐藏。 ── */
+  function milestonesStory(rootEl) {
+    if (!rootEl || !ready() || !hasDrawSvg()) return false;
+    var g = gsapRef();
+    if (!g || typeof g.matchMedia !== "function" || typeof g.timeline !== "function") return false;
+    if (root.matchMedia && !matchesFineDesktop()) return false;
+    var section = rootEl.querySelector("#chapter-milestones") || (rootEl.id === "chapter-milestones" ? rootEl : null);
+    if (!section) return false;
+    var cards = section.querySelectorAll(".mile-card");
+    if (!cards || cards.length < 2) return false;
+    var wrap = section.querySelector(".mile-path-wrap");
+    var head = section.querySelector(".section-head");
+    var path = section.querySelector(".mile-path-line");
+    var next = section.querySelector(".mile-next");
+    var mm = g.matchMedia();
+    var active = false;
+
+    /* 底部固定 dock（约 62px 高 + 14px 底距）会盖住舞台末尾的「下一次第一次」
+       节点与按钮；量出它占用的高度 + 14px 呼吸位，让平移终点停在 dock 上方 */
+    function dockClearance() {
+      var doc = root.document;
+      var dock = doc && typeof doc.querySelector === "function" ? doc.querySelector(".dock") : null;
+      if (!dock || typeof dock.getBoundingClientRect !== "function") return 0;
+      var rect = dock.getBoundingClientRect();
+      if (!rect || !rect.height) return 0;
+      var cs = typeof root.getComputedStyle === "function" ? root.getComputedStyle(dock) : null;
+      var bottom = cs ? parseFloat(cs.bottom) || 0 : 0;
+      return Math.ceil(rect.height + bottom + 14);
+    }
+
+    /* 小路容器高于「视口 - 标题 - 顶栏让位(88) - 24px 顶部呼吸位 - dock 让位」的
+       部分，就是舞台内需要向上平移的距离。STAGE_HEAD_TOP 对应 css/motion.css 中
+       .is-pinned-stage .section-head 的 margin-top（让出固定顶栏）；用常量参与公式
+       保证 measureShift() 在 pin 内 / pin 外求值结果一致（margin 不计入 offsetHeight） */
+    var STAGE_HEAD_TOP = 88;
+    function measureShift() {
+      if (!wrap || !head) return 0;
+      var vh = root.innerHeight || 0;
+      return Math.max(0, wrap.offsetHeight - (vh - head.offsetHeight - STAGE_HEAD_TOP - 24 - dockClearance()));
+    }
+
+    function setup() {
+      /* 文档流里把章节压到约一屏高（CSS .has-mile-stage）：pin 释放后下一章
+         紧接滚入，不留下「平移轨道全高」的空白；pin 前卡片本就在时间线起点
+         （不可见），超出部分由 overflow: clip 裁掉 */
+      try {
+        if (section.classList) section.classList.add("has-mile-stage");
+      } catch (error) { /* 忽略 */ }
+      var tl = g.timeline({
+        scrollTrigger: {
+          trigger: section,
+          pin: true,
+          start: "top top",
+          end: function () { return "+=" + Math.max(root.innerHeight * 1.2, measureShift() * 1.1); },
+          invalidateOnRefresh: true,
+          scrub: 0.8,
+          anticipatePin: 1,
+          toggleClass: "is-pinned-stage"
+        }
+      });
+      if (wrap) {
+        tl.fromTo(wrap, { y: 0 }, {
+          y: function () { return -measureShift(); },
+          ease: "none",
+          duration: 0.7
+        }, 0.25);
+      }
+      if (path) {
+        tl.fromTo(path, { drawSVG: "0%" }, {
+          drawSVG: "100%",
+          ease: "none",
+          duration: 0.9
+        }, 0);
+      }
+      tl.from(cards, {
+        opacity: 0,
+        y: 44,
+        rotation: function (i) { return i % 2 ? 5 : -5; },
+        stagger: 0.12,
+        duration: 0.45,
+        ease: "back.out(1.45)"
+      }, 0.08);
+      if (next) {
+        tl.fromTo(next, { opacity: 0, y: 26, scale: 0.9 }, {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.25,
+          ease: "back.out(1.45)"
+        }, 0.75);
+      }
+      active = true;
+      return teardown;
+    }
+
+    function teardown() {
+      try {
+        if (section.classList) section.classList.remove("has-mile-stage");
+      } catch (error) { /* 元素可能已被重渲染移除 */ }
+    }
+
+    /* 匹配桌面屏时 mm.add 会同步执行 setup（active 立即变 true）；
+       revert 卸下 pin / 舞台类 / has-mile-stage（媒体查询失效时 GSAP 也会调用 teardown） */
+    mm.add(FINE_DESKTOP_MQ, setup);
+    cleanups.push(function () {
+      try { mm.revert(); } catch (error) { /* 忽略 */ }
+      teardown();
+    });
+    return active;
+  }
+
+  /* 照片墙速度微倾斜：桌面 fine pointer 下，把照片墙滚动速度映射为
+     .wall-col .pola 的 skewY(±2.5deg) 与 scaleY(1 ± 0.02)，停止 90ms 后
+     弹性回正。移动端 / reduced-motion / 无 .wall-grid 或无照片时完全不生效。 */
+  function wallSkew(rootEl) {
+    if (!ready() || !rootEl) return;
+    var g = gsapRef();
+    var ST = scrollRef();
+    if (!g || typeof g.matchMedia !== "function" || typeof g.to !== "function") return;
+    if (!ST || typeof ST.create !== "function") return;
+    if (root.matchMedia && !matchesFineDesktop()) return;
+    var wallGrid = rootEl.querySelector(".wall-grid");
+    if (!wallGrid) return;
+    var els = rootEl.querySelectorAll(".wall-col .pola");
+    if (!els || !els.length) return;
+
+    var mm = g.matchMedia();
+    var timer = null;
+
+    function settle() {
+      timer = null;
+      try {
+        g.to(els, { skewY: 0, scaleY: 1, duration: 0.6, ease: "power3.out", overwrite: true });
+      } catch (error) { /* 忽略 */ }
+    }
+
+    mm.add(FINE_DESKTOP_MQ, function () {
+      var st = ST.create({
+        trigger: wallGrid,
+        start: "top bottom",
+        end: "bottom top",
+        onUpdate: function (self) {
+          var v = Math.max(-1, Math.min(1, self.getVelocity() / 2500));
+          g.to(els, {
+            skewY: v * 2.5,
+            scaleY: 1 + Math.abs(v) * 0.02,
+            duration: 0.15,
+            ease: "power2.out",
+            overwrite: true
+          });
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(settle, 90);
+        }
+      });
+      return function () {
+        if (timer) { clearTimeout(timer); timer = null; }
+        try { st.kill(); } catch (error) { /* 忽略 */ }
+      };
+    });
+
+    cleanups.push(function () {
+      if (timer) { clearTimeout(timer); timer = null; }
+      try { mm.revert(); } catch (error) { /* 忽略 */ }
+      try {
+        if (typeof g.set === "function") g.set(els, { clearProps: "transform" });
+      } catch (error) { /* 忽略 */ }
+    });
+  }
+
   root.FootprintsMotion = {
     reduced: reduced,
     ready: ready,
@@ -633,6 +830,8 @@
     scrollToTop: scrollToTop,
     heroIntro: heroIntro,
     bindDreamScroll: bindDreamScroll,
+    milestonesStory: milestonesStory,
+    wallSkew: wallSkew,
     reveal: reveal,
     splitReveal: splitReveal,
     parallax: parallax,

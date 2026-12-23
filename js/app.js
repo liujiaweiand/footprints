@@ -569,10 +569,20 @@
     if (!window.FootprintsMotion) return;
     if (typeof M.heroIntro === "function") M.heroIntro(root);
     if (typeof M.bindDreamScroll === "function") M.bindDreamScroll(root);
+    /* 里程碑 pin 舞台先接管：返回 true 时章节内（#chapter-milestones）的
+       reveal 组 / data-reveal / 小路描画全部交给 pin 时间线，跳过通用循环；
+       未接管（移动端 / reduced-motion / 卡片 < 2 / 无 DrawSVG）时照常走 reveal */
+    var pinned = !!(M && typeof M.milestonesStory === "function" && M.milestonesStory(root));
+    if (M && typeof M.wallSkew === "function") M.wallSkew(root);
+    function inPinnedStage(el) {
+      return !!(pinned && el && el.closest && el.closest("#chapter-milestones"));
+    }
     root.querySelectorAll("[data-reveal-group]").forEach(function (g) {
+      if (inPinnedStage(g)) return;
       M.reveal(g.children, { style: g.getAttribute("data-reveal-group") || "rise" });
     });
     root.querySelectorAll("[data-reveal]").forEach(function (el) {
+      if (inPinnedStage(el)) return;
       M.reveal([el], { style: el.getAttribute("data-reveal") || "rise" });
     });
     root.querySelectorAll("[data-float]").forEach(function (el) { M.float(el, { y: Number(el.dataset.float) || 8, delay: Math.random() * -3 }); });
@@ -581,7 +591,10 @@
     if (typeof M.splitReveal === "function") {
       root.querySelectorAll("[data-split]").forEach(function (h) { M.splitReveal(h); });
     }
-    root.querySelectorAll("path[data-draw-path], line[data-draw-path]").forEach(function (p) { M.drawPath(p); });
+    root.querySelectorAll("path[data-draw-path], line[data-draw-path]").forEach(function (p) {
+      if (inPinnedStage(p)) return;
+      M.drawPath(p);
+    });
   }
 
   function renderHomeView() {

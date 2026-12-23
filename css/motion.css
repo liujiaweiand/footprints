@@ -75,3 +75,75 @@ body.dream-webgl .home-ending .ending-main {
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-stopped { overflow: hidden; }
+
+/* ── pin 故事激活态（桌面端由 motion.js 挂上 has-mile-stage，移动端 / 减弱动效
+   不挂）：文档流里把章节压到约一屏高（100svh + 48px）。pin 释放后「成长徽章」
+   紧接滚入，不留下平移轨道全高的大片空白；pin 前卡片处于时间线起点（不可见），
+   超出部分由 overflow: clip 裁掉，不会提前占据 / 拦截后面章节 ── */
+#chapter-milestones.has-mile-stage {
+  height: calc(100svh + 48px);
+  min-height: 560px;
+  overflow: clip;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Task 5 — 里程碑 pin 舞台（仅 .is-pinned-stage 状态生效）
+   pin 期间 ScrollTrigger 会给章节写 inline position:fixed 与章节原始宽高；
+   这里用 !important 把舞台改写成整屏宽 × 100svh 的不透明纸幕，保证左右
+   全幅铺满（挡住天空与后文章节）、用 overflow: hidden 裁掉向上平移中的
+   内容。离开 pin 后类名被移除，章节立即回到 home.css 的透明版式。
+   顶部 24px 内边距 + 标题 margin-bottom: 0 与 motion.js 的 measureShift
+   公式（wrap 底部在平移结束时恰好对齐视口底部）配套。
+   ═══════════════════════════════════════════════════════════════ */
+#chapter-milestones.is-pinned-stage {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  z-index: 5;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100svh !important;
+  max-height: none !important;
+  min-height: 560px;
+  margin: 0 !important;
+  padding: 24px clamp(16px, 4vw, 48px) 0 !important;
+  overflow: hidden;
+  background: linear-gradient(180deg, #FFFBF5 0%, #FFF4E6 46%, #FFE9F2 100%);
+  box-shadow: 0 24px 60px rgba(90, 70, 140, .18);
+}
+
+/* 粉彩柔光：沿用 home.css 的全幅 ::before 几何（居中 100vw 全高、z-index 0
+   位于内容之下），只把光晕加浓，叠在不透明纸底之上 */
+#chapter-milestones.is-pinned-stage::before {
+  background:
+    radial-gradient(46% 34% at 50% 14%, rgba(255, 224, 236, .8) 0%, rgba(255, 224, 236, 0) 100%),
+    radial-gradient(44% 34% at 88% 76%, rgba(195, 185, 255, .55) 0%, rgba(195, 185, 255, 0) 100%),
+    radial-gradient(40% 32% at 8% 84%, rgba(255, 233, 196, .55) 0%, rgba(255, 233, 196, 0) 100%);
+}
+
+/* 舞台是整屏宽，但内容列宽度必须与未 pin 时一致（= 1180 - 两侧内边距），
+   否则卡片宽度 / 换行变化会让 buildMilePath 按旧布局算出的 SVG 小路与卡片错位 */
+#chapter-milestones.is-pinned-stage > .section-head,
+#chapter-milestones.is-pinned-stage > .mile-path-wrap {
+  width: 100%;
+  max-width: calc(1180px - 2 * clamp(16px, 4vw, 48px));
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* 标题：24px 舞台顶距 + 88px 上外边距 = 112px，与未 pin 时 .home-section 的顶部
+   留白一致（标题在 pin 开始 / 结束瞬间不跳动），同时让出约 76px 高的固定顶栏；
+   用 margin-top 而非 padding-top，使 head.offsetHeight 在 pin 内外一致（motion.js
+   的 measureShift 常量 STAGE_HEAD_TOP = 88 与之对应）。
+   margin-bottom: 0 与 measureShift 公式配套（wrap 在平移结束时对齐视口底部）；
+   z-index 2 让标题压在向上平移的卡片与小路之上 */
+#chapter-milestones.is-pinned-stage .section-head {
+  position: relative;
+  z-index: 2;
+  margin-top: 88px;
+  margin-bottom: 0;
+}
+
+#chapter-milestones.is-pinned-stage .mile-path-wrap {
+  will-change: transform;
+}
