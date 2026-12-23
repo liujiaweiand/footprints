@@ -363,10 +363,12 @@ textarea {
   position: absolute;
   top: 50%;
   right: 6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 40px;
   height: 40px;
-  display: grid;
-  place-items: center;
   padding: 0;
   border: 0;
   border-radius: 12px;
@@ -388,8 +390,26 @@ textarea {
 }
 
 .password-toggle svg {
-  width: 21px;
-  height: 21px;
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke: #7A6E96;
+}
+
+.password-toggle:hover svg {
+  stroke: #6C5AA8;
+}
+
+.password-toggle .ico-eye-off {
+  display: none;
+}
+
+.password-toggle[aria-pressed="true"] .ico-eye {
+  display: none;
+}
+
+.password-toggle[aria-pressed="true"] .ico-eye-off {
   display: block;
 }
 

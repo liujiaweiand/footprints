@@ -1304,8 +1304,16 @@ body.overlay-open {
   left: 18px;
 }
 
+.lb-delete svg {
+  stroke: #43365C;
+}
+
 .lb-delete:hover {
   color: #C2478C;
+}
+
+.lb-delete:hover svg {
+  stroke: #C2478C;
 }
 
 .lb-nav {

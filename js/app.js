@@ -182,14 +182,12 @@
     ));
   }
 
-  /* 密码框显示 / 隐藏切换：输入类型、图标与无障碍标签同步更新 */
+  /* 密码框显示 / 隐藏切换：输入类型与无障碍标签同步更新（图标由 aria-pressed 驱动） */
   function setPasswordVisible(input, button, visible) {
     if (!input || !button) return;
     input.type = visible ? "text" : "password";
     button.setAttribute("aria-label", visible ? "隐藏密码" : "显示密码");
     button.setAttribute("aria-pressed", visible ? "true" : "false");
-    var use = button.querySelector("use");
-    if (use) use.setAttribute("href", visible ? "#eye-off" : "#eye");
   }
 
   function hideAllPasswords() {

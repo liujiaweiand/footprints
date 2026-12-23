@@ -100,6 +100,8 @@ npx serve -l 4173 .
 
 > 注意：云端数据面会校验 `publishableKey` 与 Origin。若把站点另挂到 `footprints.imliujw.top` 而未在应用侧登记该域名，请求会被拒绝。因此域名只做跳转入口，站点本体运行在 WorkBuddy 分配域名上。
 
+> 手机浏览器可能缓存旧版 CSS / JS（导致按钮样式或图标错位）。每次发布前请递增 `index.html` 中本地 `css/*.css`、`js/*.js` 与 `cloud-config.js` 的 `?v=...` 版本号，强制客户端拉取新资源。
+
 ## 分支与日常更新流程
 
 同一个仓库 `liujiaweiand/footprints` 分成两条分支：
