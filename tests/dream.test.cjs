@@ -70,3 +70,9 @@ test("renderScale picks mobile 0.6 / desktop 0.8", () => {
   assert.equal(dream.renderScale(390), 0.6);
   assert.equal(dream.renderScale(1440), 0.8);
 });
+
+test("runtime API is safe in Node without DOM", () => {
+  assert.equal(dream.init(), false);
+  assert.equal(dream.isActive(), false);
+  assert.equal(dream.quality(), null);
+});

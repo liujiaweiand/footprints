@@ -27,6 +27,16 @@
 
   function $(id) { return document.getElementById(id); }
 
+  /* 梦境天空层：脚本未加载 / 未初始化时静默跳过 */
+  function dreamSetProgress(p) {
+    var dream = window.FootprintsDream;
+    if (dream && typeof dream.setProgress === "function") dream.setProgress(p);
+  }
+
+  function setDreamAway(away) {
+    if (document.body) document.body.classList.toggle("dream-away", !!away);
+  }
+
   function safeStorage() {
     try {
       return window.localStorage || null;
@@ -229,6 +239,8 @@
     var loginView = $("loginView");
     if (shell) shell.classList.add("hidden");
     if (loginView) loginView.classList.remove("hidden");
+    setDreamAway(false);
+    dreamSetProgress(0.10);
     setAuthMode("login");
     if (message) notice($("loginNotice"), message, "error");
   }
@@ -248,12 +260,15 @@
     fillSettingsForm();
     notice($("profileNotice"), "");
     notice($("passwordNotice"), "");
+    setDreamAway(state.view !== "home");
     switchView("home");
   }
 
   function switchView(view) {
     if (VIEW_NAMES.indexOf(view) === -1) view = "home";
     state.view = view;
+    setDreamAway(view !== "home");
+    if (view !== "home") dreamSetProgress(0.20);
     if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
     VIEW_NAMES.forEach(function (name) {
       var section = $("view-" + name);
@@ -552,6 +567,7 @@
   function wireMotion(root) {
     if (!window.FootprintsMotion) return;
     if (typeof M.heroIntro === "function") M.heroIntro(root);
+    if (typeof M.bindDreamScroll === "function") M.bindDreamScroll(root);
     root.querySelectorAll("[data-reveal-group]").forEach(function (g) {
       M.reveal(g.children, { style: g.getAttribute("data-reveal-group") || "rise" });
     });
@@ -1406,6 +1422,7 @@
       renderFatal("云端组件未能加载，请检查网络后刷新页面。");
       return;
     }
+    if (window.FootprintsDream && typeof window.FootprintsDream.init === "function") window.FootprintsDream.init();
     bindEvents();
     restoreAuth().catch(function () {
       showLogin("加载失败，请检查网络后刷新重试。");

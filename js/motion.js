@@ -401,12 +401,30 @@
     });
   }
 
+  /* 首页整页滚动进度 → Dream 天空时段；由 killAll() 的 ScrollTrigger 清理一并回收 */
+  function bindDreamScroll(rootEl) {
+    if (!ready() || !rootEl || rootEl.nodeType !== 1 || rootEl.id !== "view-home") return;
+    var dream = root.FootprintsDream;
+    if (!dream || typeof dream.setProgress !== "function") return;
+    var ST = scrollRef();
+    if (!ST || typeof ST.create !== "function") return;
+    ST.create({
+      trigger: rootEl,
+      start: "top top",
+      end: "bottom bottom",
+      onUpdate: function (self) { dream.setProgress(self.progress); },
+      onRefresh: function (self) { dream.setProgress(self.progress); }
+    });
+    dream.setProgress(0);
+  }
+
   root.FootprintsMotion = {
     reduced: reduced,
     ready: ready,
     killAll: killAll,
     refresh: refresh,
     heroIntro: heroIntro,
+    bindDreamScroll: bindDreamScroll,
     reveal: reveal,
     parallax: parallax,
     float: float,
