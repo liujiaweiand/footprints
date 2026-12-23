@@ -1171,6 +1171,22 @@ body.overlay-open {
   }
 }
 
+/* ── 删除照片确认卡（层级高于观片器 #lightbox 的 52） ────────── */
+#deletePhotoBackdrop {
+  z-index: 54;
+}
+
+#deletePhotoBackdrop .overlay-card {
+  max-width: 420px;
+}
+
+#deletePhotoBackdrop .delete-photo-copy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+}
+
 /* ═══════════════════════════════════════════════════════════════
    观片器 Lightbox：模糊奶白/梅紫底 / 漂浮星点 / 奶白卡纸相框 / 说明卡
    显隐仍由 [data-overlay] + .open 控制；#lightbox 仅覆写外观与布局
@@ -1281,6 +1297,15 @@ body.overlay-open {
 .lb-close svg {
   width: 18px;
   height: 18px;
+}
+
+.lb-delete {
+  top: 16px;
+  left: 18px;
+}
+
+.lb-delete:hover {
+  color: #C2478C;
 }
 
 .lb-nav {
@@ -1516,6 +1541,11 @@ body.overlay-open {
   .lb-close {
     top: calc(9px + env(safe-area-inset-top));
     right: 12px;
+  }
+
+  .lb-delete {
+    top: calc(9px + env(safe-area-inset-top));
+    left: 12px;
   }
 
   .lb-nav {

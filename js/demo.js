@@ -26,6 +26,17 @@
     return "11111111-1111-4111-8111-1111111111" + hex;
   }
 
+  function thumbOf(id) {
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) return "";
+    var head = id.slice(0, 24);
+    var tail = id.slice(24);
+    var out = "";
+    for (var i = 0; i < tail.length; i += 1) {
+      out += (parseInt(tail.charAt(i), 16) ^ 5).toString(16);
+    }
+    return head + out;
+  }
+
   var SEED_MEDIA_IDS = [];
   for (var mediaIndex = 1; mediaIndex <= 16; mediaIndex += 1) SEED_MEDIA_IDS.push(seedMediaId(mediaIndex));
 
@@ -266,6 +277,7 @@
     var profile = isEmpty ? null : { baby_name: "团团", birth_date: "2025-12-01" };
     var records = isEmpty ? [] : buildSeedRecords();
     var uploads = new Map();
+    var deleted = new Set();
     var nextRecordId = 1;
 
     return {
@@ -312,6 +324,7 @@
         return { ok: true };
       },
       getMedia: async function (token, id) {
+        if (deleted.has(id)) return { ok: false };
         if (uploads.has(id)) {
           var stored = uploads.get(id);
           return { ok: true, mime: stored.mime, data: stored.data };
@@ -321,6 +334,22 @@
           return data ? { ok: true, mime: "image/png", data: data } : { ok: false };
         }
         return { ok: false };
+      },
+      deleteMedia: async function (token, id) {
+        var thumb = thumbOf(id);
+        deleted.add(id);
+        if (thumb) deleted.add(thumb);
+        uploads.delete(id);
+        if (thumb) uploads.delete(thumb);
+        records = records.map(function (r) {
+          var paths = Array.isArray(r.media_paths)
+            ? r.media_paths.filter(function (p) { return p !== id; })
+            : [];
+          return Object.assign({}, r, { media_paths: paths });
+        }).filter(function (r) {
+          return !(r.kind === "photo" && r.media_paths.length === 0);
+        });
+        return { ok: true };
       },
       changePassword: async function (token, oldPassword, newPassword) {
         return { ok: true };

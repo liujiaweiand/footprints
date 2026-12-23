@@ -614,6 +614,12 @@
     doc.addEventListener("keydown", lbOnKeydown);
   }
 
+  function currentLightboxMediaId() {
+    if (!lb.isOpen || !lb.items || !lb.items.length) return "";
+    var item = lb.items[lb.index];
+    return item && item.mediaId ? item.mediaId : "";
+  }
+
   function openLightbox(items, startIndex, opener) {
     var doc = getDoc();
     if (!doc) return;
@@ -639,4 +645,5 @@
   root.FootprintsUI.showDragOverlay = showDragOverlay;
   root.FootprintsUI.initLightbox = initLightbox;
   root.FootprintsUI.openLightbox = openLightbox;
+  root.FootprintsUI.currentLightboxMediaId = currentLightboxMediaId;
 })(typeof window !== "undefined" ? window : globalThis);

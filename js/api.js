@@ -184,6 +184,11 @@
       return callRpc("app_get_media", { p_token: token, p_id: id });
     }
 
+    async function deleteMedia(token, id) {
+      if (isDemo) return transport.deleteMedia(token, id);
+      return callRpc("app_delete_media", { p_token: token, p_id: id });
+    }
+
     async function changePassword(token, oldPassword, newPassword) {
       if (isDemo) return transport.changePassword(token, oldPassword, newPassword);
       return callRpc("app_change_password", {
@@ -216,6 +221,7 @@
       createRecord: createRecord,
       uploadMedia: uploadMedia,
       getMedia: getMedia,
+      deleteMedia: deleteMedia,
       changePassword: changePassword,
       logout: logout
     };

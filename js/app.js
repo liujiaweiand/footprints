@@ -1006,7 +1006,7 @@
     }
   }
 
-  /* ── 设置页：保存资料 / 导出记录 / 修改密码 ─────────────────── */
+  /* ── 设置页：保存资料 / 修改密码 ─────────────────────────────── */
   async function saveProfile() {
     if (!state.session) return;
     var button = $("saveProfile");
@@ -1029,22 +1029,6 @@
     } finally {
       if (button) button.disabled = false;
     }
-  }
-
-  function exportData() {
-    var data = {
-      exportedAt: new Date().toISOString(),
-      profile: state.profile,
-      records: state.records
-    };
-    var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    var link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "footprints-backup-" + todayLocal() + ".json";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(link.href);
   }
 
   async function changePassword() {
@@ -1215,6 +1199,51 @@
     }
   }
 
+  /* ── 删除照片：观片器内发起，确认后调用 RPC 并刷新 ───────────── */
+  var pendingDeleteMediaId = "";
+
+  function askDeletePhoto() {
+    if (!state.session) return;
+    var mediaId = UI.currentLightboxMediaId ? UI.currentLightboxMediaId() : "";
+    if (!mediaId) return;
+    pendingDeleteMediaId = mediaId;
+    var confirmBtn = $("deletePhotoConfirm");
+    if (confirmBtn) confirmBtn.disabled = false;
+    notice($("deletePhotoNotice"), "");
+    UI.openOverlay("deletePhotoBackdrop");
+  }
+
+  async function confirmDeletePhoto() {
+    var mediaId = pendingDeleteMediaId;
+    if (!mediaId || !state.session) return;
+    var button = $("deletePhotoConfirm");
+    if (button) button.disabled = true;
+    notice($("deletePhotoNotice"), "正在删除…", "ok");
+    try {
+      var result = await api.deleteMedia(state.session.token, mediaId);
+      if (!result || result.ok === false) {
+        notice($("deletePhotoNotice"), (result && result.reason === "not_found") ? "照片不存在或已被删除。" : "删除失败，请重试。", "error");
+        if (button) button.disabled = false;
+        return;
+      }
+      pendingDeleteMediaId = "";
+      notice($("deletePhotoNotice"), "");
+      if (media && typeof media.revokeMedia === "function") media.revokeMedia(mediaId);
+      UI.closeOverlay("deletePhotoBackdrop");
+      UI.closeOverlay("lightbox");
+      UI.toast("照片已删除");
+      await loadAll();
+    } catch (error) {
+      if (handleUnauthorized(error)) {
+        pendingDeleteMediaId = "";
+        UI.closeOverlay("deletePhotoBackdrop");
+        return;
+      }
+      notice($("deletePhotoNotice"), "删除失败，请检查网络后重试。", "error");
+      if (button) button.disabled = false;
+    }
+  }
+
   function bindEvents() {
     var form = $("loginForm");
     if (form) form.addEventListener("submit", submitLogin);
@@ -1261,11 +1290,14 @@
     var saveProfileBtn = $("saveProfile");
     if (saveProfileBtn) saveProfileBtn.addEventListener("click", saveProfile);
 
-    var exportDataBtn = $("exportData");
-    if (exportDataBtn) exportDataBtn.addEventListener("click", exportData);
-
     var changePasswordBtn = $("changePasswordBtn");
     if (changePasswordBtn) changePasswordBtn.addEventListener("click", changePassword);
+
+    var lbDelete = $("lbDelete");
+    if (lbDelete) lbDelete.addEventListener("click", askDeletePhoto);
+
+    var deletePhotoConfirm = $("deletePhotoConfirm");
+    if (deletePhotoConfirm) deletePhotoConfirm.addEventListener("click", confirmDeletePhoto);
 
     var quickDropzone = $("quickDropzone");
     if (quickDropzone) {

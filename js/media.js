@@ -410,6 +410,23 @@
       fresh.forEach(function (node) { observer.observe(node); });
     }
 
+    function revokeMedia(id) {
+      if (!id) return;
+      var thumb = lib.thumbId(id);
+      var ids = thumb ? [id, thumb] : [id];
+      ids.forEach(function (mid) {
+        ["f:" + mid, "t:" + mid].forEach(function (key) {
+          var url = mediaUrls[key];
+          if (url && urls && typeof urls.revokeObjectURL === "function") {
+            try { urls.revokeObjectURL(url); } catch (error) { /* 忽略 */ }
+          }
+          delete mediaUrls[key];
+          delete mediaPending[key];
+          delete backfillTried[mid];
+        });
+      });
+    }
+
     function revokeAll() {
       generation += 1;
       Object.keys(mediaUrls).forEach(function (key) {
@@ -434,6 +451,7 @@
       mediaUrlFor: mediaUrlFor,
       fullUrlFor: fullUrlFor,
       mountLazy: mountLazy,
+      revokeMedia: revokeMedia,
       revokeAll: revokeAll
     };
   }

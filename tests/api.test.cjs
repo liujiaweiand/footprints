@@ -152,6 +152,7 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
   });
   assert.deepEqual(await api.uploadMedia("tok", { id: "id-1", mime: "image/jpeg", base64: "QUJD" }), { received: "app_upload_media" });
   assert.deepEqual(await api.getMedia("tok", "id-1"), { received: "app_get_media" });
+  assert.deepEqual(await api.deleteMedia("tok", "id-1"), { received: "app_delete_media" });
   assert.deepEqual(await api.changePassword("tok", "old-pass", "new-pass"), { received: "app_change_password" });
   assert.deepEqual(await api.logout("tok"), { received: "app_logout" });
 
@@ -178,6 +179,7 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
     },
     { name: "app_upload_media", params: { p_token: "tok", p_id: "id-1", p_mime: "image/jpeg", p_data: "QUJD" } },
     { name: "app_get_media", params: { p_token: "tok", p_id: "id-1" } },
+    { name: "app_delete_media", params: { p_token: "tok", p_id: "id-1" } },
     { name: "app_change_password", params: { p_token: "tok", p_old_password: "old-pass", p_new_password: "new-pass" } },
     { name: "app_logout", params: { p_token: "tok" } },
   ]);
@@ -416,4 +418,30 @@ test("demo getMedia renders seeded media through canvas when document exists", a
     if (previous === undefined) delete global.document;
     else global.document = previous;
   }
+});
+
+test("demo deleteMedia removes the photo, its thumbnail and empty photo records", async () => {
+  const demo = demoMod.create({ search: "?demo=1" });
+  const seedId = "11111111-1111-4111-8111-11111111110f";
+  const seedThumb = lib.thumbId(seedId);
+  assert.deepEqual(await demo.deleteMedia("demo", seedId), { ok: true });
+  assert.deepEqual(await demo.getMedia("demo", seedId), { ok: false });
+  assert.deepEqual(await demo.getMedia("demo", seedThumb), { ok: false });
+  const records = await demo.listRecords("demo");
+  assert.equal(records.length, 14);
+  assert.equal(records.flatMap((r) => r.media_paths).includes(seedId), false);
+
+  await demo.uploadMedia("demo", { id: "new-media", mime: "image/jpeg", base64: "QUJD" });
+  await demo.createRecord("demo", {
+    kind: "photo",
+    title: "新照片",
+    content: "",
+    happenedOn: "2026-12-23",
+    tags: [],
+    mediaPaths: ["new-media"],
+  });
+  assert.equal((await demo.listRecords("demo")).length, 15);
+  assert.deepEqual(await demo.deleteMedia("demo", "new-media"), { ok: true });
+  assert.deepEqual(await demo.getMedia("demo", "new-media"), { ok: false });
+  assert.equal((await demo.listRecords("demo")).length, 14);
 });

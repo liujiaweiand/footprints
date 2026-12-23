@@ -187,6 +187,14 @@
       </g>
     </symbol>
 
+    <!-- 删除照片图标：垃圾桶 -->
+    <symbol id="ico-trash" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 7h15M9.5 4.5h5M6.5 7l.9 11.2a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8L17.5 7" />
+        <path d="M10 11v5.5M14 11v5.5" />
+      </g>
+    </symbol>
+
     <!-- 首页空态样片插画（方形成片：小熊玩伴 / 晴天太阳 / 雨后彩虹） -->
     <symbol id="ill-sample-bear" viewBox="0 0 100 100">
       <rect width="100" height="100" rx="8" fill="#FFE7F1" />
@@ -521,7 +529,7 @@
           <div class="view-head-copy">
             <p class="eyebrow view-eyebrow">SETTINGS</p>
             <h2 class="view-title">站点设置</h2>
-            <p class="view-sub">管理宝宝的小档案、备份记录与登录密码</p>
+            <p class="view-sub">管理宝宝的小档案与登录密码</p>
           </div>
         </header>
 
@@ -540,14 +548,6 @@
           <p id="profileNotice" class="notice hidden" role="status" aria-live="polite"></p>
           <div class="form-actions">
             <button class="btn primary" id="saveProfile" type="button">保存资料</button>
-          </div>
-        </div>
-
-        <div class="paper-card settings-card settings-card-backup">
-          <h3 class="settings-title">数据备份</h3>
-          <p class="lede settings-copy">所有文字记录都可以随时导出为本地 JSON。照片需在相册中逐张打开保存；导出文件只含记录与照片索引，不含照片文件本身。</p>
-          <div class="form-actions">
-            <button class="btn" id="exportData" type="button">导出记录 JSON</button>
           </div>
         </div>
 
@@ -749,6 +749,9 @@
     <div class="lb-stage" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
       <span id="lbCount" class="lb-count" aria-live="polite"></span>
 
+      <button type="button" id="lbDelete" class="lb-round lb-delete" aria-label="删除照片" title="删除照片">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-trash"></use></svg>
+      </button>
       <button type="button" id="lbClose" class="lb-round lb-close" data-overlay-close aria-label="关闭">
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
       </button>
@@ -770,6 +773,24 @@
         <p id="lbBody" class="lb-body hidden"></p>
         <div id="lbTags" class="lb-tags hidden"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- ═══ 删除照片确认浮层（复用浮层栈：Esc / 遮罩 / 焦点归还） ═══ -->
+  <div id="deletePhotoBackdrop" class="overlay" data-overlay aria-hidden="true">
+    <div class="overlay-card paper-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="deletePhotoTitle">
+      <div class="overlay-head">
+        <h2 id="deletePhotoTitle" class="overlay-title">删除这张照片？</h2>
+      </div>
+      <p class="delete-photo-copy">删除后将从绘本、相册与时间轴中彻底移除，无法恢复。</p>
+      <div id="deletePhotoNotice" class="notice hidden" role="status" aria-live="polite"></div>
+      <div class="overlay-actions">
+        <button type="button" class="btn ghost" id="deletePhotoCancel" data-overlay-close>取消</button>
+        <button type="button" class="btn danger" id="deletePhotoConfirm">删除照片</button>
+      </div>
+      <button type="button" class="overlay-close" data-overlay-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
     </div>
   </div>
 

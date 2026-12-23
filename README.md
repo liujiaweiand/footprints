@@ -9,12 +9,12 @@
 - 密码可见切换：登录、注册与修改密码的密码框右侧带眼睛按钮，可随时显示或隐藏输入内容
 - 首页：六章「童话长卷」—— 视差封面（Hero 拍立得 + 出生 / 陪伴天数）、时光照片墙、成长的脚印（里程碑小路）、成长徽章（滚动计数）、睡前故事（最新日记摘录）、结尾山丘彩虹与上传入口
 - 相册：照片墙按月筛选（全部 / 各月份胶囊）、分批加载（每批 60 张），点击任意拍立得进入观片器
-- 观片器：← / → 键、按钮与左右滑动切换，Esc 或点遮罩关闭；先出缩略图再载入原图，展示标题、日期 / 月龄、正文与标签
+- 观片器：← / → 键、按钮与左右滑动切换，Esc 或点遮罩关闭；先出缩略图再载入原图，展示标题、日期 / 月龄、正文与标签；左上角垃圾桶按钮可确认后彻底删除当前照片
 - 快捷上传：右下云朵按钮或整页拖拽照片（一次最多 30 张，自动压缩后存入云端数据库）；带进度提示、成功 Toast 与星光；说明留空时自动以「日期 的照片」为标题
 - 照片管线：最长边 1600px JPEG（质量 0.86 起逐次递减），GIF ≤ 2 MB 直传；最长边 640px 缩略图；旧照片或缺缩略图时回退原图并后台补传
 - 时间轴：按月份分组的蜿蜒「成长小路」，卡片左右交替，里程碑 / 日记 / 照片三色节点与类型徽章，最多 4 张缩略图可点开观片器
 - 日记：绘本手账纸页，展示全文、标签与全部照片缩略图
-- 设置：宝宝小名与出生日期、记录 JSON 导出、修改密码、退出登录
+- 设置：宝宝小名与出生日期、修改密码、退出登录
 
 ## 技术栈
 
@@ -32,7 +32,7 @@
 
 - `app_accounts`：用户名 + bcrypt 密码哈希（`pgcrypto`，cost 11），含失败次数与锁定时间
 - `app_sessions`：只存会话令牌的 SHA-256 摘要，令牌明文仅在登录响应中返回给浏览器；登录时为一年（365 天）有效期，每次校验自动续期一年
-- 所有登录、注册、会话校验、记录读写、照片上传/读取都通过 `SECURITY DEFINER` RPC 完成（`app_register`、`app_login`、`app_session`、`app_list_records`、`app_create_record`、`app_get_profile`、`app_save_profile`、`app_upload_media`、`app_get_media`、`app_change_password`、`app_logout`）
+- 所有登录、注册、会话校验、记录读写、照片上传/读取/删除都通过 `SECURITY DEFINER` RPC 完成（`app_register`、`app_login`、`app_session`、`app_list_records`、`app_create_record`、`app_get_profile`、`app_save_profile`、`app_upload_media`、`app_get_media`、`app_delete_media`、`app_change_password`、`app_logout`）
 - 三个私有表均开启 RLS 且未向 `anon` / `authenticated` 授权，只能经 RPC 访问；内部函数 `_app_auth` 不对外开放
 - 每个账号的数据按 `owner_id = acct_<账号id>` 隔离：新注册账号只看到自己的记录、资料与照片，看不到其他账号的内容
 - 家人共用一个账号访问同一份档案，不做邀请码 / 多账号共享机制
@@ -48,21 +48,22 @@
 index.html                 页面结构：登录 / 注册页、应用外壳、浮层与观片器、内联 SVG 插画 sprite、按序脚本
 css/
   base.css                 设计令牌、排版、按钮 / 表单 / 提示条 / 焦点环与通用减少动效规则
-  shell.css                登录场景、顶栏、Dock 导航、上传 FAB、浮层（快捷上传 / 编辑器 / 拖拽遮罩）、Toast 与观片器
+  shell.css                登录场景、顶栏、Dock 导航、上传 FAB、浮层（快捷上传 / 编辑器 / 删除确认 / 拖拽遮罩）、Toast 与观片器
   home.css                 首页六章长卷（Hero / 照片墙 / 里程碑 / 徽章 / 睡前故事 / 结尾）+ 拍立得与空状态组件
   views.css                相册、时间轴、日记、设置四个视图的版式
 js/
   lib.js                   纯函数（日期 / 月龄 / 天数、缩略图 id、上传批次校验、排序分组、首页数据挑选与照片分列）
   demo.js                  ?demo=1 演示模式内存假数据源（canvas 生成示例图，自动登录，不发云端请求）
   api.js                   云端 RPC、会话读写、错误文案映射与演示开关
-  media.js                 照片压缩、缩略图、上传、会话级媒体缓存、懒加载与缩略图后台补传
+  media.js                 照片压缩、缩略图、上传、会话级媒体缓存（含单张清理）、懒加载与缩略图后台补传
   motion.js                GSAP + ScrollTrigger 动效助手（揭示 / 视差 / 漂浮 / 计数 / 描画 / 星光 / 入场）
   views.js                 各视图 DOM 渲染（首页六章、相册、时间轴、日记），文本一律经 textContent 写入
-  ui.js                    浮层栈（开闭 / Esc / 焦点圈闭与归还）、观片器与 Toast
-  app.js                   启动、登录 / 注册、登录态、视图切换、快捷上传与编辑器提交、拖拽、设置页逻辑
-tests/                     node --test 单元测试（lib / api / demo / media 纯逻辑，共 45 项）
+  ui.js                    浮层栈（开闭 / Esc / 焦点圈闭与归还）、观片器、Toast 与当前照片读取
+  app.js                   启动、登录 / 注册、登录态、视图切换、快捷上传与编辑器提交、删除照片、拖拽、设置页逻辑
+tests/                     node --test 单元测试（lib / api / demo / media 纯逻辑，共 46 项）
 sql/2026-12-23-session-ttl-1y.sql  云端数据库更新脚本：登录 / 注册签发与续期改为一年（365 天）
 sql/2026-12-23-password-min-6.sql  云端数据库更新脚本：注册与改密密码最短放宽到 6 位
+sql/2026-12-23-delete-media.sql  云端数据库更新脚本：新增 app_delete_media 删除照片 RPC
 docs/superpowers/          改版设计文档（specs/）与实施计划（plans/）
 cloud-config.js            云端公共配置（endpoint / publishableKey 等，非密钥）
 CNAME                      原有域名配置 footprints.imliujw.top
@@ -81,7 +82,7 @@ npx serve -l 4173 .
 - 正常入口 `http://localhost:4173/`：显示登录 / 注册页，使用 `cloud-config.js` 中的云端配置走真实 RPC（数据库 RPC 不限制来源 Origin，本地即可登录并读写云端数据）。
 - 演示模式 `http://localhost:4173/?demo=1`：自动进入应用，用内存假数据（宝宝「团团」、14 条记录、16 张 canvas 生成的照片）驱动全部视图与上传 / 编辑 / 设置流程；不发任何云端请求，也不读写这台设备上真实保存的会话，刷新即重置。
 - 空数据 `http://localhost:4173/?demo=1&empty=1`：无宝宝资料、零记录，用于检查每个视图的空状态与 0 数据表现。
-- 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` 的纯逻辑，共 45 项）。
+- 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` 的纯逻辑，共 46 项）。
 
 ## 数据表
 
@@ -120,12 +121,11 @@ npx serve -l 4173 .
 - 密码只存 bcrypt 哈希；会话令牌只存 SHA-256 摘要；退出登录或改密后旧会话立即失效
 - 注册时在服务端规范化并校验账号非空与密码长度，重名统一返回「已被注册」；连续 5 次密码错误锁定账号 15 分钟；对不存在的用户名也执行同等耗时的哈希校验
 - 所有数据读写都在 RPC 内校验会话令牌并按账号隔离，私有表不向客户端角色开放
-- 照片以压缩后的 JPEG/PNG/WebP/GIF 存入数据库，读取时校验归属账号
+- 照片以压缩后的 JPEG/PNG/WebP/GIF 存入数据库，读取与删除时均校验归属账号；删除照片会同时清理原图、缩略图与记录中的引用
 - `cloud-config.js` 只含可公开的客户端配置，不含任何服务端密钥
 - 所有 DOM 文本均经 `textContent` 写入，不用 `innerHTML`；照片 / 记录内容不会当作 HTML 解析
 
 ## 后续扩展
 
 - 身高 / 体重 / 头围曲线（当前版本按你的选择暂未实现）
-- 自动备份：定时任务导出记录与照片清单
 - 年度回顾：按年生成可分享的绘本长图

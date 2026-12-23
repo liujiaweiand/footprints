@@ -1260,8 +1260,8 @@
 
 /* ═══════════════════════════════════════════════════════════════
    设置页（Task 16）：#view-settings
-   结构：view-head 头部（SETTINGS / 站点设置 / 副句）→ 四张纸卡
-   .paper-card.settings-card（宝宝资料 / 数据备份 / 账号 / 修改密码）。
+   结构：view-head 头部（SETTINGS / 站点设置 / 副句）→ 三张纸卡
+   .paper-card.settings-card（宝宝资料 / 账号 / 修改密码）。
    卡片内 .settings-title 带彩点（每张卡用 --settings-accent 区分
    粉 / 蓝 / 奶黄 / 薰衣草）；表单用 .form-grid 两列（≤720px 单列）
    与 .form-row 行（input 沿用 base.css 全局样式，label 样式在本作用域
@@ -1291,11 +1291,6 @@
 #view-settings .settings-card-profile {
   --settings-accent: linear-gradient(135deg, var(--rose), var(--coral));
   --settings-accent-ring: rgba(255, 157, 190, .22);
-}
-
-#view-settings .settings-card-backup {
-  --settings-accent: linear-gradient(135deg, var(--sky), var(--lavender));
-  --settings-accent-ring: rgba(154, 216, 255, .3);
 }
 
 #view-settings .settings-card-account {
