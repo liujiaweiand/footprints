@@ -4,6 +4,7 @@
 
 ## 功能
 
+- 注册与登录：登录页可在「登录 / 注册」间切换；注册账号为 3–32 位字母、数字或 `_ . -`，密码 8–128 位，注册成功即自动登录并从空白绘本开始；每个账号的数据相互独立
 - 登录：账号 + 密码，登录状态在本机保留 30 天；连续输错 5 次锁定 15 分钟
 - 首页：六章「童话长卷」—— 视差封面（Hero 拍立得 + 出生 / 陪伴天数）、时光照片墙、成长的脚印（里程碑小路）、成长徽章（滚动计数）、睡前故事（最新日记摘录）、结尾山丘彩虹与上传入口
 - 相册：照片墙按月筛选（全部 / 各月份胶囊）、分批加载（每批 60 张），点击任意拍立得进入观片器
@@ -30,8 +31,9 @@
 
 - `app_accounts`：用户名 + bcrypt 密码哈希（`pgcrypto`，cost 11），含失败次数与锁定时间
 - `app_sessions`：只存会话令牌的 SHA-256 摘要，令牌明文仅在登录响应中返回给浏览器；每次校验自动续期 30 天
-- 所有登录、会话校验、记录读写、照片上传/读取都通过 `SECURITY DEFINER` RPC 完成（`app_login`、`app_session`、`app_list_records`、`app_create_record`、`app_get_profile`、`app_save_profile`、`app_upload_media`、`app_get_media`、`app_change_password`、`app_logout`）
+- 所有登录、注册、会话校验、记录读写、照片上传/读取都通过 `SECURITY DEFINER` RPC 完成（`app_register`、`app_login`、`app_session`、`app_list_records`、`app_create_record`、`app_get_profile`、`app_save_profile`、`app_upload_media`、`app_get_media`、`app_change_password`、`app_logout`）
 - 三个私有表均开启 RLS 且未向 `anon` / `authenticated` 授权，只能经 RPC 访问；内部函数 `_app_auth` 不对外开放
+- 每个账号的数据按 `owner_id = acct_<账号id>` 隔离：新注册账号只看到自己的记录、资料与照片，看不到其他账号的内容
 - 初始账号：`admin`（密码不写入仓库，见交付说明）；登录后可在「设置 → 修改密码」更换
 
 ## 视觉设计
@@ -41,7 +43,7 @@
 ## 目录
 
 ```
-index.html                 页面结构：登录页、应用外壳、浮层与观片器、内联 SVG 插画 sprite、按序脚本
+index.html                 页面结构：登录 / 注册页、应用外壳、浮层与观片器、内联 SVG 插画 sprite、按序脚本
 css/
   base.css                 设计令牌、排版、按钮 / 表单 / 提示条 / 焦点环与通用减少动效规则
   shell.css                登录场景、顶栏、Dock 导航、上传 FAB、浮层（快捷上传 / 编辑器 / 拖拽遮罩）、Toast 与观片器
@@ -55,7 +57,7 @@ js/
   motion.js                GSAP + ScrollTrigger 动效助手（揭示 / 视差 / 漂浮 / 计数 / 描画 / 星光 / 入场）
   views.js                 各视图 DOM 渲染（首页六章、相册、时间轴、日记），文本一律经 textContent 写入
   ui.js                    浮层栈（开闭 / Esc / 焦点圈闭与归还）、观片器与 Toast
-  app.js                   启动、登录态、视图切换、快捷上传与编辑器提交、拖拽、设置页逻辑
+  app.js                   启动、登录 / 注册、登录态、视图切换、快捷上传与编辑器提交、拖拽、设置页逻辑
 tests/                     node --test 单元测试（lib / api / demo / media 纯逻辑，共 45 项）
 docs/superpowers/          改版设计文档（specs/）与实施计划（plans/）
 cloud-config.js            云端公共配置（endpoint / publishableKey 等，非密钥）
@@ -72,7 +74,7 @@ python -m http.server 4173 --directory C:/footprints
 npx serve -l 4173 .
 ```
 
-- 正常入口 `http://localhost:4173/`：显示登录页，使用 `cloud-config.js` 中的云端配置走真实 RPC（数据库 RPC 不限制来源 Origin，本地即可登录并读写云端数据）。
+- 正常入口 `http://localhost:4173/`：显示登录 / 注册页，使用 `cloud-config.js` 中的云端配置走真实 RPC（数据库 RPC 不限制来源 Origin，本地即可登录并读写云端数据）。
 - 演示模式 `http://localhost:4173/?demo=1`：自动进入应用，用内存假数据（宝宝「团团」、14 条记录、16 张 canvas 生成的照片）驱动全部视图与上传 / 编辑 / 设置流程；不发任何云端请求，也不读写这台设备上真实保存的会话，刷新即重置。
 - 空数据 `http://localhost:4173/?demo=1&empty=1`：无宝宝资料、零记录，用于检查每个视图的空状态与 0 数据表现。
 - 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` 的纯逻辑，共 45 项）。
@@ -112,7 +114,7 @@ npx serve -l 4173 .
 
 - 页面带 `noindex, nofollow`，不进入搜索引擎索引
 - 密码只存 bcrypt 哈希；会话令牌只存 SHA-256 摘要；退出登录或改密后旧会话立即失效
-- 连续 5 次密码错误锁定账号 15 分钟；对不存在的用户名也执行同等耗时的哈希校验
+- 注册时在服务端规范化并校验账号格式与密码长度，重名统一返回「已被注册」；连续 5 次密码错误锁定账号 15 分钟；对不存在的用户名也执行同等耗时的哈希校验
 - 所有数据读写都在 RPC 内校验会话令牌并按账号隔离，私有表不向客户端角色开放
 - 照片以压缩后的 JPEG/PNG/WebP/GIF 存入数据库，读取时校验归属账号
 - `cloud-config.js` 只含可公开的客户端配置，不含任何服务端密钥
@@ -121,6 +123,6 @@ npx serve -l 4173 .
 ## 后续扩展
 
 - 身高 / 体重 / 头围曲线（当前版本按你的选择暂未实现）
-- 家人共享：为家人新增账号（同一套 RPC 可扩展多账号或共享家庭空间）
+- 家人共享：让多个账号共同查看 / 编辑同一份宝宝档案（当前每个注册账号是独立空间）
 - 自动备份：定时任务导出记录与照片清单
 - 年度回顾：按年生成可分享的绘本长图

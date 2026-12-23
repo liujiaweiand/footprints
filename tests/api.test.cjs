@@ -135,6 +135,7 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
   assert.deepEqual(clientOptions, config);
 
   assert.deepEqual(await api.login("alice", "secret"), { received: "app_login" });
+  assert.deepEqual(await api.register("bob", "secret-pass"), { received: "app_register" });
   await api.validateSession("tok");
   await api.listRecords("tok");
   await api.getProfile("tok");
@@ -156,6 +157,7 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
 
   assert.deepEqual(calls, [
     { name: "app_login", params: { p_username: "alice", p_password: "secret" } },
+    { name: "app_register", params: { p_username: "bob", p_password: "secret-pass" } },
     { name: "app_session", params: { p_token: "tok" } },
     { name: "app_list_records", params: { p_token: "tok" } },
     { name: "app_get_profile", params: { p_token: "tok" } },
@@ -215,6 +217,11 @@ test("real mode throws RPC errors and reports unavailable without cloud config",
 test("demo transport answers auth calls with the demo user", async () => {
   const demo = demoMod.create({ search: "?demo=1" });
   assert.deepEqual(await demo.login("anyone", "anything"), {
+    ok: true,
+    token: "demo",
+    user: { username: "demo", displayName: "演示家庭" },
+  });
+  assert.deepEqual(await demo.register("new-family", "password123"), {
     ok: true,
     token: "demo",
     user: { username: "demo", displayName: "演示家庭" },
@@ -336,6 +343,7 @@ test("empty demo mode starts blank and accepts a saved profile and new records",
 test("api demo mode delegates mutations to the demo transport", async () => {
   const api = apiMod.create({ config: {}, cloud: null, storage: null, search: "?demo=1", demo: demoMod });
   assert.equal((await api.login("u", "p")).token, "demo");
+  assert.equal((await api.register("new-user", "password123")).token, "demo");
   assert.deepEqual(await api.changePassword("demo", "old", "new"), { ok: true });
   assert.deepEqual(await api.logout("demo"), { ok: true });
   assert.deepEqual(await api.uploadMedia("demo", { id: "up-2", mime: "image/png", base64: "R09PRA==" }), { ok: true });

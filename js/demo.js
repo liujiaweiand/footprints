@@ -272,6 +272,9 @@
       login: async function (username, password) {
         return { ok: true, token: DEMO_TOKEN, user: demoUser() };
       },
+      register: async function (username, password) {
+        return { ok: true, token: DEMO_TOKEN, user: demoUser() };
+      },
       validateSession: async function (token) {
         return { ok: true, user: demoUser() };
       },

@@ -412,8 +412,8 @@
           <svg class="brand-icon" viewBox="0 0 48 48"><use href="#logo-foot"></use></svg>
         </div>
         <p class="eyebrow login-eyebrow">私密家庭档案</p>
-        <h1 class="login-title">欢迎回来</h1>
-        <p class="login-lede">这里只属于你和家人</p>
+        <h1 class="login-title" id="authTitle">欢迎回来</h1>
+        <p class="login-lede" id="authLede">这里只属于你和家人</p>
 
         <div id="loginNotice" class="notice hidden" role="alert" aria-live="polite"></div>
 
@@ -429,7 +429,28 @@
           <button class="btn primary login-submit" type="submit" id="loginBtn">翻开绘本</button>
         </form>
 
-        <p class="login-hint">仅家人可见的私密空间。账号密码由家人统一管理，登录状态会在这台设备上保留 30 天。</p>
+        <form id="registerForm" class="hidden" novalidate>
+          <div class="field">
+            <label for="regUsername">账号</label>
+            <input id="regUsername" name="regUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="3–32 位字母、数字或 _ . -" />
+          </div>
+          <div class="field">
+            <label for="regPassword">密码</label>
+            <input id="regPassword" name="regPassword" type="password" autocomplete="new-password" maxlength="128" placeholder="至少 8 位" />
+          </div>
+          <div class="field">
+            <label for="regConfirm">确认密码</label>
+            <input id="regConfirm" name="regConfirm" type="password" autocomplete="new-password" maxlength="128" placeholder="再输入一次密码" />
+          </div>
+          <button class="btn primary login-submit" type="submit" id="registerBtn">注册并翻开绘本</button>
+        </form>
+
+        <p class="login-switch">
+          <span id="authSwitchText">还没有账号？</span>
+          <button class="login-switch-btn" type="button" id="authSwitch">注册一个</button>
+        </p>
+
+        <p class="login-hint" id="loginHint">仅家人可见的私密空间。登录状态会在这台设备上保留 30 天。</p>
       </div>
     </div>
   </div>

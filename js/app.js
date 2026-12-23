@@ -9,6 +9,25 @@
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
   var MAX_FILES_PER_RECORD = 30;
   var GALLERY_BATCH = 60;
+  var USERNAME_RE = /^[a-z0-9][a-z0-9_.-]{2,31}$/;
+  var USERNAME_RULE = "账号需为 3–32 位字母、数字、下划线、短横线或点，且以字母或数字开头。";
+  var PASSWORD_RULE = "密码至少需要 8 位，且不超过 128 位。";
+  var AUTH_COPY = {
+    login: {
+      title: "欢迎回来",
+      lede: "这里只属于你和家人",
+      switchText: "还没有账号？",
+      switchAction: "注册一个",
+      hint: "仅家人可见的私密空间。登录状态会在这台设备上保留 30 天。"
+    },
+    register: {
+      title: "初次见面",
+      lede: "开一本属于你们的新绘本",
+      switchText: "已经有账号了？",
+      switchAction: "返回登录",
+      hint: "每个账号都有独立的成长绘本。注册后会自动登录，登录状态保留 30 天。"
+    }
+  };
 
   function $(id) { return document.getElementById(id); }
 
@@ -30,6 +49,7 @@
 
   var state = {
     session: null,
+    authMode: "login",
     records: [],
     profile: null,
     loadedOnce: false,
@@ -166,13 +186,40 @@
     ));
   }
 
+  function setAuthMode(mode) {
+    var next = mode === "register" ? "register" : "login";
+    var isRegister = next === "register";
+    state.authMode = next;
+    var loginForm = $("loginForm");
+    var registerForm = $("registerForm");
+    if (loginForm) loginForm.classList.toggle("hidden", isRegister);
+    if (registerForm) registerForm.classList.toggle("hidden", !isRegister);
+    var copy = AUTH_COPY[next];
+    var title = $("authTitle");
+    if (title) title.textContent = copy.title;
+    var lede = $("authLede");
+    if (lede) lede.textContent = copy.lede;
+    var switchText = $("authSwitchText");
+    if (switchText) switchText.textContent = copy.switchText;
+    var switchBtn = $("authSwitch");
+    if (switchBtn) switchBtn.textContent = copy.switchAction;
+    var hint = $("loginHint");
+    if (hint) hint.textContent = copy.hint;
+    notice($("loginNotice"), "");
+    /* 切换模式时清掉上一侧输入的密码，避免残留 */
+    ["password", "regPassword", "regConfirm"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.value = "";
+    });
+  }
+
   function showLogin(message) {
     var shell = $("appShell");
     var loginView = $("loginView");
     if (shell) shell.classList.add("hidden");
     if (loginView) loginView.classList.remove("hidden");
+    setAuthMode("login");
     if (message) notice($("loginNotice"), message, "error");
-    else notice($("loginNotice"), "");
   }
 
   function showApp() {
@@ -930,6 +977,10 @@
     var password = $("password");
     if (username) username.value = "";
     if (password) password.value = "";
+    ["regUsername", "regPassword", "regConfirm"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.value = "";
+    });
     notice($("passwordNotice"), "");
     showLogin();
     if (token) {
@@ -1084,15 +1135,103 @@
     }
   }
 
+  function registerErrorText(reason) {
+    var reasonText = {
+      invalid_username: USERNAME_RULE,
+      username_taken: "这个账号已被注册，换一个试试。",
+      weak_password: PASSWORD_RULE,
+      invalid_input: "请完整填写账号和密码。"
+    };
+    return reasonText[reason] || "注册失败，请重试。";
+  }
+
+  async function submitRegister(event) {
+    event.preventDefault();
+    var usernameEl = $("regUsername");
+    var passwordEl = $("regPassword");
+    var confirmEl = $("regConfirm");
+    var authNotice = $("loginNotice");
+    var username = usernameEl ? usernameEl.value.trim().toLowerCase() : "";
+    var password = passwordEl ? passwordEl.value : "";
+    var confirm = confirmEl ? confirmEl.value : "";
+
+    if (!username) {
+      notice(authNotice, "请输入账号。", "error");
+      if (usernameEl) usernameEl.focus();
+      return;
+    }
+    if (!USERNAME_RE.test(username)) {
+      notice(authNotice, USERNAME_RULE, "error");
+      if (usernameEl) usernameEl.focus();
+      return;
+    }
+    if (!password) {
+      notice(authNotice, "请输入密码。", "error");
+      if (passwordEl) passwordEl.focus();
+      return;
+    }
+    if (password.length < 8 || password.length > 128) {
+      notice(authNotice, PASSWORD_RULE, "error");
+      if (passwordEl) passwordEl.focus();
+      return;
+    }
+    if (password !== confirm) {
+      notice(authNotice, "两次输入的密码不一致。", "error");
+      if (confirmEl) confirmEl.focus();
+      return;
+    }
+
+    var button = $("registerBtn");
+    if (button) button.disabled = true;
+    notice(authNotice, "正在注册…", "ok");
+
+    try {
+      var data = await api.register(username, password);
+      if (!data || data.ok === false || !data.token) {
+        notice(authNotice, registerErrorText(data && data.reason), "error");
+        return;
+      }
+      state.session = { token: data.token, user: data.user };
+      if (!api.isDemo) api.writeSession(state.session);
+      if (passwordEl) passwordEl.value = "";
+      if (confirmEl) confirmEl.value = "";
+      notice(authNotice, "");
+      showApp();
+      await loadAll();
+    } catch (error) {
+      notice(authNotice, "注册失败，请检查网络后重试。", "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   function bindEvents() {
     var form = $("loginForm");
     if (form) form.addEventListener("submit", submitLogin);
+
+    var registerForm = $("registerForm");
+    if (registerForm) registerForm.addEventListener("submit", submitRegister);
+
+    var authSwitch = $("authSwitch");
+    if (authSwitch) {
+      authSwitch.addEventListener("click", function () {
+        var next = state.authMode === "register" ? "login" : "register";
+        setAuthMode(next);
+        var target = $(next === "register" ? "regUsername" : "username");
+        if (target) target.focus();
+      });
+    }
 
     var username = $("username");
     if (username) username.addEventListener("input", function () { notice($("loginNotice"), ""); });
 
     var password = $("password");
     if (password) password.addEventListener("input", function () { notice($("loginNotice"), ""); });
+
+    ["regUsername", "regPassword", "regConfirm"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener("input", function () { notice($("loginNotice"), ""); });
+    });
 
     var quickForm = $("quickForm");
     if (quickForm) quickForm.addEventListener("submit", submitQuick);

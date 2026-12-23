@@ -117,6 +117,11 @@
       return callRpc("app_login", { p_username: username, p_password: password });
     }
 
+    async function register(username, password) {
+      if (isDemo) return transport.register(username, password);
+      return callRpc("app_register", { p_username: username, p_password: password });
+    }
+
     async function validateSession(token) {
       if (isDemo) return transport.validateSession(token);
       return callRpc("app_session", { p_token: token });
@@ -203,6 +208,7 @@
       writeSession: writeSession,
       clearSession: clearSession,
       login: login,
+      register: register,
       validateSession: validateSession,
       listRecords: listRecords,
       getProfile: getProfile,
