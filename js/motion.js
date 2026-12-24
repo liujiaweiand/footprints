@@ -1419,6 +1419,7 @@
     }
     flight.done = true;
     flight.pending = false;
+    detachLbImgLoadWatch(flight);
     if (typeof flight.cancelWait === "function") {
       try { flight.cancelWait(); } catch (error) { /* 忽略 */ }
     }
@@ -1434,6 +1435,7 @@
     if (flight) {
       flight.done = true;
       flight.pending = false;
+      detachLbImgLoadWatch(flight);
       if (typeof flight.cancelWait === "function") {
         try { flight.cancelWait(); } catch (error) { /* 忽略 */ }
         flight.cancelWait = null;
@@ -1459,6 +1461,7 @@
     if (!flight || flight.done) return;
     flight.done = true;
     flight.pending = false;
+    detachLbImgLoadWatch(flight);
     if (typeof flight.cancelWait === "function") {
       try { flight.cancelWait(); } catch (error) { /* 忽略 */ }
       flight.cancelWait = null;
@@ -1543,8 +1546,98 @@
     return rect;
   }
 
-  /* 待定等待结束：从缩略图起始矩形建克隆，飞到 #lbImg 的最终目标矩形（0.48s
-     power3.inOut）；飞行期间 body.lb-flying / #lbImg 隐藏 / #lbFrame 内联抑制均已就位 */
+  /* 两个目标矩形是否有实际差异（任一边 > 1px） */
+  function lbTargetChanged(a, b) {
+    if (!usableRect(a) || !usableRect(b)) return false;
+    return Math.abs(a.left - b.left) > 1
+      || Math.abs(a.top - b.top) > 1
+      || Math.abs(a.width - b.width) > 1
+      || Math.abs(a.height - b.height) > 1;
+  }
+
+  /* 飞行途中监听 #lbImg 的 load：缩略图先落地、全尺寸图随后替换并撑大布局盒时，
+     把克隆的 tween 重定向到新目标矩形。每趟飞行只挂一个监听器（flight.loadHandler），
+     settle / cancel / abort 时解绑；不支持 addEventListener 的环境跳过（退化为按起飞
+     时目标落地），不抛错。 */
+  function attachLbImgLoadWatch(flight) {
+    if (!flight || flight.done || flight.loadHandler) return;
+    var img = flight.lbImg;
+    if (!img || typeof img.addEventListener !== "function") return;
+    var handler = function () { retargetLbFlight(flight); };
+    try {
+      img.addEventListener("load", handler);
+    } catch (error) {
+      return;
+    }
+    flight.loadHandler = handler;
+  }
+
+  function detachLbImgLoadWatch(flight) {
+    if (!flight) return;
+    var img = flight.lbImg;
+    var handler = flight.loadHandler;
+    flight.loadHandler = null;
+    if (!img || !handler) return;
+    if (typeof img.removeEventListener === "function") {
+      try { img.removeEventListener("load", handler); } catch (error) { /* 忽略 */ }
+    }
+  }
+
+  /* 全尺寸图在飞行途中到达（#lbImg 触发 load，布局盒从缩略图尺寸撑大到全尺寸）：
+     - 只处理仍是当前 flight 的活跃飞入（未结束 / 克隆仍在 / 相框仍 .open /
+       trigger 仍在文档）；已落地 / 已取消 / 已替换的飞行一律忽略。
+     - 重算 #lbImg 目标矩形；与 flight.target 任一边差 ≤ 1px 则视为同一目标（含
+       "全尺寸图在起飞前已加载、起飞目标已是全尺寸盒" 的情况），不重复创建 tween。
+     - 重定向：先把 flight.tween 置空再杀旧 tween —— 旧 tween 的 onComplete /
+       onInterrupt 带闭包守卫（flight.tween !== tween 直接 return），不会误结算
+       飞行；然后从克隆当前位置（g.to 读取克隆当前 inline 值）0.32s power3.inOut
+       飞向新矩形，新 tween 回调同样带守卫，旧回调永远不会结算新 tween。 */
+  function retargetLbFlight(flight) {
+    if (!flight || flight.done || lbFlight !== flight) return;
+    if (flight.mode !== "in" || !flight.clone) return;
+    if (!lbFlightCurrent(flight, flight.overlay)) return;
+    var g = gsapRef();
+    if (!g || typeof g.to !== "function") return;
+    var newTarget = lbImgFlightTarget(flight.lbImg);
+    if (!usableRect(newTarget) || !lbTargetChanged(newTarget, flight.target)) return;
+    var clone = flight.clone;
+    var oldTween = flight.tween;
+    flight.tween = null;
+    if (oldTween && typeof oldTween.kill === "function") {
+      try { oldTween.kill(); } catch (error) { /* 忽略 */ }
+    }
+    flight.target = newTarget;
+    var newTween = null;
+    try {
+      newTween = g.to(clone, {
+        left: newTarget.left,
+        top: newTarget.top,
+        width: newTarget.width,
+        height: newTarget.height,
+        borderRadius: 14,
+        duration: 0.32,
+        ease: "power3.inOut",
+        overwrite: true,
+        onComplete: function () {
+          if (flight.tween !== newTween) return;
+          settleLbFlight(flight, true);
+        },
+        onInterrupt: function () {
+          if (flight.tween !== newTween) return;
+          settleLbFlight(flight, false);
+        }
+      }) || {};
+    } catch (error) {
+      settleLbFlight(flight, false);
+      return;
+    }
+    flight.tween = newTween;
+  }
+
+  /* 待定等待结束：从缩略图起始矩形建克隆，飞到 #lbImg 的当前目标矩形（0.48s
+     power3.inOut）；飞行期间 body.lb-flying / #lbImg 隐藏 / #lbFrame 内联抑制均已
+     就位，并挂上 #lbImg 的 load 监听（全尺寸图后到可重定向）。flight.target 记录
+     当前 tween 的目标矩形。 */
   function launchLbFlyIn(flight, targetRect) {
     var doc = flightDoc();
     var g = gsapRef();
@@ -1555,12 +1648,14 @@
     releaseLbFlightWait(flight);
     flight.cancelWait = null;
     flight.pending = false;
+    flight.target = targetRect;
     var startRect = flight.startRect;
     var clone = createFlightClone(doc, flight.src, startRect);
     doc.body.appendChild(clone);
     flight.clone = clone;
+    var launchTween = null;
     try {
-      flight.tween = g.fromTo(clone,
+      launchTween = g.fromTo(clone,
         {
           left: startRect.left,
           top: startRect.top,
@@ -1576,13 +1671,22 @@
           borderRadius: 14,
           duration: 0.48,
           ease: "power3.inOut",
-          onComplete: function () { settleLbFlight(flight, true); },
-          onInterrupt: function () { settleLbFlight(flight, false); }
+          onComplete: function () {
+            if (flight.tween !== launchTween) return;
+            settleLbFlight(flight, true);
+          },
+          onInterrupt: function () {
+            if (flight.tween !== launchTween) return;
+            settleLbFlight(flight, false);
+          }
         }
-      );
+      ) || {};
+      flight.tween = launchTween;
     } catch (error) {
       settleLbFlight(flight, false);
+      return;
     }
+    if (!flight.done && lbFlight === flight) attachLbImgLoadWatch(flight);
   }
 
   /* 待定等待：逐帧轮询 #lbImg 直到缩略图落到它上面并量出最终矩形；每帧先确认飞行
@@ -1648,8 +1752,11 @@
     var flight = {
       trigger: trigger,
       overlay: overlay,
+      lbImg: lbImg,
       clone: null,
       tween: null,
+      target: null,
+      loadHandler: null,
       done: false,
       mode: "in",
       pending: true,

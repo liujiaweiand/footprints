@@ -95,8 +95,16 @@ function createEnv(opts) {
       }
       return false;
     };
+    el._listeners = {};
     el.addEventListener = (name, fn) => {
       if (name === "resize" && el === doc) calls.resizeListeners.push(fn);
+      (el._listeners[name] = el._listeners[name] || []).push(fn);
+    };
+    el.removeEventListener = (name, fn) => {
+      const list = el._listeners[name];
+      if (!list) return;
+      const i = list.indexOf(fn);
+      if (i >= 0) list.splice(i, 1);
     };
     Object.defineProperty(el, "src", {
       get() { return el._src; },
@@ -215,6 +223,23 @@ function loadLbImg(scene, opts) {
   scene.lbImg.offsetWidth = o.offsetWidth != null ? o.offsetWidth : 0;
   scene.lbImg.offsetHeight = o.offsetHeight != null ? o.offsetHeight : 0;
   scene.lbImg._rect = rect;
+}
+
+/* 派发元素上的事件（如 #lbImg 的 load） */
+function fireEl(el, name) {
+  const list = el._listeners && el._listeners[name] ? el._listeners[name].slice() : [];
+  list.forEach((fn) => fn({ type: name, target: el }));
+}
+
+/* 当前挂在元素上的 load 监听数量（检查挂载 / 解绑是否干净） */
+function loadWatchCount(el) {
+  return el._listeners && el._listeners.load ? el._listeners.load.length : 0;
+}
+
+/* 模拟 #lbImg.is-ready 的 lb-img-in scale(.985) 动画中帧矩形：布局盒 (w×h) 居中在 (cx, cy) */
+function scaledRect(cx, cy, w, h, scale) {
+  const s = scale == null ? 0.985 : scale;
+  return fakeRect(cx - w * s / 2, cy - h * s / 2, w * s, h * s);
 }
 
 /* 搭一个最小观片器场景：lightbox（.open）/ lbFrame / lbImg + 触发按钮（含缩略图） */
@@ -848,4 +873,234 @@ test("moveDockPill immediate/set kills a running slide tween so the stale target
   assert.equal(env.calls.to[2].killed, true);
   assert.equal(env.calls.set.length, 3);
   assert.equal(env.calls.set[2].vars.x, 9);
+});
+
+test("lightboxFlyIn retargets the clone tween when the full image loads larger than the thumb box mid-flight", () => {
+  const env = createEnv({});
+  const M = env.M;
+  const scene = setupLightbox(env, {}); /* trigger thumb rect 80,200,120,120 */
+
+  /* 待定阶段（未起飞）不挂 load 监听 */
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+
+  /* 缩略图（640×480 布局盒）先落地 → 克隆 0.48s 飞向缩略图目标 */
+  loadLbImg(scene, { src: "blob:thumb-1", rect: fakeRect(320, 120, 640, 480), naturalWidth: 640, offsetWidth: 640, offsetHeight: 480 });
+  flushRaf(env);
+  assert.equal(env.calls.fromTo.length, 1);
+  const first = env.calls.fromTo[0];
+  const clone = first.target;
+  assert.equal(first.toVars.left, 320);
+  assert.equal(first.toVars.top, 120);
+  assert.equal(first.toVars.width, 640);
+  assert.equal(first.toVars.height, 480);
+  assert.equal(first.toVars.duration, 0.48);
+  assert.equal(first.killed, undefined);
+  /* 克隆起飞后挂上唯一一个 #lbImg load 监听 */
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+
+  /* 飞行途中克隆已推进到中途位置；全尺寸图（1600×1200）随后载入并替换 #lbImg：
+     布局盒被撑大为 716×537，居中在 (640, 399.5)（is-ready 的 scale(.985) 动画中帧
+     由布局盒 + 矩形中心还原 → 目标 282,131,716,537，而不是旧缩略图盒 320,120,640,480） */
+  clone._rect = fakeRect(260, 150, 420, 330);
+  loadLbImg(scene, { src: "blob:full-1", rect: scaledRect(640, 399.5, 716, 537), naturalWidth: 1600, offsetWidth: 716, offsetHeight: 537 });
+  fireEl(scene.lbImg, "load");
+
+  /* 旧 tween 被杀，但旧回调带闭包守卫：即使被调用也不会结算飞行 */
+  assert.equal(first.killed, true);
+  assert.doesNotThrow(() => { first.toVars.onInterrupt(); first.toVars.onComplete(); });
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 1);
+  assert.equal(scene.lbImg.style.visibility, "hidden");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), true);
+
+  /* 新 tween 从克隆当前值重定向到放大后的布局盒（0.32s power3.inOut、radius 14、overwrite） */
+  assert.equal(env.calls.to.length, 1);
+  const re = env.calls.to[0];
+  assert.equal(re.target, clone);
+  assert.ok(Math.abs(re.vars.left - 282) < 0.01, "retarget left " + re.vars.left);
+  assert.ok(Math.abs(re.vars.top - 131) < 0.01, "retarget top " + re.vars.top);
+  assert.equal(re.vars.width, 716);
+  assert.equal(re.vars.height, 537);
+  assert.equal(re.vars.borderRadius, 14);
+  assert.equal(re.vars.duration, 0.32);
+  assert.equal(re.vars.ease, "power3.inOut");
+  assert.equal(re.vars.overwrite, true);
+  assert.notEqual(re.killed, true);
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  assert.equal(env.doc.body.classList.contains("lb-flying"), true);
+  assert.equal(scene.lbImg.style.visibility, "hidden");
+
+  /* flight.target 已更新且监听不重复：同尺寸再触发 load 不新建 tween、不多挂监听 */
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, 1);
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+
+  /* 再次放大（如更清晰的图替换）→ 再次重定向：上一支 tween 被杀且回调被守卫忽略 */
+  loadLbImg(scene, { src: "blob:full-2", rect: fakeRect(200, 90, 900, 675), naturalWidth: 1600, offsetWidth: 900, offsetHeight: 675 });
+  fireEl(scene.lbImg, "load");
+  assert.equal(re.killed, true);
+  assert.doesNotThrow(() => { re.vars.onInterrupt(); re.vars.onComplete(); });
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 1);
+  assert.equal(scene.lbImg.style.visibility, "hidden");
+  assert.equal(env.calls.to.length, 2);
+  const re2 = env.calls.to[1];
+  assert.equal(re2.target, clone);
+  assert.equal(re2.vars.left, 200);
+  assert.equal(re2.vars.top, 90);
+  assert.equal(re2.vars.width, 900);
+  assert.equal(re2.vars.height, 675);
+  assert.equal(re2.vars.duration, 0.32);
+  assert.equal(re2.vars.ease, "power3.inOut");
+
+  /* 落地：最新 tween 完成才结算一次，克隆移除、#lbImg 恢复、body 类移除、监听解绑 */
+  re2.vars.onComplete();
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+  assert.equal(scene.lbImg.style.visibility, "");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), false);
+  assert.equal(scene.lbFrame.style.animation, "none");
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+  /* 结算后旧回调再被调用也不产生副作用 / 异常 */
+  assert.doesNotThrow(() => { re2.vars.onComplete(); re2.vars.onInterrupt(); re.vars.onComplete(); first.toVars.onInterrupt(); });
+  assert.equal(scene.lbImg.style.visibility, "");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), false);
+
+  /* 结算后的 load 被忽略：不新建 tween、不复活克隆、不动可见性 / body 类 */
+  loadLbImg(scene, { src: "blob:late", rect: fakeRect(150, 60, 980, 735), naturalWidth: 1600, offsetWidth: 980, offsetHeight: 735 });
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, 2);
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+  assert.equal(scene.lbImg.style.visibility, "");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), false);
+});
+
+test("lightboxFlyIn retarget ignores loads after settle / cancel / killAll, stale routes, and cleans up its #lbImg load listener", () => {
+  const env = createEnv({});
+  const M = env.M;
+  const scene = setupLightbox(env, {});
+  const thumbBox = () => loadLbImg(scene, { src: "blob:thumb-1", rect: fakeRect(320, 120, 640, 480), naturalWidth: 640, offsetWidth: 640, offsetHeight: 480 });
+  const bigBox = (src, rect, w, h) => loadLbImg(scene, { src: src || "blob:full-1", rect: rect || fakeRect(282, 131, 716, 537), naturalWidth: 1600, offsetWidth: w != null ? w : 716, offsetHeight: h != null ? h : 537 });
+
+  /* 1) 全尺寸图在起飞前已加载：起飞目标已是全尺寸盒；同尺寸 load 不重复 retarget */
+  bigBox();
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(env.calls.fromTo.length, 1);
+  assert.equal(env.calls.fromTo[0].toVars.width, 716);
+  assert.equal(env.calls.fromTo[0].toVars.height, 537);
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, 0);
+  assert.equal(env.calls.fromTo[0].killed, undefined);
+  /* 起飞后更大尺寸才 retarget */
+  bigBox("blob:full-big", fakeRect(200, 90, 900, 675), 900, 675);
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, 1);
+  assert.equal(env.calls.fromTo[0].killed, true);
+  /* 结算：监听解绑 */
+  env.calls.to[0].vars.onComplete();
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+
+  /* 2) 飞入进行中 Esc（lightboxFlyOut）：监听立即解绑，之后 load 不会重定向到飞出 tween 上 */
+  thumbBox();
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(env.calls.fromTo.length, 2);
+  const inTween2 = env.calls.fromTo[1];
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  M.lightboxFlyOut(scene.lightbox);
+  assert.equal(inTween2.killed, true);
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+  const outCount = env.calls.to.length; /* 飞出 tween */
+  assert.equal(outCount, 2);
+  bigBox("blob:full-mid", fakeRect(200, 90, 900, 675), 900, 675);
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, outCount);
+  assert.equal(env.calls.to[outCount - 1].target.className, "lb-flight-clone");
+  assert.equal(env.calls.to[outCount - 1].vars.duration, 0.42);
+  /* 结束飞出并关闭 */
+  env.calls.to[outCount - 1].vars.onComplete();
+  scene.lightbox.classList.remove("open");
+  M.lightboxFlyOut(scene.lightbox);
+  flushRaf(env);
+  assert.equal(scene.lbFrame.style.animation, "");
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+
+  /* 3) 活跃飞行中 killAll：监听解绑、重定向后的 tween 被杀；之后的 load 无效 */
+  scene.lightbox.classList.add("open");
+  thumbBox();
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(env.calls.fromTo.length, 3);
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  bigBox();
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, outCount + 1);
+  const retargeted = env.calls.to[outCount];
+  M.killAll();
+  assert.equal(retargeted.killed, true);
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+  assert.equal(scene.lbImg.style.visibility, "");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), false);
+  bigBox("blob:full-late", fakeRect(150, 60, 980, 735), 980, 735);
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, outCount + 1);
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+  assert.equal(env.doc.body.classList.contains("lb-flying"), false);
+  assert.equal(scene.lbImg.style.visibility, "");
+
+  /* 4) trigger 脱离文档 / #lightbox 不再 .open：load 被忽略（不重定向、不杀当前 tween），随后 killAll 收尾 */
+  scene.lightbox.classList.remove("open");
+  scene.lightbox.classList.add("open");
+  thumbBox();
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(env.calls.fromTo.length, 4);
+  const inTween4 = env.calls.fromTo[3];
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  scene.trigger.isConnected = false;
+  bigBox();
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, outCount + 1);
+  assert.equal(inTween4.killed, undefined);
+  scene.trigger.isConnected = true;
+  scene.lightbox.classList.remove("open");
+  bigBox("blob:full-closed", fakeRect(200, 90, 900, 675), 900, 675);
+  fireEl(scene.lbImg, "load");
+  assert.equal(env.calls.to.length, outCount + 1);
+  assert.equal(inTween4.killed, undefined);
+  M.killAll();
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+
+  /* 5) 反复打开 / 立即重开：旧飞行被取消时监听解绑，新飞行只挂一个（不重复叠加） */
+  scene.lightbox.classList.add("open");
+  thumbBox();
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  /* 模拟 lbShowItem 复位 #lbImg 后立即重开：旧飞行被取消 → 监听解绑；新飞行待定期间不挂 */
+  scene.lbImg.src = "";
+  scene.lbImg.naturalWidth = 0;
+  scene.lbImg._rect = fakeRect(0, 0, 0, 0);
+  M.lightboxFlyIn(scene.trigger);
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+  thumbBox();
+  assert.equal(loadWatchCount(scene.lbImg), 0); /* 待定期间不挂 */
+  flushRaf(env);
+  assert.equal(loadWatchCount(scene.lbImg), 1);
+  M.killAll();
+  assert.equal(loadWatchCount(scene.lbImg), 0);
+
+  /* 6) 不支持 addEventListener / removeEventListener 的环境：跳过监听、不抛错，飞行照常完成 */
+  const env2 = createEnv({});
+  const scene2 = setupLightbox(env2, {});
+  delete scene2.lbImg.addEventListener;
+  delete scene2.lbImg.removeEventListener;
+  assert.doesNotThrow(() => env2.M.lightboxFlyIn(scene2.trigger));
+  loadLbImg(scene2, { rect: fakeRect(320, 120, 640, 480), offsetWidth: 640, offsetHeight: 480 });
+  assert.doesNotThrow(() => flushRaf(env2));
+  assert.equal(env2.calls.fromTo.length, 1);
+  assert.equal(env2.doc.querySelectorAll(".lb-flight-clone").length, 1);
+  assert.equal(typeof env2.calls.fromTo[0].toVars.onComplete, "function");
+  assert.doesNotThrow(() => env2.calls.fromTo[0].toVars.onComplete());
+  assert.equal(env2.doc.querySelectorAll(".lb-flight-clone").length, 0);
+  assert.equal(scene2.lbImg.style.visibility, "");
+  assert.doesNotThrow(() => env2.M.killAll());
 });
