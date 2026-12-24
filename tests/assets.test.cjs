@@ -39,6 +39,19 @@ test("motion.css carries lenis helper rules", () => {
   assert.match(css, /\.lenis\.lenis-smooth\s*\{[^}]*scroll-behavior:\s*auto\s*!important/);
 });
 
+test("motion.css reduced-motion block neutralizes motion additions after the perspective rules", () => {
+  const css = read("css/motion.css");
+  const mediaAt = css.lastIndexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(mediaAt > 0, "reduced-motion block missing");
+  const block = css.slice(mediaAt);
+  assert.match(block, /\.dream-canvas\s*\{[^}]*transition:\s*none/);
+  assert.match(block, /\.lb-flight-clone\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(block, /\.dock-pill\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(block, /#view-timeline,\s*#view-gallery,\s*#view-diary,\s*#view-settings\s*\{[^}]*perspective:\s*none/);
+  const perspAt = css.indexOf("perspective: 1200px");
+  assert.ok(perspAt > 0 && perspAt < mediaAt, "reduced block must come after the perspective declarations");
+});
+
 /* ── motion.js 插件 / Lenis 生命周期（vm 中立桩验证，不依赖 CDN） ───────── */
 function loadMotion(overrides) {
   const opts = overrides || {};

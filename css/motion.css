@@ -273,3 +273,32 @@ body.has-dock-pill .dock button[aria-current="page"] {
   animation: none;
   color: #fff;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Task 8 — reduced-motion 收口：关闭新增 CSS 动效 / 过渡与 3D 纵深。
+   JS 侧在 reduce 下不会初始化 Dream、不会添加 body.dream-webgl /
+   body.has-tilt / body.has-dock-pill，也不会创建 SplitText / pin /
+   FLIP / tilt / 磁吸；这里再兜底取消画布淡入过渡、隐藏飞行克隆与指示块、
+   去掉非首页视图的透视，让页面完全回到静态绘本终态。
+   ═══════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .dream-canvas {
+    transition: none !important;
+  }
+
+  .lb-flight-clone {
+    display: none !important;
+  }
+
+  /* 指示块不参与布局与命中；旧 .dock button.active 样式（has-dock-pill 不出现）接管 */
+  .dock-pill {
+    display: none !important;
+  }
+
+  #view-timeline,
+  #view-gallery,
+  #view-diary,
+  #view-settings {
+    perspective: none;
+  }
+}

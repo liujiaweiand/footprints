@@ -8,6 +8,8 @@
 - 登录：账号 + 密码，登录状态在本机保留一年（365 天）；连续输错 5 次锁定 15 分钟
 - 密码可见切换：登录、注册与修改密码的密码框右侧带眼睛按钮，可随时显示或隐藏输入内容
 - 首页：六章「童话长卷」—— 视差封面（Hero 拍立得 + 出生 / 陪伴天数）、时光照片墙、成长的脚印（里程碑小路）、成长徽章（滚动计数）、睡前故事（最新日记摘录）、结尾山丘彩虹与上传入口
+- 梦境天空：登录页与首页整卷铺一层程序化 WebGL 天空，随首页滚动进度在晨曦 → 晴昼 → 蜜暮 → 星夜 → 深星夜五段调色板间流动，带三层流动云带、闪烁上浮的星屑粒子与指针视差 / 散开；切到相册 / 时间轴 / 日记 / 设置时天空淡出回到纸底，切回首页重新同步；WebGL 不可用、上下文丢失或减弱动效时退回现有静态渐变
+- 电影级动效：GSAP 全插件 + Lenis 平滑滚动 —— Hero 宝宝名逐字入场与手绘下划线描画、章节标题逐字浮现、桌面端成长脚印 pin 全屏舞台（不透明纸幕、小路随滚动描画、里程碑卡片依序归位）、照片墙滚动速度微倾斜、拍立得 3D 倾斜与跟随指针的径向光泽、主按钮磁吸偏移与弹性回弹、观片器从缩略图飞入 / 飞回、相册月份筛选 FLIP 重排、Dock 指示块滑动跟随、视图切换轻微纵深；`prefers-reduced-motion: reduce` 或 GSAP / 插件 / Lenis 缺失时全部静默降级，元素直接呈现静态终态
 - 相册：照片墙按月筛选（全部 / 各月份胶囊）、分批加载（每批 60 张），点击任意拍立得进入观片器
 - 观片器：← / → 键、按钮与左右滑动切换，Esc 或点遮罩关闭；先出缩略图再载入原图，展示标题、日期 / 月龄、正文与标签；左上角垃圾桶按钮可确认后彻底删除当前照片
 - 快捷上传：右下云朵按钮或整页拖拽照片（一次最多 30 张，自动压缩后存入云端数据库）；带进度提示、成功 Toast 与星光；说明留空时自动以「日期 的照片」为标题
@@ -19,12 +21,14 @@
 ## 技术栈
 
 - 原生 HTML / CSS / JavaScript，无构建步骤、无框架、无 ES Modules（经典脚本按固定顺序加载，各自挂在 `window.Footprints*` 命名空间）
-- GSAP 3.13 + ScrollTrigger（jsDelivr）：滚动揭示、视差、路径描画、数字计数、视图入场；库缺失时静默降级为静态呈现
+- GSAP 3.13（jsDelivr，经典脚本，版本固定）：`gsap` + `ScrollTrigger` + `SplitText` + `DrawSVGPlugin` + `Flip` + `CustomEase`；负责滚动揭示、视差、路径描画、数字计数、标题逐字入场、里程碑 pin 舞台、拍立得 3D 倾斜、磁吸按钮、观片器 / 相册 FLIP 与 Dock 指示块；缺库或单个插件缺失时对应动效静默跳过，页面保持静态可用（未引入 MorphSVG、未引入 Three.js）
+- Lenis 1.3.32（jsDelivr）：桌面滚轮平滑滚动（`syncTouch: false` 不接管触摸惯性），与 ScrollTrigger 同步；浮层 / 观片器打开时停止以锁定背景滚动，关闭后恢复；缺失或减弱动效时不创建实例，原生滚动不受影响
+- 原生 WebGL：`js/dream.js` 手写 WebGL2（回退 WebGL1）+ GLSL 全屏 shader 与 `gl.POINTS` 星屑，画面全程序化生成，无贴图、无网络请求、无存储
 - 字体（jsDelivr）：标题「霞鹜文楷」LXGW WenKai（`lxgw-wenkai-webfont@1.7.0`，分片 woff2，常规 + 粗体）、拉丁文 / 数字「Baloo 2」（`@fontsource/baloo-2@5.0.0`），正文回退系统字体
 - `@tencent-ai/workbuddy-cloud-sdk`（CDN 引入，`@dev` 通道）
 - WorkBuddy Cloud Service：PostgreSQL 数据库（账号认证、记录、照片统一走数据库 RPC）
-- 演示模式：URL 带 `?demo=1` 时改由内存假数据与 canvas 生成图驱动，无需账号或网络即可预览全部界面与上传流程
-- 测试：Node 内置 `node --test`（零 npm 依赖）
+- 演示模式：URL 带 `?demo=1` 时改由内存假数据与 canvas 生成图驱动，无需账号或网络即可预览全部界面与上传流程（含 WebGL 天空与全部动效）
+- 测试：Node 内置 `node --test`（零 npm 依赖，共 103 项）
 
 ## 登录与账号
 
@@ -42,6 +46,8 @@
 
 「云上童话绘本」：纸张奶油底色（`--paper #FFFBF5` / `--cream #FFF4E6`）配糖果粉彩（天蓝、腮红粉、珊瑚、奶油黄、薄荷、薰衣草、梅紫），墨紫文字（`--ink #43365C`）。标题用霞鹜文楷、数字与英文用 Baloo 2，正文用系统字体。所有插画（云朵、热气球、纸飞机、彩虹、山丘、徽章、空状态与样片）均为内联 SVG `<symbol>` 素材库，经 `<use>` 复用，未用 emoji 或外链图片；卡片为圆角「黏土贴纸」风（纸卡 + 厚底影 + 纸胶带 + 轻微手贴倾斜）。首页由 GSAP + ScrollTrigger 驱动滚动叙事（首屏「翻开绘本」编排入场与手绘下划线即时描画、天空柔光与偶发流星、视差云层、分列照片墙贴纸式落位、里程碑小路描画、徽章计数回弹）；`prefers-reduced-motion: reduce` 或 GSAP 缺失时全部动效跳过、元素直接以终态静态可见。登录前页面不含任何用户数据。
 
+叠加的「梦境 WebGL 天空 + 电影级动效」：登录页与首页整卷透出程序化天空，按首页整页滚动进度在 晨曦（`#FFE9D6` / `#FFE3F0` / `#FFF6E0`）→ 晴昼（`#BFE9FF` / `#FFE3F0` / `#FFF3D6`）→ 蜜暮（`#B8B4F2` / `#FFC9D6` / `#FFE0B8`）→ 星夜（`#3A3470` / `#6A57A8` / `#A98BC8`）→ 深星夜（`#2E2A5E` / `#5B4B9A` / `#8A6FB8`）五段调色板间平滑插值，叠加缓慢流动的 fbm 云带与星屑粒子（桌面约 160、≤720px 约 70，低配减半），指针移动时云层轻量视差、附近星屑被柔和推开；直接压在夜空上的章节标题与结尾文案加奶白纸幕（`rgba(255,251,245,.86)` + 轻微背景模糊）确保正文对比度 ≥ 4.5:1、大标题 ≥ 3:1，结尾透明融入夜空后由山丘景带自然过渡到薄荷色页脚。桌面端成长脚印章节 pin 为整屏不透明纸幕舞台（不挡后续章节，释放后徽章紧接滚入），小路随滚动用 DrawSVG 描画、卡片依次归位；照片墙按滚动速度轻微倾斜；拍立得在精细指针下由 GSAP 驱动 3D 倾斜（±9°）与跟随指针的径向光泽，主按钮磁吸偏移（≤8px）后弹性回弹；观片器从缩略图飞入相框、关闭飞回触发缩略图，相册月份筛选以 FLIP 平滑重排，Dock 激活底块滑动跟随并在 resize 后重新对齐。降级策略：`prefers-reduced-motion: reduce` 时不初始化 Dream / Lenis、不挂 `body.dream-webgl` / `body.has-tilt` / `body.has-dock-pill`，`css/motion.css` 末尾的 reduced-motion 块再关闭新增过渡、透视并隐藏飞行克隆与指示块；WebGL 不可用或上下文丢失时移除 `body.dream-webgl` 回到静态渐变；GSAP 缺失时保留原生 WebGL 天空与全部静态交互，单个插件缺失时仅跳过对应动效。
+
 ## 目录
 
 ```
@@ -51,16 +57,18 @@ css/
   shell.css                登录场景、顶栏、Dock 导航、上传 FAB、浮层（快捷上传 / 编辑器 / 删除确认 / 拖拽遮罩）、Toast 与观片器
   home.css                 首页六章长卷（Hero / 照片墙 / 里程碑 / 徽章 / 睡前故事 / 结尾）+ 拍立得与空状态组件
   views.css                相册、时间轴、日记、设置四个视图的版式
+  motion.css               梦境天空层与 dream-webgl 覆盖（章节纸幕 / 结尾纸幕）、pin 舞台、拍立得 3D 光泽、观片器飞行克隆、Dock 指示块、Lenis 辅助规则与 reduced-motion 收口
 js/
   lib.js                   纯函数（日期 / 月龄 / 天数、缩略图 id、上传批次校验、排序分组、首页数据挑选与照片分列）
   demo.js                  ?demo=1 演示模式内存假数据源（canvas 生成示例图，自动登录，不发云端请求）
   api.js                   云端 RPC、会话读写、错误文案映射与演示开关
   media.js                 照片压缩、缩略图、上传、会话级媒体缓存（含单张清理）、懒加载与缩略图后台补传
-  motion.js                GSAP + ScrollTrigger 动效助手（揭示 / 视差 / 漂浮 / 计数 / 描画 / 星光 / 入场）
+  dream.js                 原生 WebGL2/1 + GLSL 梦境天空（五段调色板、滚动进度、云带与星屑、指针视差、质量自适应、上下文丢失与隐藏页 rAF 暂停；Node 可 require 的纯函数）
+  motion.js                GSAP 全插件 + Lenis 动效中心（平滑滚动与锁滚动、SplitText 逐字、DrawSVG 描画、里程碑 pin 舞台、照片墙速度倾斜、tilt / 磁吸、观片器飞行与相册 FLIP、Dock pill、视图纵深、killAll 清理与降级）
   views.js                 各视图 DOM 渲染（首页六章、相册、时间轴、日记），文本一律经 textContent 写入
   ui.js                    浮层栈（开闭 / Esc / 焦点圈闭与归还）、观片器、Toast 与当前照片读取
   app.js                   启动、登录 / 注册、登录态、视图切换、快捷上传与编辑器提交、删除照片、拖拽、设置页逻辑
-tests/                     node --test 单元测试（lib / api / demo / media 纯逻辑，共 46 项）
+tests/                     node --test 单元 / 契约测试（13 个文件共 103 项：api / assets / basics / data-select / dates / dream / flip-transitions / layout / media / split-draw / stage-skew / thumbId / tilt-magnetic）
 sql/2026-12-23-session-ttl-1y.sql  云端数据库更新脚本：登录 / 注册签发与续期改为一年（365 天）
 sql/2026-12-23-password-min-6.sql  云端数据库更新脚本：注册与改密密码最短放宽到 6 位
 sql/2026-12-23-delete-media.sql  云端数据库更新脚本：新增 app_delete_media 删除照片 RPC
@@ -80,9 +88,10 @@ npx serve -l 4173 .
 ```
 
 - 正常入口 `http://localhost:4173/`：显示登录 / 注册页，使用 `cloud-config.js` 中的云端配置走真实 RPC（数据库 RPC 不限制来源 Origin，本地即可登录并读写云端数据）。
-- 演示模式 `http://localhost:4173/?demo=1`：自动进入应用，用内存假数据（宝宝「团团」、14 条记录、16 张 canvas 生成的照片）驱动全部视图与上传 / 编辑 / 设置流程；不发任何云端请求，也不读写这台设备上真实保存的会话，刷新即重置。
-- 空数据 `http://localhost:4173/?demo=1&empty=1`：无宝宝资料、零记录，用于检查每个视图的空状态与 0 数据表现。
-- 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` 的纯逻辑，共 46 项）。
+- 演示模式 `http://localhost:4173/?demo=1`：自动进入应用，用内存假数据（宝宝「团团」、14 条记录、16 张 canvas 生成的照片）驱动全部视图与上传 / 编辑 / 设置流程；不发任何云端请求，也不读写这台设备上真实保存的会话，刷新即重置。WebGL 天空、GSAP 动效与 Lenis 平滑滚动均与线上一致，可在此预览梦境天空五段时段、里程碑 pin 舞台、观片器 FLIP 与相册 FLIP。
+- 空数据 `http://localhost:4173/?demo=1&empty=1`：无宝宝资料、零记录，用于检查每个视图的空状态与 0 数据表现（天空照常流动，不创建 pin、不触发 FLIP）。
+- 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；零 npm 依赖，13 个测试文件共 103 项，覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` / `js/dream.js` 纯逻辑，以及 `index.html` 与 `css/motion.css` 的静态契约、`js/motion.js` 各动效的生命周期与降级行为）。
+- 降级验收提示：系统「减弱动态效果」或 DevTools 模拟 `prefers-reduced-motion: reduce` 时，页面应无 WebGL 画布、无 GSAP 分片 / pin / FLIP、无 Lenis，所有内容直接以终态可见；屏蔽 `cdn.jsdelivr.net` 的 GSAP / Lenis 后，原生 WebGL 天空与全部静态交互仍可用。
 
 ## 数据表
 
