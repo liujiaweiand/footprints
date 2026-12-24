@@ -811,6 +811,10 @@
   function handleUnauthorized(error) {
     if (!api.isUnauthorized(error)) return false;
     closeOpenOverlays();
+    /* closeOpenOverlays 会触发观片器飞出克隆；必须在 resetSession 撤销媒体 blob URL
+       之前先 killAll 清掉飞行克隆 / 恢复 #lbImg / 卸下首页滚动与指针监听，否则飞出
+       克隆会重新请求已撤销的 blob（控制台报错），残留监听器也会挂在旧 DOM 上 */
+    if (M && typeof M.killAll === "function") M.killAll();
     resetQuickFiles();
     notice($("quickNotice"), "");
     notice($("editorNotice"), "");

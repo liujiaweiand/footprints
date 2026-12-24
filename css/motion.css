@@ -243,6 +243,14 @@ body.has-tilt .pola-btn.is-tilting .pola::after {
   will-change: left, top, width, height;
 }
 
+/* 观片器飞行期间（待定加载或克隆在飞，motion.js 挂 body.lb-flying）：#lbFrame 停掉
+   入场动画 lb-frame-in（translateY(18px) scale(.96)），否则飞行起点 / 目标会量到
+   入场中的相框与图片矩形，克隆落地后画面再弹一下。飞行结束后 body 类移除，
+   #lbFrame 的内联 animation 抑制由 JS 保持到 #lightbox 关闭后再解除 */
+body.lb-flying #lbFrame {
+  animation: none;
+}
+
 /* ── Dock 指示块：只有 motion.js 成功定位（body.has-dock-pill）后才接管
    active 背景；未加类时（reduced-motion / 无 GSAP / 未 ready）shell.css 的
    .dock button.active 旧样式完整保留，pill 默认 opacity: 0 不可见 ── */

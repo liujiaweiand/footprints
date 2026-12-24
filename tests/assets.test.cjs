@@ -354,3 +354,30 @@ test("bindDreamScroll derives home progress from real document scroll geometry a
   assert.doesNotThrow(() => M.bindDreamScroll({ nodeType: 1, id: "view-gallery" }));
   assert.equal((docListeners.scroll || []).length, 0);
 });
+
+test("motion.css suppresses #lbFrame entrance animation while a lightbox flight is pending/active", () => {
+  const css = read("css/motion.css");
+  const rule = /body\.lb-flying\s+#lbFrame\s*\{[^}]*animation:\s*none\s*;?\s*\}/.exec(css);
+  assert.ok(rule, "body.lb-flying #lbFrame { animation: none; } missing");
+  const reducedAt = css.lastIndexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(reducedAt > 0 && rule.index < reducedAt, "flight rule must come before the reduced-motion block");
+  const motion = read("js/motion.js");
+  assert.ok(motion.includes("lb-flying"), "motion.js must toggle body.lb-flying");
+  assert.ok(motion.includes("LB_FLIGHT_WAIT_MS"), "pending fly-in wait timeout missing");
+  assert.ok(motion.includes("lbImgFlightTarget"), "fly-in target must come from the loaded #lbImg");
+});
+
+test("handleUnauthorized kills motion flights after closeOpenOverlays and before resetSession revokes media URLs", () => {
+  const app = read("js/app.js");
+  const start = app.indexOf("function handleUnauthorized");
+  assert.ok(start > 0, "handleUnauthorized missing");
+  const end = app.indexOf("function submitQuick", start);
+  const body = app.slice(start, end > start ? end : start + 900);
+  const closeAt = body.indexOf("closeOpenOverlays();");
+  const killAt = body.indexOf("M.killAll()");
+  const resetAt = body.indexOf("resetSession();");
+  const quickAt = body.indexOf("resetQuickFiles();");
+  assert.ok(closeAt >= 0 && killAt > closeAt, "M.killAll() must run after closeOpenOverlays()");
+  assert.ok(resetAt > killAt, "M.killAll() must run before resetSession()");
+  assert.ok(quickAt > closeAt, "resetQuickFiles() still runs");
+});

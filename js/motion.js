@@ -1299,31 +1299,177 @@
     }
   }
 
-  /* 立即终止进行中的飞行（飞入或飞出）：停 tween、移除克隆、恢复 #lbImg、清空
+  /* 待定飞行最长等待：缩略图落到 #lbImg 并量出可用矩形；超时则取消待定（不飞向
+     预加载前的相框占位盒）。 */
+  var LB_FLIGHT_WAIT_MS = 1400;
+
+  /* body.lb-flying：待定或克隆在飞期间挂上，CSS 用它停掉 #lbFrame 的入场动画 */
+  function setLbFlying(on) {
+    var doc = flightDoc();
+    var body = doc && doc.body;
+    if (!body || !body.classList) return;
+    try {
+      if (on) body.classList.add("lb-flying");
+      else body.classList.remove("lb-flying");
+    } catch (error) { /* 忽略 */ }
+  }
+
+  function lbOverlayIsOpen() {
+    var doc = flightDoc();
+    var overlay = doc && typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null;
+    if (!overlay || !overlay.classList) return false;
+    try { return overlay.classList.contains("open"); } catch (error) { return false; }
+  }
+
+  /* 飞行待定 / 活跃期间给 #lbFrame 内联 animation: none。只在 CSS 里写
+     body.lb-flying #lbFrame { animation: none } 不够：飞行完成移除 lb-flying 时，
+     #lbFrame 仍匹配 shell.css 的 lb-frame-in，会立刻重新播放 0.38s 入场动画（相框带着
+     已就位的图片再弹一次）。内联抑制要等 #lightbox 关闭（display: none）后才解除。 */
+  function suppressLbFrameAnimation(on) {
+    var doc = flightDoc();
+    var frame = doc && typeof doc.getElementById === "function" ? doc.getElementById("lbFrame") : null;
+    if (!frame || !frame.style) return;
+    try { frame.style.animation = on ? "none" : ""; } catch (error) { /* 忽略 */ }
+  }
+
+  function releaseLbFrameSuppressionIfClosed() {
+    if (!lbOverlayIsOpen()) suppressLbFrameAnimation(false);
+  }
+
+  /* 不创建飞出克隆就直接返回时（无 trigger / trigger 已脱离 / 无可用矩形）：
+     closeOverlay 会同步移除 .open，等下一帧确认相框已隐藏后再解除内联抑制，
+     下次打开仍能正常播放入场动画。 */
+  function scheduleLbFrameRelease() {
+    var run = function () { releaseLbFrameSuppressionIfClosed(); };
+    try {
+      if (typeof root.requestAnimationFrame === "function") {
+        root.requestAnimationFrame(run);
+        return;
+      }
+    } catch (error) { /* 落到 setTimeout */ }
+    try {
+      if (typeof root.setTimeout === "function") root.setTimeout(run, 0);
+    } catch (error) { /* 忽略 */ }
+  }
+
+  function requestFlightFrame(fn) {
+    try {
+      if (typeof root.requestAnimationFrame === "function") {
+        return { raf: true, id: root.requestAnimationFrame(fn) };
+      }
+      if (typeof root.setTimeout === "function") {
+        return { raf: false, id: root.setTimeout(fn, 16) };
+      }
+    } catch (error) { /* 忽略 */ }
+    return null;
+  }
+
+  function cancelFlightFrame(handle) {
+    if (!handle) return;
+    try {
+      if (handle.raf) {
+        if (typeof root.cancelAnimationFrame === "function") root.cancelAnimationFrame(handle.id);
+      } else if (typeof root.clearTimeout === "function") {
+        root.clearTimeout(handle.id);
+      }
+    } catch (error) { /* 忽略 */ }
+  }
+
+  /* 释放待定等待（轮询 rAF / 下一帧 setTimeout 与超时 timer）；幂等 */
+  function releaseLbFlightWait(flight) {
+    if (!flight) return;
+    if (flight.timer != null) {
+      try {
+        if (typeof root.clearTimeout === "function") root.clearTimeout(flight.timer);
+      } catch (error) { /* 忽略 */ }
+      flight.timer = null;
+    }
+    if (flight.raf) {
+      cancelFlightFrame(flight.raf);
+      flight.raf = null;
+    }
+  }
+
+  /* 待定飞行是否仍是当前飞行：lbFlight 未被替换、未结束、trigger 仍在文档、#lightbox 仍 .open */
+  function lbFlightCurrent(flight, overlay) {
+    if (!flight || flight.done || lbFlight !== flight) return false;
+    var doc = flightDoc();
+    var trigger = flight.trigger;
+    if (!trigger || trigger.nodeType !== 1) return false;
+    var attached = typeof trigger.isConnected === "boolean"
+      ? trigger.isConnected
+      : !!(doc && doc.documentElement && typeof doc.documentElement.contains === "function" && doc.documentElement.contains(trigger));
+    if (!attached) return false;
+    if (!overlay || !overlay.classList) return false;
+    try {
+      if (!overlay.classList.contains("open")) return false;
+    } catch (error) {
+      return false;
+    }
+    return true;
+  }
+
+  /* 取消待定 / 失效的飞行：仍是当前 flight 就走 cancelLbFlight 全套收尾；
+     否则只标记结束并释放自己的等待句柄，不碰后来者 */
+  function abortLbPending(flight) {
+    if (!flight) return;
+    if (lbFlight === flight) {
+      cancelLbFlight();
+      return;
+    }
+    flight.done = true;
+    flight.pending = false;
+    if (typeof flight.cancelWait === "function") {
+      try { flight.cancelWait(); } catch (error) { /* 忽略 */ }
+    }
+    flight.cancelWait = null;
+  }
+
+  /* 立即终止飞行（待定加载 / 飞入 / 飞出）：停轮询与超时、停 tween、移除克隆、恢复
+     #lbImg 可见性、移除 body.lb-flying（相框已关闭时一并解除内联动画抑制）、清空
      lbFlight；幂等，可在无飞行时安全调用（killAll 用它收拾一切残留）。 */
   function cancelLbFlight() {
     var flight = lbFlight;
     lbFlight = null;
     if (flight) {
       flight.done = true;
+      flight.pending = false;
+      if (typeof flight.cancelWait === "function") {
+        try { flight.cancelWait(); } catch (error) { /* 忽略 */ }
+        flight.cancelWait = null;
+      }
+      releaseLbFlightWait(flight);
       if (flight.tween && typeof flight.tween.kill === "function") {
         try { flight.tween.kill(); } catch (error) { /* 忽略 */ }
       }
+      flight.tween = null;
       removeNode(flight.clone);
+      flight.clone = null;
     }
     removeFlightClones();
     restoreLbImgVisibility();
+    setLbFlying(false);
+    releaseLbFrameSuppressionIfClosed();
   }
 
-  /* 单次飞行正常结束 / 被打断：移除克隆、恢复 #lbImg；flyIn 完成时保留 trigger
-     供随后的 lightboxFlyOut 飞回（lbFlight = { trigger }），其余情况清空。 */
+  /* 单次飞行正常结束 / 被打断：停等待、移除克隆、恢复 #lbImg、移除 body.lb-flying；
+     flyIn 完成时保留 trigger 供随后的 lightboxFlyOut 飞回（lbFlight = { trigger,
+     flightDone: true }），其余情况清空。内联相框动画抑制保留到 #lightbox 关闭后解除。 */
   function settleLbFlight(flight, keepTrigger) {
     if (!flight || flight.done) return;
     flight.done = true;
+    flight.pending = false;
+    if (typeof flight.cancelWait === "function") {
+      try { flight.cancelWait(); } catch (error) { /* 忽略 */ }
+      flight.cancelWait = null;
+    }
+    releaseLbFlightWait(flight);
     removeNode(flight.clone);
     flight.clone = null;
     flight.tween = null;
     restoreLbImgVisibility();
+    setLbFlying(false);
+    releaseLbFrameSuppressionIfClosed();
     if (lbFlight === flight) {
       lbFlight = keepTrigger && flight.trigger ? { trigger: flight.trigger, flightDone: true } : null;
     }
@@ -1368,39 +1514,51 @@
     return clone;
   }
 
-  /* 从缩略图（trigger 内 img，缺失或零尺寸时退回 trigger 本身）飞入相框：
-     起始矩形 = 缩略图屏幕矩形；目标矩形 = #lbImg 当前矩形（未加载 / 零尺寸时
-     退回 #lbFrame）。飞行期间隐藏 #lbImg，结束（或被终止）时恢复可见。 */
-  function lightboxFlyIn(trigger) {
-    if (!ready()) { cancelLbFlight(); return; }
+  /* #lbImg 已应用图片地址并解码出固有尺寸（naturalWidth > 0）且矩形可用时返回目标
+     矩形，否则返回 null（继续等待 / 最终超时取消）。
+     #lbImg.is-ready 的 lb-img-in 动画会给它加 scale(.985)：直接量 getBoundingClientRect
+     会得到小 ~1.5% 的动画中帧（落地后再弹回 100%），所以用布局盒 offsetWidth/Height
+     加当前矩形中心还原来缩放的目标矩形（transform-origin 为中心，中心不变）。 */
+  function lbImgFlightTarget(lbImg) {
+    if (!lbImg) return null;
+    /* 以 src 属性为准：#lbImg 刚被 removeAttribute("src") 复位时 currentSrc /
+       naturalWidth 可能还没随微任务更新，不能把上一张图的尺寸当成新图目标 */
+    var hasAttr = typeof lbImg.getAttribute === "function";
+    var attrSrc = hasAttr ? lbImg.getAttribute("src") : null;
+    if (hasAttr && !attrSrc) return null;
+    if (!hasAttr && !imgSrcOf(lbImg)) return null;
+    if (typeof lbImg.naturalWidth === "number" && lbImg.naturalWidth <= 0) return null;
+    var rect = viewportRect(lbImg);
+    if (!usableRect(rect)) return null;
+    var w = Number(lbImg.offsetWidth);
+    var h = Number(lbImg.offsetHeight);
+    if (isFinite(w) && isFinite(h) && w > 2 && h > 2) {
+      return {
+        left: rect.left + (rect.width - w) / 2,
+        top: rect.top + (rect.height - h) / 2,
+        width: w,
+        height: h
+      };
+    }
+    return rect;
+  }
+
+  /* 待定等待结束：从缩略图起始矩形建克隆，飞到 #lbImg 的最终目标矩形（0.48s
+     power3.inOut）；飞行期间 body.lb-flying / #lbImg 隐藏 / #lbFrame 内联抑制均已就位 */
+  function launchLbFlyIn(flight, targetRect) {
     var doc = flightDoc();
     var g = gsapRef();
-    if (!doc || !doc.body || !g || typeof g.fromTo !== "function") return;
-    if (!trigger || trigger.nodeType !== 1 || typeof trigger.querySelector !== "function") return;
-    var thumb = trigger.querySelector("img");
-    var src = imgSrcOf(thumb);
-    if (!src) return;
-    var startRect = viewportRect(thumb);
-    if (!usableRect(startRect)) startRect = viewportRect(trigger);
-    if (!usableRect(startRect)) return;
-    var overlay = typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null;
-    var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
-    if (!overlay || !lbImg) return;
-    var targetRect = viewportRect(lbImg);
-    if (!usableRect(targetRect)) {
-      targetRect = viewportRect(doc.getElementById("lbFrame"));
+    if (!doc || !doc.body || !g || typeof g.fromTo !== "function" || !lbFlightCurrent(flight, flight.overlay)) {
+      abortLbPending(flight);
+      return;
     }
-    if (!usableRect(targetRect)) return;
-
-    /* 上一次未完成的飞行（包括仍在飞的飞出克隆）先彻底清理，再开始新的飞入 */
-    cancelLbFlight();
-
-    var clone = createFlightClone(doc, src, startRect);
+    releaseLbFlightWait(flight);
+    flight.cancelWait = null;
+    flight.pending = false;
+    var startRect = flight.startRect;
+    var clone = createFlightClone(doc, flight.src, startRect);
     doc.body.appendChild(clone);
-    lbImg.style.visibility = "hidden";
-
-    var flight = { trigger: trigger, clone: clone, tween: null, done: false, mode: "in" };
-    lbFlight = flight;
+    flight.clone = clone;
     try {
       flight.tween = g.fromTo(clone,
         {
@@ -1427,35 +1585,119 @@
     }
   }
 
-  /* 关闭观片器前的反向飞行（在 #lightbox 仍可见时调用）：
-     - 先终止任何进行中的克隆（例如飞入还没结束就 Esc）；保留 trigger。
-     - trigger 已脱离 DOM / 零尺寸：只清理并重置。
-     - 否则从 #lbImg 当前矩形（无 src 或零尺寸时退回 #lbFrame，src 退回 trigger
-       缩略图）创建克隆，飞回 trigger 内 img（无则 trigger）矩形后移除。 */
-  function lightboxFlyOut(overlay) {
+  /* 待定等待：逐帧轮询 #lbImg 直到缩略图落到它上面并量出最终矩形；每帧先确认飞行
+     仍有效（当前 flight / trigger 仍在文档 / #lightbox 仍 .open）。同步先量一次：
+     若调用时 #lbImg 已有可用矩形，克隆立即起飞。1400ms 仍无矩形 → 取消待定。 */
+  function armLbFlightWait(flight, lbImg, overlay) {
+    function tick() {
+      flight.raf = null;
+      if (flight.done || lbFlight !== flight) return;
+      if (!lbFlightCurrent(flight, overlay)) {
+        abortLbPending(flight);
+        return;
+      }
+      var target = lbImgFlightTarget(lbImg);
+      if (target) {
+        launchLbFlyIn(flight, target);
+        return;
+      }
+      flight.raf = requestFlightFrame(tick);
+      if (!flight.raf) abortLbPending(flight);
+    }
+    flight.cancelWait = function () { releaseLbFlightWait(flight); };
+    tick();
+    if (flight.done || !flight.pending) return;
+    if (typeof root.setTimeout === "function") {
+      flight.timer = root.setTimeout(function () {
+        flight.timer = null;
+        if (flight.done || lbFlight !== flight) return;
+        /* 超时仍无可用矩形：干净取消，绝不把克隆飞向预加载前相框的最小占位盒 */
+        abortLbPending(flight);
+      }, LB_FLIGHT_WAIT_MS);
+    }
+  }
+
+  /* 从缩略图（trigger 内 img，缺失或零尺寸时退回 trigger 本身）飞入相框：
+     - 先把 flight 记为待定（lbFlight、body.lb-flying、立即隐藏 #lbImg、#lbFrame 停掉
+       入场动画），不建克隆：lbShowItem 刚清掉 #lbImg 的 src，缩略图要在微任务里异步
+       落到 #lbImg 上；此刻量矩形只会量到 0×0 或预加载前相框的最小占位盒（还会带入
+       场位移）。
+     - 等 #lbImg 出现可用矩形（armLbFlightWait）后，以缩略图起始矩形建克隆，0.48s
+       power3.inOut 飞到 #lbImg 的最终矩形 → 交接时克隆与恢复显示的图片同矩形同图。
+     - 完成：移除克隆、恢复 #lbImg、移除 body 类、保留 trigger 供飞出。
+     - 超时 / 失败 / 被打断：cancelLbFlight 干净收尾。 */
+  function lightboxFlyIn(trigger) {
     if (!ready()) { cancelLbFlight(); return; }
     var doc = flightDoc();
     var g = gsapRef();
-    if (!doc || !doc.body || !g || typeof g.to !== "function") return;
+    if (!doc || !doc.body || !g || typeof g.fromTo !== "function") return;
+    if (!trigger || trigger.nodeType !== 1 || typeof trigger.querySelector !== "function") return;
+    var thumb = trigger.querySelector("img");
+    var src = imgSrcOf(thumb);
+    if (!src) return;
+    var startRect = viewportRect(thumb);
+    if (!usableRect(startRect)) startRect = viewportRect(trigger);
+    if (!usableRect(startRect)) return;
+    var overlay = typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null;
+    var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
+    if (!overlay || !lbImg) return;
+
+    /* 上一次未完成的飞行（待定 / 飞入 / 飞出 / 残留克隆）先彻底清理，再开始新的飞入 */
+    cancelLbFlight();
+
+    var flight = {
+      trigger: trigger,
+      overlay: overlay,
+      clone: null,
+      tween: null,
+      done: false,
+      mode: "in",
+      pending: true,
+      startRect: startRect,
+      src: src,
+      raf: null,
+      timer: null,
+      cancelWait: null
+    };
+    lbFlight = flight;
+    setLbFlying(true);
+    suppressLbFrameAnimation(true);
+    if (lbImg.style) {
+      try { lbImg.style.visibility = "hidden"; } catch (error) { /* 忽略 */ }
+    }
+    armLbFlightWait(flight, lbImg, overlay);
+  }
+
+  /* 关闭观片器前的反向飞行（在 #lightbox 仍可见时调用）：
+     - 先保存 trigger（待定 / 飞入 / 已落地都带 trigger），再 cancelLbFlight 终止待定
+       等待或进行中的克隆（保留 trigger 供本次飞出）。
+     - trigger 已脱离 DOM / 零尺寸：只清理并重置（关闭后恢复相框入场动画）。
+     - 否则从 #lbImg 当前矩形（无 src 或零尺寸时退回 #lbFrame，src 退回 trigger
+       缩略图）创建克隆，飞回 trigger 内 img（无则 trigger）矩形后移除。 */
+  function lightboxFlyOut(overlay) {
+    if (!ready()) { cancelLbFlight(); scheduleLbFrameRelease(); return; }
+    var doc = flightDoc();
+    var g = gsapRef();
+    if (!doc || !doc.body || !g || typeof g.to !== "function") { cancelLbFlight(); return; }
     var el = overlay && overlay.id === "lightbox"
       ? overlay
       : (typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null);
-    if (!el) return;
+    if (!el) { cancelLbFlight(); return; }
 
     var prev = lbFlight;
     var trigger = prev ? prev.trigger : null;
     cancelLbFlight();
 
-    if (!trigger || trigger.nodeType !== 1) return;
+    if (!trigger || trigger.nodeType !== 1) { scheduleLbFrameRelease(); return; }
     var attached = typeof trigger.isConnected === "boolean"
       ? trigger.isConnected
       : !!(doc.documentElement && typeof doc.documentElement.contains === "function" && doc.documentElement.contains(trigger));
-    if (!attached) return;
+    if (!attached) { scheduleLbFrameRelease(); return; }
 
     var triggerImg = typeof trigger.querySelector === "function" ? trigger.querySelector("img") : null;
     var targetRect = viewportRect(triggerImg);
     if (!usableRect(targetRect)) targetRect = viewportRect(trigger);
-    if (!usableRect(targetRect)) return;
+    if (!usableRect(targetRect)) { scheduleLbFrameRelease(); return; }
 
     var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
     var lbFrame = typeof doc.getElementById === "function" ? doc.getElementById("lbFrame") : null;
@@ -1466,13 +1708,14 @@
       startRect = viewportRect(lbFrame);
       if (!src) src = imgSrcOf(triggerImg);
     }
-    if (!usableRect(startRect) || !src) return;
+    if (!usableRect(startRect) || !src) { scheduleLbFrameRelease(); return; }
 
     var clone = createFlightClone(doc, src, startRect);
     doc.body.appendChild(clone);
 
-    var flight = { trigger: null, clone: clone, tween: null, done: false, mode: "out" };
+    var flight = { trigger: null, clone: clone, tween: null, done: false, mode: "out", pending: false, cancelWait: null };
     lbFlight = flight;
+    setLbFlying(true);
     try {
       flight.tween = g.to(clone, {
         left: targetRect.left,
@@ -1527,6 +1770,18 @@
     }
 
     if (!dockPillPositioned || immediate) {
+      /* 立即对齐（首次 / resize）：先终止仍在滑动的旧 tween，否则旧 to 会继续写
+         inline transform 并在随后覆盖本次 set，把指示块停在旧按钮上 */
+      if (dockPillTween) {
+        var staleTween = dockPillTween;
+        dockPillTween = null;
+        try {
+          if (typeof staleTween.kill === "function") staleTween.kill();
+        } catch (error) { /* 忽略 */ }
+      }
+      if (typeof g.killTweensOf === "function") {
+        try { g.killTweensOf(pill); } catch (error) { /* 忽略 */ }
+      }
       if (typeof g.set === "function") g.set(pill, { x: x, y: y, width: w, height: h, opacity: 1 });
       dockPillPositioned = true;
       return;
