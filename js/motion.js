@@ -677,19 +677,56 @@
     }
   }
 
-  /* 首页整页滚动进度 → Dream 天空时段；由 killAll() 的 ScrollTrigger 清理一并回收 */
+  /* 首页整页滚动进度 → Dream 天空时段，由 killAll() 的 cleanups 统一回收。
+     进度按设计 §6.1 的 scrollProgress(scrollTop, scrollHeight, viewportHeight) 从真实
+     文档几何计算，并直接监听 window scroll / resize / ScrollTrigger refresh（而不是
+    用 trigger:#view-home 的 ScrollTrigger）：桌面端 #chapter-milestones 的 pin 展开后
+     文档会多出 pin 距离，而 ScrollTrigger.refresh() 测量时会临时撤下 pin-spacer，
+     含 pin 后代的触发器 end 会停在 pin 之前（self.progress 提前到 1，滚动越过该点后
+     也不再回调 onUpdate）；refresh / resize 时用下一帧再同步，等 pin 恢复后取准确高度。 */
   function bindDreamScroll(rootEl) {
     if (!ready() || !rootEl || rootEl.nodeType !== 1 || rootEl.id !== "view-home") return;
     var dream = root.FootprintsDream;
     if (!dream || typeof dream.setProgress !== "function") return;
+    var doc = root.document;
+    var docEl = doc && doc.documentElement;
+    if (!doc || !docEl) return;
     var ST = scrollRef();
-    if (!ST || typeof ST.create !== "function") return;
-    ST.create({
-      trigger: rootEl,
-      start: "top top",
-      end: "bottom bottom",
-      onUpdate: function (self) { dream.setProgress(self.progress); },
-      onRefresh: function (self) { dream.setProgress(self.progress); }
+    var bound = true;
+    var rafId = 0;
+
+    function sync() {
+      if (!bound) return;
+      var p = 0;
+      if (typeof dream.scrollProgress === "function") {
+        var y = typeof root.scrollY === "number" ? root.scrollY : (root.pageYOffset || 0);
+        var sh = docEl.scrollHeight;
+        var vh = root.innerHeight || 0;
+        if (sh > 0 && vh > 0) p = dream.scrollProgress(y, sh, vh);
+      }
+      dream.setProgress(p);
+    }
+    function schedule() {
+      if (!bound || rafId) return;
+      if (typeof root.requestAnimationFrame !== "function") { sync(); return; }
+      rafId = root.requestAnimationFrame(function () {
+        rafId = 0;
+        sync();
+      });
+    }
+
+    doc.addEventListener("scroll", sync, false);
+    root.addEventListener("resize", schedule, false);
+    if (ST && typeof ST.addEventListener === "function") ST.addEventListener("refresh", schedule);
+    cleanups.push(function () {
+      bound = false;
+      if (rafId && typeof root.cancelAnimationFrame === "function") {
+        try { root.cancelAnimationFrame(rafId); } catch (error) { /* 忽略 */ }
+      }
+      rafId = 0;
+      doc.removeEventListener("scroll", sync, false);
+      root.removeEventListener("resize", schedule, false);
+      if (ST && typeof ST.removeEventListener === "function") ST.removeEventListener("refresh", schedule);
     });
     dream.setProgress(0);
   }

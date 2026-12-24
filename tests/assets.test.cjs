@@ -231,3 +231,113 @@ test("motion.js without Lenis: initScroll no-op and lockScroll degrades safely",
   assert.equal(calls.starts, 0);
   assert.equal(calls.scrollTo.length, 0);
 });
+
+test("bindDreamScroll derives home progress from real document scroll geometry and cleans up on killAll", () => {
+  const vm = require("node:vm");
+  const setProgress = [];
+  const rafs = [];
+  let rafSeq = 0;
+  const cancelled = [];
+  const docListeners = {};
+  const winListeners = {};
+  const stListeners = {};
+  function makeTarget(map) {
+    return {
+      addEventListener(type, fn) { (map[type] = map[type] || []).push(fn); },
+      removeEventListener(type, fn) { map[type] = (map[type] || []).filter((f) => f !== fn); },
+    };
+  }
+  const docTarget = makeTarget(docListeners);
+  const winTarget = makeTarget(winListeners);
+  const stTarget = makeTarget(stListeners);
+  stTarget.add = stTarget.addEventListener;
+  stTarget.remove = stTarget.removeEventListener;
+  const gsap = {
+    registerPlugin() {},
+    to() {},
+    ticker: { add() {}, lagSmoothing() {} },
+    globalTimeline: { getChildren() { return []; } },
+  };
+  const ScrollTrigger = {
+    update() {},
+    config() {},
+    getAll() { return []; },
+    refresh() {},
+    create() { throw new Error("bindDreamScroll must not rely on a trigger:#view-home ScrollTrigger (stale end with pin)"); },
+    addEventListener: stTarget.add,
+    removeEventListener: stTarget.remove,
+  };
+  const docEl = { scrollHeight: 6824 };
+  const sandbox = {
+    gsap,
+    ScrollTrigger,
+    matchMedia() { return { matches: false }; },
+    document: Object.assign({ documentElement: docEl }, docTarget),
+    innerHeight: 800,
+    scrollY: 0,
+    addEventListener: winTarget.addEventListener,
+    removeEventListener: winTarget.removeEventListener,
+    requestAnimationFrame(fn) { const id = ++rafSeq; rafs.push({ id, fn, cancelled: false }); return id; },
+    cancelAnimationFrame(id) { cancelled.push(id); rafs.forEach((r) => { if (r.id === id) r.cancelled = true; }); },
+    setTimeout,
+    clearTimeout,
+    FootprintsDream: {
+      scrollProgress(top, sh, vh) { const max = sh - vh; return max <= 0 ? 0 : Math.max(0, Math.min(1, top / max)); },
+      setProgress(p) { setProgress.push(p); },
+    },
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(read("js/motion.js"), sandbox);
+  const M = sandbox.FootprintsMotion;
+  const home = { nodeType: 1, id: "view-home" };
+  M.bindDreamScroll(home);
+  assert.deepEqual(setProgress, [0]);
+  assert.equal(docListeners.scroll.length, 1);
+  assert.equal(winListeners.resize.length, 1);
+  assert.equal(stListeners.refresh.length, 1);
+
+  /* Progress follows scrollTop / (scrollHeight - innerHeight) with the pin spacer present:
+     the stale-trigger denominator (4466) must never be used. */
+  function scrollTo(y) { sandbox.scrollY = y; docListeners.scroll.forEach((fn) => fn()); }
+  scrollTo(2233);
+  assert.ok(Math.abs(setProgress[setProgress.length - 1] - 2233 / 6024) < 1e-9);
+  scrollTo(3012);
+  assert.ok(Math.abs(setProgress[setProgress.length - 1] - 0.5) < 1e-9);
+  scrollTo(4578);
+  assert.ok(Math.abs(setProgress[setProgress.length - 1] - 0.76) < 1e-4);
+  scrollTo(6024);
+  assert.equal(setProgress[setProgress.length - 1], 1);
+  scrollTo(0);
+  assert.equal(setProgress[setProgress.length - 1], 0);
+
+  /* resize / ScrollTrigger refresh re-sync on the next frame (after layout settles), deduped. */
+  sandbox.scrollY = 3100;
+  docEl.scrollHeight = 7000;
+  winListeners.resize.forEach((fn) => fn());
+  winListeners.resize.forEach((fn) => fn());
+  stListeners.refresh.forEach((fn) => fn());
+  assert.equal(rafs.length, 1);
+  rafs[0].fn();
+  assert.ok(Math.abs(setProgress[setProgress.length - 1] - 3100 / 6200) < 1e-9);
+
+  /* killAll runs cleanups: listeners removed, pending rAF cancelled, later scrolls ignored. */
+  winListeners.resize.forEach((fn) => fn());
+  assert.equal(rafs.length, 2);
+  M.killAll();
+  assert.equal(cancelled.length, 1);
+  assert.equal((docListeners.scroll || []).length, 0);
+  assert.equal((winListeners.resize || []).length, 0);
+  assert.equal((stListeners.refresh || []).length, 0);
+  const count = setProgress.length;
+  sandbox.scrollY = 1234;
+  (docListeners.scroll || []).forEach((fn) => fn());
+  rafs[1].fn();
+  assert.equal(setProgress.length, count);
+
+  /* Guards: non-home / reduced-motion never bind anything. */
+  const reduced = loadMotion({ reduced: true });
+  assert.doesNotThrow(() => reduced.M.bindDreamScroll({ nodeType: 1, id: "view-home" }));
+  assert.doesNotThrow(() => M.bindDreamScroll(null));
+  assert.doesNotThrow(() => M.bindDreamScroll({ nodeType: 1, id: "view-gallery" }));
+  assert.equal((docListeners.scroll || []).length, 0);
+});
