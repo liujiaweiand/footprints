@@ -2,7 +2,7 @@
    views.js — 视图渲染（window.FootprintsViews）
    Task 9 提供：
    - el(tag, className, text)
-   - polaroid(photo, { list, tilt, float, size }) → button.pola-btn
+   - polaroid(photo, { list, tilt, float, size, shape, feature }) → button.pola-btn
    - emptyState(illustrationId, title, text, cta) → .empty-state
    - renderHome(root, { profile, home })：首页长卷六章 —— 第一章「视差
      封面 Hero」（Task 9）+ 第二章「时光照片墙」（Task 10）+ 第三章
@@ -93,13 +93,18 @@
 
   /* ── 拍立得：外层 button.pola-btn（开观片器）+ figure.pola ─────
      photo: { record, mediaId }
-     opts: { list="wall", tilt=0, float=false, size } */
+     opts: { list="wall", tilt=0, float=false, size, shape, feature }
+     shape: "square"(默认) / "portrait" / "landscape"；feature 在按钮上写
+     data-feature，由 CSS 横向放大成大图。照片包进 .pola-photo 裁切框，
+     供滚动视差在框内缩放/位移。 */
   function polaroid(photo, options) {
     var opts = options || {};
     var list = opts.list || "wall";
     var rawTilt = Number(opts.tilt);
     var tilt = isFinite(rawTilt) ? rawTilt : 0;
     var float = !!opts.float;
+    var shape = opts.shape === "portrait" || opts.shape === "landscape" ? opts.shape : "square";
+    var feature = !!opts.feature;
     var item = photo || {};
     var record = item.record || {};
     var mediaId = item.mediaId ? String(item.mediaId) : "";
@@ -116,11 +121,13 @@
     btn.setAttribute("data-media-id", mediaId);
     if (mediaId) btn.setAttribute("data-flip-id", "pola-" + mediaId);
     btn.setAttribute("data-record-id", record.id ? String(record.id) : "");
+    if (feature) btn.setAttribute("data-feature", "1");
     btn.style.setProperty("--tilt", tilt + "deg");
 
     var fig = el("figure", "pola");
     fig.style.setProperty("--tilt", tilt + "deg");
     fig.setAttribute("data-tilt", String(tilt));
+    fig.setAttribute("data-shape", shape);
     if (opts.size !== undefined && opts.size !== null && opts.size !== "") {
       fig.style.setProperty("--pola-w", typeof opts.size === "number" ? opts.size + "px" : String(opts.size));
     }
@@ -136,7 +143,9 @@
     img.setAttribute("data-variant", "thumb");
     img.setAttribute("loading", "lazy");
     img.setAttribute("draggable", "false");
-    fig.appendChild(img);
+    var frame = el("span", "pola-photo");
+    frame.appendChild(img);
+    fig.appendChild(frame);
 
     var cap = el("figcaption", "pola-cap");
     cap.appendChild(el("span", "pola-date", dateText));
@@ -333,15 +342,20 @@
     return hero;
   }
 
-  /* ── 时光照片墙网格：列数按视口（≤720px 两列 / 否则四列），
-     轮转分列后空列不渲染。每列 .wall-col 承载 data-parallax（GSAP 只写
-     y）与 data-reveal-group（子元素 .pola-btn 错落揭示）；拍立得本身
-     不叠 data-float（R7）。data-col-count = 实际渲染列数，供 CSS 收拢稀疏版式。 */
+  /* ── 时光照片墙网格：列数按视口（≤720px 两列 / 否则四列），按
+     wallCardMeta 的预估高度用 masonryColumns 贪心均衡分列（空列不渲染）。
+     每列 .wall-col 承载 data-parallax（GSAP 只写 y）与 data-reveal-group
+     （子元素 .pola-btn 错落揭示）；拍立得本身不叠 data-float（R7）。
+     data-col-count = 实际渲染列数，供 CSS 收拢稀疏版式。 */
   function buildWallGrid(photos) {
     var L = root.FootprintsLib;
     var narrow = root.matchMedia ? root.matchMedia("(max-width: 720px)") : null;
     var cols = narrow && narrow.matches ? 2 : 4;
-    var columns = L.wallColumns(photos, cols);
+    var cards = photos.map(function (photo, index) {
+      return { photo: photo, meta: L.wallCardMeta(index) };
+    });
+    var weights = cards.map(function (card) { return card.meta.weight; });
+    var columns = L.masonryColumns(cards, cols, weights);
     var distances = cols === 2 ? WALL_PARALLAX_MOBILE : WALL_PARALLAX_DESKTOP;
     var grid = el("div", "wall-grid");
     var rendered = 0;
@@ -352,10 +366,12 @@
       var column = el("div", "wall-col");
       column.setAttribute("data-parallax", String(distances[colIndex % distances.length]));
       column.setAttribute("data-reveal-group", "sticker");
-      items.forEach(function (photo, rowIndex) {
-        column.appendChild(polaroid(photo, {
+      items.forEach(function (card, rowIndex) {
+        column.appendChild(polaroid(card.photo, {
           list: "wall",
           tilt: WALL_TILTS[(colIndex + rowIndex) % WALL_TILTS.length],
+          shape: card.meta.shape,
+          feature: card.meta.feature,
           float: false
         }));
       });
@@ -844,12 +860,17 @@
     return bar;
   }
 
-  /* 相册墙：轮转分列后空列不渲染；每列 .gallery-col（附带 .wall-col 语义
-     别名，样式由 css/views.css 的 .gallery-col 规则接管）直接子元素 = 拍立得
-     按钮，由 data-reveal-group 统一错落揭示（不叠 [data-reveal]）。 */
+  /* 相册墙：按 wallCardMeta 预估高度用 masonryColumns 贪心均衡分列，空列不渲染；
+     每列 .gallery-col（附带 .wall-col 语义别名，样式由 css/views.css 的
+     .gallery-col 规则接管）直接子元素 = 拍立得按钮，由 data-reveal-group
+     统一错落揭示（不叠 [data-reveal]）。 */
   function buildGalleryWall(photos, cols) {
     var L = root.FootprintsLib;
-    var columns = L.wallColumns(photos, cols);
+    var cards = photos.map(function (photo, index) {
+      return { photo: photo, meta: L.wallCardMeta(index) };
+    });
+    var weights = cards.map(function (card) { return card.meta.weight; });
+    var columns = L.masonryColumns(cards, cols, weights);
     var wall = el("div", "gallery-wall");
     wall.setAttribute("data-cols", String(cols));
     var rendered = 0;
@@ -858,10 +879,12 @@
       rendered += 1;
       var column = el("div", "gallery-col wall-col");
       column.setAttribute("data-reveal-group", "");
-      items.forEach(function (photo, rowIndex) {
-        column.appendChild(polaroid(photo, {
+      items.forEach(function (card, rowIndex) {
+        column.appendChild(polaroid(card.photo, {
           list: "gallery",
           tilt: WALL_TILTS[(colIndex + rowIndex) % WALL_TILTS.length],
+          shape: card.meta.shape,
+          feature: card.meta.feature,
           float: false
         }));
       });

@@ -589,6 +589,7 @@
        未接管（移动端 / reduced-motion / 卡片 < 2 / 无 DrawSVG）时照常走 reveal */
     var pinned = !!(M && typeof M.milestonesStory === "function" && M.milestonesStory(root));
     if (M && typeof M.wallSkew === "function") M.wallSkew(root);
+    if (M && typeof M.wallDrift === "function") M.wallDrift(root);
     function inPinnedStage(el) {
       return !!(pinned && el && el.closest && el.closest("#chapter-milestones"));
     }

@@ -518,7 +518,16 @@
   outline-offset: 4px;
 }
 
+/* 大图穿插：按钮横向放大跨进列间隙，形成拼贴层叠；窄屏收小避免盖住邻列 */
+.pola-btn[data-feature] {
+  position: relative;
+  z-index: 1;
+  width: 112%;
+  margin-left: -6%;
+}
+
 .pola {
+  --pola-ratio: 1 / 1;
   position: relative;
   width: var(--pola-w, 100%);
   margin: 0;
@@ -529,6 +538,10 @@
   transform: rotate(var(--tilt, 0deg));
   transition: box-shadow .3s ease;
 }
+
+/* 错落比例：7 张循环里混排方图 / 竖图 / 横图（见 lib.wallCardMeta） */
+.pola[data-shape="portrait"] { --pola-ratio: 4 / 5; }
+.pola[data-shape="landscape"] { --pola-ratio: 5 / 4; }
 
 /* 漂浮拍立得：独立 rotate 属性轻摆，与 GSAP 的 y 漂浮叠加、互不覆盖 */
 .pola[data-float] {
@@ -552,7 +565,7 @@
   top: 8px;
   right: 8px;
   left: 8px;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: var(--pola-ratio, 1 / 1);
   border-radius: 5px;
   background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, .54) 50%, transparent 68%);
   background-size: 220% 100%;
@@ -607,16 +620,28 @@
   opacity: 1;
 }
 
-/* 照片区域：正方形，未加载时显示粉彩骨架微光 */
-.pola img,
-.pola-ill {
+/* 照片区域：比例由 .pola[data-shape] 经 --pola-ratio 提供（默认 1:1）。
+   .pola-photo 负责裁切与圆角，内部 img 供滚动视差做缩放/位移；
+   未加载时 img 显示粉彩骨架微光 */
+.pola-photo {
+  position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: var(--pola-ratio, 1 / 1);
+  overflow: hidden;
   border-radius: 5px;
   background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 55%, var(--lavender) 100%);
-  background-size: 170% 170%;
+}
+
+.pola-photo img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 55%, var(--lavender) 100%);
+  background-size: 170% 170%;
 }
 
 .pola img.is-loaded {
@@ -635,7 +660,10 @@
 .pola-ill {
   display: grid;
   place-items: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
+  border-radius: 5px;
   background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 100%);
 }
 
@@ -1213,6 +1241,11 @@
 
   .wall-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pola-btn[data-feature] {
+    width: 106%;
+    margin-left: -3%;
   }
 
   .wall-grid[data-col-count="3"] {

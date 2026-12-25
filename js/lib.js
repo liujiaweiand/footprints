@@ -233,6 +233,45 @@
     return columns;
   }
 
+  /* 照片墙拼贴节奏：7 张一循环（与 2/3/4 列互质，避免同一列总是同一种比例），
+     第 3 张（index % 7 === 2）为大图；weight 为相对高度单位（整数）。 */
+  var WALL_CARD_SHAPES = ["square", "portrait", "square", "landscape", "square", "portrait", "landscape"];
+  var WALL_CARD_WEIGHTS = { square: 100, portrait: 125, landscape: 80 };
+
+  function wallCardMeta(index) {
+    var i = Number(index);
+    if (!isFinite(i) || i < 0) i = 0;
+    i = Math.floor(i);
+    var pos = i % WALL_CARD_SHAPES.length;
+    var shape = WALL_CARD_SHAPES[pos];
+    var feature = pos === 2;
+    var base = WALL_CARD_WEIGHTS[shape];
+    return { shape: shape, feature: feature, weight: Math.round(base * (feature ? 1.12 : 1)) + 16 };
+  }
+
+  /* 贪心均衡分列：每个 item 进入当前累计权重最小的列（并列取小序号）；
+     等权重时结果与 wallColumns 轮转完全一致。权重非法按 1 计。 */
+  function masonryColumns(items, colCount, weights) {
+    var count = typeof colCount === "number" && isFinite(colCount) && colCount >= 1 ? Math.floor(colCount) : 1;
+    var columns = [];
+    var totals = [];
+    for (var c = 0; c < count; c += 1) {
+      columns.push([]);
+      totals.push(0);
+    }
+    var list = Array.isArray(items) ? items : [];
+    for (var i = 0; i < list.length; i += 1) {
+      var target = 0;
+      for (var k = 1; k < count; k += 1) {
+        if (totals[k] < totals[target]) target = k;
+      }
+      columns[target].push(list[i]);
+      var w = Number(weights && weights[i]);
+      totals[target] += isFinite(w) && w > 0 ? w : 1;
+    }
+    return columns;
+  }
+
   var api = {
     formatDate: formatDate,
     monthAge: monthAge,
@@ -250,7 +289,9 @@
     pickHomeData: pickHomeData,
     photoMonths: photoMonths,
     filterPhotosByMonth: filterPhotosByMonth,
-    wallColumns: wallColumns
+    wallColumns: wallColumns,
+    wallCardMeta: wallCardMeta,
+    masonryColumns: masonryColumns
   };
 
   return api;

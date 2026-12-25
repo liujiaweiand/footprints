@@ -926,6 +926,37 @@
     });
   }
 
+  /* ── 照片墙相框内视差：卡片穿过视口时，.pola-photo 内的照片从
+     scale 1.12 / yPercent -4 回落到居中 scale 1.04 / yPercent 0，离开时再
+     缓慢放大漂移（yPercent 4 / scale 1.12）。.pola-photo 的 overflow: hidden
+     负责裁切，缩放余量始终覆盖位移，不露白边。
+     只作用于 .wall-grid / .gallery-wall 内的照片；!ready()、无图片或缺少
+     触发卡片时静默跳过；单张异常不影响其余。ScrollTrigger 由 killAll 统一回收。 ── */
+  function wallDrift(rootEl) {
+    if (!ready() || !rootEl || typeof rootEl.querySelectorAll !== "function") return;
+    var g = gsapRef();
+    if (!g || typeof g.timeline !== "function") return;
+    var imgs = rootEl.querySelectorAll(".wall-grid .pola-photo img, .gallery-wall .pola-photo img");
+    if (!imgs || !imgs.length) return;
+    Array.prototype.forEach.call(imgs, function (img) {
+      if (!img || img.nodeType !== 1 || typeof img.closest !== "function") return;
+      var card = img.closest(".pola-btn");
+      if (!card) return;
+      try {
+        var tl = g.timeline({
+          scrollTrigger: {
+            trigger: card,
+            start: "top bottom",
+            end: "bottom top",
+            scrub: 0.5
+          }
+        });
+        tl.fromTo(img, { yPercent: -4, scale: 1.12 }, { yPercent: 0, scale: 1.04, ease: "none", duration: 0.5 });
+        tl.to(img, { yPercent: 4, scale: 1.12, ease: "none", duration: 0.5 });
+      } catch (error) { /* 单张失败不影响其它照片 */ }
+    });
+  }
+
   /* ── 拍立得 3D 倾斜（仅 hover:hover + pointer:fine 且 !reduced()）：
      在 .pola-btn 上由 GSAP 驱动 rotationX / rotationY（指针相对中心归一化到
      [-1,1]，最大 ±9°）、抬起 y:-8 / scale:1.05 / rotation:-var(--tilt)，
@@ -1927,6 +1958,7 @@
     bindDreamScroll: bindDreamScroll,
     milestonesStory: milestonesStory,
     wallSkew: wallSkew,
+    wallDrift: wallDrift,
     tilt: tilt,
     magnetic: magnetic,
     capturePola: capturePola,
