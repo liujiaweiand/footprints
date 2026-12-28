@@ -1216,6 +1216,36 @@ body.overlay-open {
   pointer-events: none;
 }
 
+/* 沉浸式背景：当前照片的缩略图放大模糊铺底，双图层交叉淡入（只用缩略图与静态
+   blur，移动端不逐帧动画模糊） */
+.lb-backdrop-img {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  object-fit: cover;
+  opacity: 0;
+  filter: blur(30px) saturate(1.18) brightness(.64);
+  transform: scale(1.06);
+  transition: opacity .55s ease;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  will-change: opacity;
+}
+
+.lb-backdrop-img.is-on {
+  opacity: 1;
+}
+
+.lb-backdrop-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 52% at 50% 44%, rgba(30, 18, 66, 0) 38%, rgba(30, 18, 66, .42) 100%),
+    linear-gradient(180deg, rgba(38, 26, 82, .32) 0%, rgba(38, 26, 82, .5) 100%);
+  pointer-events: none;
+}
+
 .lb-star {
   position: absolute;
   width: 22px;
@@ -1234,7 +1264,8 @@ body.overlay-open {
 .lb-star.s7 { top: 8%; left: 38%; width: 14px; height: 14px; color: #FFFBF5; animation-duration: 3.6s; animation-delay: -2.4s; }
 .lb-star.s8 { bottom: 26%; left: 46%; width: 16px; height: 16px; animation-duration: 2.8s; animation-delay: -1.9s; }
 
-/* 舞台只负责布局与居中；空白处不拦截指针（点击穿透到 #lightbox 根 → 关闭） */
+/* 舞台只负责布局与居中；空白处不拦截指针（点击穿透到 #lightbox 根，根带
+   data-overlay-no-backdrop-close，不会因误点空白而退出观片器） */
 .lb-stage {
   position: absolute;
   inset: 0;
@@ -1374,7 +1405,7 @@ body.overlay-open {
   border: 2px solid var(--blush);
   border-radius: 20px;
   background: linear-gradient(180deg, #FFFDF9 0%, var(--paper) 52%, var(--cream) 100%);
-  box-shadow: 0 6px 0 rgba(180, 160, 220, .32), 0 30px 60px rgba(30, 18, 66, .42);
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .32), 0 30px 60px rgba(30, 18, 66, .46), 0 0 54px rgba(255, 205, 230, .22), inset 0 0 0 1px rgba(255, 255, 255, .7);
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -1409,12 +1440,21 @@ body.overlay-open {
 
 #lbImg.is-ready {
   opacity: 1;
-  animation: lb-img-in .32s var(--ease-out) both;
+  animation:
+    lb-img-in .46s var(--ease-out) both,
+    lb-img-breathe 15s ease-in-out .65s infinite alternate;
 }
 
+/* 展片入场只做围绕中心的缩放（不加位移/旋转），lbImgFlightTarget 用布局盒测距
+   不受动画中帧影响；呼吸动画随后接管 transform，起止都在 scale(1) 无缝衔接 */
 @keyframes lb-img-in {
-  from { opacity: 0; transform: scale(.985); }
+  from { opacity: 0; transform: scale(1.06); }
   to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes lb-img-breathe {
+  from { transform: scale(1); }
+  to { transform: scale(1.035); }
 }
 
 #lbSpinner {
@@ -1452,8 +1492,12 @@ body.overlay-open {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-md);
-  box-shadow: 0 5px 0 rgba(180, 160, 220, .26), 0 22px 48px rgba(30, 18, 66, .34);
-  animation: lb-caption-in .42s var(--ease-spring) both;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 249, .97) 0%, rgba(255, 248, 240, .95) 52%, rgba(255, 244, 230, .96) 100%);
+  border: 2px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .28), 0 26px 56px rgba(20, 12, 48, .46), inset 0 0 0 1px rgba(255, 224, 236, .55);
+  /* 不加 fill-mode：入场动画结束后让出 opacity/transform 给 GSAP 翻页淡出淡入 */
+  animation: lb-caption-in .42s var(--ease-spring);
 }
 
 @keyframes lb-caption-in {
@@ -1501,6 +1545,14 @@ body.overlay-open {
 
 /* ── 观片器移动端：说明卡下移到照片下方并可滚动 ───────────────── */
 @media (max-width: 860px) {
+  .lb-backdrop-img {
+    filter: blur(22px) saturate(1.14) brightness(.64);
+  }
+
+  .lb-book-wrap {
+    width: min(90vw, 420px, calc((100svh - 280px) * 0.8));
+  }
+
   .lb-stage {
     display: flex;
     flex-direction: column;
@@ -1583,6 +1635,12 @@ body.overlay-open {
   #lbImg,
   .lb-round {
     transition: none !important;
+  }
+
+  }
+
+  .lb-book-wrap {
+    animation: none !important;
   }
 
   /* 浮层（含快捷上传面板）控件与观片器圆形按钮：基础 :hover/:active

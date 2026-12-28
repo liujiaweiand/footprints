@@ -6,10 +6,11 @@
      aria-hidden 同步；打开时锁 body 滚动并移入焦点，关闭时恢复原焦点。
      开闭顺序记录在栈中，Esc 关闭最上层。
    - initOverlays()：绑定（幂等）Esc、Tab 焦点圈闭、[data-overlay-close]
-     点击、以及点击遮罩本身（事件目标为 [data-overlay] 容器）关闭。
+     点击、以及点击遮罩本身（事件目标为 [data-overlay] 容器）关闭；
+     带 data-overlay-no-backdrop-close 的浮层（如观片器）忽略遮罩点击。
    - showDragOverlay(on)：全页拖拽遮罩 #dragOverlay 显隐（不属于浮层栈）。
    - initLightbox({ getThumbUrl, getFullUrl }) / openLightbox(items, startIndex)：
-     观片器；#lightbox 复用浮层栈（滚动锁 / 焦点 / Esc / 遮罩关闭）。
+     观片器；#lightbox 复用浮层栈（滚动锁 / 焦点 / Esc / 关闭按钮）。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
@@ -126,6 +127,7 @@
       if (!node || node.disabled) continue;
       if (typeof node.getAttribute === "function" && node.getAttribute("aria-hidden") === "true") continue;
       if (node.tabIndex < 0) continue;
+      if (typeof node.closest === "function" && node.closest("[inert]")) continue;
       if (!isVisible(node)) continue;
       list.push(node);
     }
@@ -245,9 +247,12 @@
       return;
     }
 
-    /* 点击遮罩本身（卡片之外的容器区域）关闭对应浮层 */
+    /* 点击遮罩本身（卡片之外的容器区域）关闭对应浮层；观片器等带
+       data-overlay-no-backdrop-close 的浮层忽略，避免误触退出 */
     if (typeof target.hasAttribute === "function" && target.hasAttribute("data-overlay")) {
-      if (stackIndexOf(target) !== -1 && !isOverlayLocked(target)) closeOverlay(target);
+      if (stackIndexOf(target) === -1 || isOverlayLocked(target)) return;
+      if (target.hasAttribute("data-overlay-no-backdrop-close")) return;
+      closeOverlay(target);
     }
   }
 
@@ -271,8 +276,8 @@
   }
 
   /* ── 观片器 Lightbox：initLightbox / openLightbox ────────────
-     #lightbox 复用浮层栈（.open / 滚动锁 / 焦点移入与恢复 / Esc / Tab 圈闭 /
-     遮罩点击关闭），本段只负责观片器自身：
+     #lightbox 复用浮层栈（.open / 滚动锁 / 焦点移入与恢复 / Esc / Tab 圈闭），
+     带 data-overlay-no-backdrop-close，点击空白区域不会退出；本段负责观片器自身：
      - 先用缩略图占位，再拉原图；加载中 #lbSpinner 骨架微光，原图到位替换 src；
        快速切图时用递增令牌丢弃过期响应。
      - 预取相邻两张原图；#lbCount 为「(index+1) / 总数」。
@@ -297,7 +302,9 @@
     img: null,
     caption: null,
     swipeGuard: false,
-    swipeGuardTimer: null
+    swipeGuardTimer: null,
+    backdropSlot: -1,
+    backdropRequest: 0,
   };
 
   function lbById(id) {
@@ -352,6 +359,69 @@
     }
   }
 
+  /* 背景：当前照片的缩略图放大模糊铺底，双图层交替交叉淡入。旧层保持 .is-on
+     直到新图 onload，避免切页闪空；同一 URL 已在激活层时跳过；关闭 / 无图清空，
+     过期请求号或已关闭时的回调直接丢弃。 */
+  function lbBackdropNodes() {
+    var doc = getDoc();
+    if (!doc) return null;
+    var a = doc.getElementById("lbBackdropA");
+    var b = doc.getElementById("lbBackdropB");
+    if (!a || !b) return null;
+    return { a: a, b: b };
+  }
+
+  function lbClearBackdrop() {
+    lb.backdropRequest += 1;
+    lb.backdropSlot = -1;
+    var nodes = lbBackdropNodes();
+    if (!nodes) return;
+    [nodes.a, nodes.b].forEach(function (node) {
+      node.classList.remove("is-on");
+      if (node.removeAttribute) node.removeAttribute("src");
+      node.onload = null;
+      node.onerror = null;
+    });
+  }
+
+  function lbSetBackdrop(mediaId) {
+    var nodes = lbBackdropNodes();
+    if (!nodes) return;
+    var request = (lb.backdropRequest += 1);
+    if (!mediaId || typeof lb.getThumbUrl !== "function") {
+      nodes.a.classList.remove("is-on");
+      nodes.b.classList.remove("is-on");
+      lb.backdropSlot = -1;
+      return;
+    }
+    Promise.resolve().then(function () { return lb.getThumbUrl(mediaId); }).then(function (url) {
+      if (request !== lb.backdropRequest || !lb.isOpen || !url) return;
+      var active = lb.backdropSlot === 0 ? nodes.a : (lb.backdropSlot === 1 ? nodes.b : null);
+      var activeSrc = active && active.getAttribute ? active.getAttribute("src") : "";
+      if (active && activeSrc === url) return;
+      var nextIsA = active !== nodes.a;
+      var next = nextIsA ? nodes.a : nodes.b;
+      var nextSlot = nextIsA ? 0 : 1;
+      var prev = active;
+      function reveal() {
+        if (request !== lb.backdropRequest || !lb.isOpen) return;
+        if (next.onload === reveal) next.onload = null;
+        next.classList.add("is-on");
+        if (prev && prev !== next) prev.classList.remove("is-on");
+        lb.backdropSlot = nextSlot;
+      }
+      /* 该图层之前已加载过同一张缩略图：可直接交叉淡入，无需等待再次 onload */
+      if (next.getAttribute && next.getAttribute("src") === url) {
+        reveal();
+        return;
+      }
+      next.onload = reveal;
+      next.onerror = function () { if (next.onload === reveal) next.onload = null; };
+      next.src = url;
+      if (next.complete && next.naturalWidth > 0) reveal();
+    }).catch(function () {});
+  }
+
   function lbApplySrc(token, url, isFull) {
     if (token !== lb.token || !lb.isOpen || !url) return false;
     var img = lb.img || lbById("lbImg");
@@ -364,6 +434,21 @@
       img.classList.add("is-ready");
       if (isFull) lbHideSpinner();
       return true;
+    }
+    /* 缩略图已显示时，原图先离屏解码完成再替换，避免闪白或跳尺寸 */
+    if (isFull && current && current !== url) {
+      var PreloadImg = typeof root.Image === "function" ? root.Image : null;
+      if (PreloadImg) {
+        var pre = new PreloadImg();
+        pre.onload = function () {
+          if (token !== lb.token || !lb.isOpen || lb.desiredSrc !== url) return;
+          img.src = url;
+          img.classList.add("is-ready");
+          lbHideSpinner();
+        };
+        pre.src = url;
+        return true;
+      }
     }
     /* 同一地址但上次解码失败时先移除再设置，强制重新加载 */
     if (current === url) img.removeAttribute("src");
@@ -396,7 +481,6 @@
   }
 
   function lbPreloadNeighbors(index) {
-    if (typeof lb.getFullUrl !== "function") return;
     var n = lb.items.length;
     if (n < 2) return;
     var offsets = [n - 1, 1];
@@ -408,10 +492,18 @@
       var mediaId = item && item.mediaId;
       if (!mediaId || seen[mediaId]) continue;
       seen[mediaId] = true;
-      try {
-        var started = lb.getFullUrl(mediaId);
-        if (started && typeof started.catch === "function") started.catch(function () {});
-      } catch (error) { /* 预取失败静默 */ }
+      if (typeof lb.getThumbUrl === "function") {
+        try {
+          var thumb = lb.getThumbUrl(mediaId);
+          if (thumb && typeof thumb.catch === "function") thumb.catch(function () {});
+        } catch (error) { /* 预取失败静默 */ }
+      }
+      if (typeof lb.getFullUrl === "function") {
+        try {
+          var started = lb.getFullUrl(mediaId);
+          if (started && typeof started.catch === "function") started.catch(function () {});
+        } catch (error) { /* 预取失败静默 */ }
+      }
     }
   }
 
@@ -572,6 +664,7 @@
       root.clearTimeout(lb.swipeGuardTimer);
       lb.swipeGuardTimer = null;
     }
+    lbClearBackdrop();
     var doc = getDoc();
     if (!doc) return;
     var img = lb.img || doc.getElementById("lbImg");
