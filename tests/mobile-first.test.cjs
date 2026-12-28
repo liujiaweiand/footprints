@@ -57,7 +57,7 @@ test("local asset cache versions stay in sync after bumping", () => {
   const versions = Array.from(html.matchAll(/\?v=([0-9a-z]+)/g)).map((m) => m[1]);
   assert.ok(versions.length >= 15);
   assert.equal(new Set(versions).size, 1);
-  assert.equal(versions[0], "20261228i");
+  assert.equal(versions[0], "20261228k");
 });
 
 test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", () => {
@@ -66,6 +66,33 @@ test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", ()
   assert.match(css, /-webkit-text-size-adjust:\s*100%/);
   assert.match(css, /input\[type="text"\][\s\S]*?\{[^}]*font-size:\s*16px/);
   assert.match(css, /button,\s*a,\s*\[role="button"\],\s*input,\s*select,\s*textarea\s*\{\s*touch-action:\s*manipulation;/);
+});
+
+test("form controls share custom select/date glyphs, single focus ring and styled file picker", () => {
+  const base = read("css/base.css");
+  const shell = read("css/shell.css");
+  const home = read("css/home.css");
+  const views = read("css/views.css");
+  const html = read("index.html");
+  const app = read("js/app.js");
+  assert.match(base, /select\s*\{[^}]*appearance:\s*none[^}]*background-image:\s*url\("data:image\/svg\+xml/);
+  assert.match(base, /input\[type="date"\]::-webkit-calendar-picker-indicator\s*\{[^}]*background:\s*transparent\s+url\("data:image\/svg\+xml/);
+  assert.match(base, /select:focus\s*\{[^}]*outline:\s*3px solid transparent/);
+  assert.match(shell, /\.file-pick\s*\{[^}]*min-height:\s*68px/);
+  assert.match(shell, /\.file-pick-input\s*\{[^}]*position:\s*absolute[^}]*opacity:\s*0/);
+  assert.match(shell, /\.file-pick:focus-within\s*\{[^}]*box-shadow/);
+  assert.match(html, /<div class="file-pick">/);
+  assert.match(html, /id="entryFiles"[^>]*class="file-pick-input"/);
+  assert.match(app, /entryFilesInput\.addEventListener\("change", syncEntryFilesLabel\)/);
+  assert.match(base, /--radius-control:\s*14px/);
+  assert.match(base, /border-radius:\s*var\(--radius-control\)/);
+  assert.match(base, /input:disabled,\s*textarea:disabled,\s*select:disabled\s*\{[^}]*cursor:\s*not-allowed/);
+  assert.match(shell, /\.file-pick\s*\{[^}]*border-radius:\s*var\(--radius-control\)/);
+  assert.match(shell, /\.overlay-actions\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(shell, /\.overlay-close:disabled\s*\{[^}]*opacity:\s*\.55/);
+  assert.match(shell, /\.lb-round:focus-visible\s*\{[^}]*outline-color:\s*var\(--butter\)/);
+  assert.match(home, /\.pola-btn:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--plum\)/);
+  assert.match(views, /\.tl-thumb:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--plum\)/);
 });
 
 test("touch targets meet the 44px mobile minimum or expand via pseudo hit area", () => {
@@ -84,6 +111,10 @@ test("touch targets meet the 44px mobile minimum or expand via pseudo hit area",
   assert.doesNotMatch(views, /\.month-chip\s*\{[^}]*min-height:\s*(36|38)px/);
   assert.match(home, /\.section-head > \.btn\.ghost\s*\{[^}]*min-height:\s*44px/);
   assert.match(views, /#view-settings \.form-actions \.btn\s*\{[^}]*min-height:\s*44px/);
+  assert.match(shell, /\.ai-polish-btn\.btn\s*\{[^}]*min-height:\s*44px/);
+  assert.match(shell, /\.ai-result-actions \.btn\s*\{[^}]*min-height:\s*44px/);
+  assert.doesNotMatch(shell, /\.ai-polish-btn\.btn\s*\{[^}]*min-height:\s*(36|38)px/);
+  assert.doesNotMatch(shell, /\.ai-result-actions \.btn\s*\{[^}]*min-height:\s*(36|38)px/);
 });
 
 test("safe-area insets cover login, topbar, views, fixed controls and mobile lightbox", () => {
@@ -123,6 +154,11 @@ test("hover transforms are guarded behind (hover: hover) so mobile taps do not s
   assert.match(base, /@media\s*\(hover:\s*hover\)\s*\{\s*\.btn:hover\s*\{/);
   assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.pola-btn:hover\s*\{/);
   assert.match(views, /@media\s*\(hover:\s*hover\)\s*\{\s*\.month-chip:hover\s*\{/);
+  assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.hero-pola-slot:hover\s*\{/);
+  assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.wall-col:hover\s*\{/);
+  assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.wall-col \.pola-btn:hover\s*\{/);
+  assert.match(views, /@media\s*\(hover:\s*hover\)\s*\{\s*\.gallery-col:hover\s*\{/);
+  assert.match(views, /@media\s*\(hover:\s*hover\)\s*\{\s*\.gallery-col \.pola-btn:hover\s*\{/);
 
   const baseLeft = unguarded(base, "\\(hover:\\s*hover\\)");
   const shellLeft = unguarded(shell, "\\(hover:\\s*hover\\)");
@@ -139,7 +175,11 @@ test("hover transforms are guarded behind (hover: hover) so mobile taps do not s
   assert.doesNotMatch(shellLeft, /\.lb-round:hover\s*\{/);
   assert.doesNotMatch(homeLeft, /\.pola-btn:hover\s*\{/);
   assert.doesNotMatch(homeLeft, /\.mile-card:hover\s*\{/);
+  assert.doesNotMatch(homeLeft, /\.wall-col:hover\s*\{/);
+  assert.doesNotMatch(homeLeft, /\.wall-col \.pola-btn:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.month-chip:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.tl-card:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.tl-thumb:hover\s*\{/);
+  assert.doesNotMatch(viewsLeft, /\.gallery-col:hover\s*\{/);
+  assert.doesNotMatch(viewsLeft, /\.gallery-col \.pola-btn:hover\s*\{/);
 });

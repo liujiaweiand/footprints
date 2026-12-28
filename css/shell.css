@@ -293,6 +293,10 @@
   }
 }
 
+.login-switch-btn:active {
+  color: var(--coral-deep);
+}
+
 /* 加载失败兜底卡 */
 .fatal-card .login-title {
   margin-bottom: 6px;
@@ -817,6 +821,12 @@ body.overlay-open {
   transform: translateY(1px) scale(.94);
 }
 
+.overlay-close:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .overlay-close svg {
   display: block;
   width: 18px;
@@ -844,6 +854,7 @@ body.overlay-open {
 
 .overlay-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 18px;
@@ -861,9 +872,9 @@ body.overlay-open {
 }
 
 .ai-polish-btn.btn {
-  min-height: 36px;
-  padding: 6px 16px;
-  font-size: 13px;
+  min-height: 44px;
+  padding: 8px 18px;
+  font-size: 13.5px;
 }
 
 .ai-result {
@@ -903,8 +914,8 @@ body.overlay-open {
 }
 
 .ai-result-actions .btn {
-  min-height: 38px;
-  padding: 7px 18px;
+  min-height: 44px;
+  padding: 9px 18px;
   font-size: 13.5px;
 }
 
@@ -1168,6 +1179,10 @@ body.overlay-open {
   }
 }
 
+.quick-add:active {
+  transform: scale(.94);
+}
+
 .quick-add-icon {
   display: block;
   width: 26px;
@@ -1179,16 +1194,92 @@ body.overlay-open {
 }
 
 /* ── 编辑器弹窗 ───────────────────────────────────────────────── */
-.overlay-form input[type="file"] {
-  width: 100%;
-  padding: 10px 12px;
+/* 照片选择：视觉投放区 + 透明原生 file 输入覆盖（保留点击 / 拖拽 / 焦点语义） */
+.file-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 12px 14px;
   border: 2px dashed var(--rose);
-  border-radius: var(--radius-sm);
-  background: var(--cream);
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.5;
+  border-radius: var(--radius-control);
+  background: linear-gradient(180deg, rgba(255, 224, 236, .42), rgba(189, 230, 255, .32));
   cursor: pointer;
+  transition:
+    transform .2s var(--ease-spring),
+    border-color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.file-pick-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.file-pick:focus-within {
+  border-color: var(--plum);
+  box-shadow: 0 0 0 4px rgba(195, 185, 255, .42);
+}
+
+@media (hover: hover) {
+  .file-pick:hover {
+    border-color: var(--rose-deep);
+    transform: translateY(-2px);
+  }
+}
+
+.file-pick:active {
+  transform: scale(.99);
+}
+
+.file-pick-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: #FFFDF9;
+  color: var(--rose-deep);
+  box-shadow: 0 2px 0 rgba(224, 106, 168, .22);
+}
+
+.file-pick-icon svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.file-pick-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-pick-title {
+  font-family: var(--font-round);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.file-pick-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 /* ── 全页拖拽遮罩：z 高于浮层，不拦截指针事件 ─────────────────── */
@@ -1479,6 +1570,10 @@ body.overlay-open {
 
 .lb-round:active {
   transform: scale(.94);
+}
+
+.lb-round:focus-visible {
+  outline-color: var(--butter);
 }
 
 .lb-close {
@@ -2094,6 +2189,9 @@ body.overlay-open {
   .quick-thumb-remove:hover,
   .quick-thumb-remove:active,
   .quick-add:hover,
+  .quick-add:active,
+  .file-pick:hover,
+  .file-pick:active,
   .lb-round:hover,
   .lb-round:active {
     transform: none;

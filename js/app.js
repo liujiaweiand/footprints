@@ -511,6 +511,20 @@
     UI.openOverlay("quickUpload", opener);
   }
 
+  function syncEntryFilesLabel() {
+    var filesEl = $("entryFiles");
+    var titleEl = $("entryFilesTitle");
+    var hintEl = $("entryFilesHint");
+    if (!titleEl || !hintEl) return;
+    var count = filesEl && filesEl.files ? filesEl.files.length : 0;
+    titleEl.textContent = count > 0
+      ? "已选 " + count + " 张照片，点击可重新选择"
+      : "点击选择照片，或把照片拖进来";
+    hintEl.textContent = count > 0
+      ? "保存记录时自动压缩并上传到云端"
+      : "可多选，一次最多 30 张，自动压缩后保存到云端";
+  }
+
   function openEditor(kind, opener) {
     var kindEl = $("entryKind");
     if (kindEl) kindEl.value = kind === "milestone" ? "milestone" : "diary";
@@ -520,6 +534,7 @@
       var node = $(id);
       if (node) node.value = "";
     });
+    syncEntryFilesLabel();
     var saveEl = $("editorSave");
     if (saveEl) saveEl.disabled = false;
     resetPolish();
@@ -1664,6 +1679,9 @@
 
     var editorForm = $("editorForm");
     if (editorForm) editorForm.addEventListener("submit", submitEditor);
+
+    var entryFilesInput = $("entryFiles");
+    if (entryFilesInput) entryFilesInput.addEventListener("change", syncEntryFilesLabel);
 
     var entryContentInput = $("entryContent");
     if (entryContentInput) {

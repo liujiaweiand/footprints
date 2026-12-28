@@ -265,9 +265,14 @@
   min-width: 0;
 }
 
-.gallery-col:hover,
 .gallery-col:focus-within {
   z-index: 3;
+}
+
+@media (hover: hover) {
+  .gallery-col:hover {
+    z-index: 3;
+  }
 }
 
 /* 错落：偶数列整体下沉，第 3 列略微下沉 */
@@ -288,9 +293,14 @@
   margin-top: clamp(30px, 4vw, 46px);
 }
 
-.gallery-col .pola-btn:hover,
 .gallery-col .pola-btn:focus-visible {
   z-index: 2;
+}
+
+@media (hover: hover) {
+  .gallery-col .pola-btn:hover {
+    z-index: 2;
+  }
 }
 
 /* ── 加载更多：居中次按钮（薰衣草 → 天蓝渐变，同首页「查看全部」） ── */
@@ -871,7 +881,7 @@
   translate: 0 -4px;
   rotate: 0deg;
   box-shadow: 0 5px 0 rgba(180, 160, 220, .26), 0 14px 22px rgba(90, 70, 140, .2);
-  outline: 3px solid var(--lavender-deep);
+  outline: 3px solid var(--plum);
   outline-offset: 2px;
 }
 

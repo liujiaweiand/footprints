@@ -459,8 +459,14 @@
   pointer-events: auto;
 }
 
-.hero-pola-slot:hover {
+.hero-pola-slot:focus-within {
   z-index: 4;
+}
+
+@media (hover: hover) {
+  .hero-pola-slot:hover {
+    z-index: 4;
+  }
 }
 
 .hero-pola-slot.slot-1 {
@@ -515,17 +521,14 @@
    悬停仅在可悬停指针设备生效，避免触屏点按后残留抬起状态 */
 .pola-btn:focus-visible {
   transform: perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt, 0deg) * -1)) rotateX(4deg);
+  outline: 3px solid var(--plum);
+  outline-offset: 4px;
 }
 
 @media (hover: hover) {
   .pola-btn:hover {
     transform: perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt, 0deg) * -1)) rotateX(4deg);
   }
-}
-
-.pola-btn:focus-visible {
-  outline: 3px solid rgba(143, 126, 232, .6);
-  outline-offset: 4px;
 }
 
 /* 大图穿插：按钮横向放大跨进列间隙，形成拼贴层叠；窄屏收小避免盖住邻列 */
@@ -1186,9 +1189,14 @@
   min-width: 0;
 }
 
-.wall-col:hover,
 .wall-col:focus-within {
   z-index: 3;
+}
+
+@media (hover: hover) {
+  .wall-col:hover {
+    z-index: 3;
+  }
 }
 
 /* 错落：偶数列整体下沉，第 3 列略微下沉，墙面像手贴的一样散开 */
@@ -1210,9 +1218,14 @@
 }
 
 /* 悬停/聚焦的拍立得浮到同列其它照片之上 */
-.wall-col .pola-btn:hover,
 .wall-col .pola-btn:focus-visible {
   z-index: 2;
+}
+
+@media (hover: hover) {
+  .wall-col .pola-btn:hover {
+    z-index: 2;
+  }
 }
 
 /* ── 照片墙空状态：居中收窄的虚线贴纸卡 ───────────────────────── */

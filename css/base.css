@@ -27,6 +27,7 @@
 
   /* 圆角 / 阴影 / 缓动 */
   --radius-sm: 12px;
+  --radius-control: 14px;
   --radius-md: 20px;
   --radius-lg: 28px;
   --shadow-soft: 0 12px 30px rgba(90, 70, 140, .14);
@@ -343,15 +344,75 @@ input[type="tel"],
 textarea,
 select {
   width: 100%;
+  min-width: 0;
+  min-height: 48px;
   padding: 12px 14px;
   border: 2px solid var(--blush);
-  border-radius: var(--radius-sm);
-  background: var(--cream);
+  border-radius: var(--radius-control);
+  background-color: var(--cream);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.5;
+  box-shadow: inset 0 2px 4px rgba(90, 70, 140, .05);
   transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="search"],
+input[type="tel"],
+textarea {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* 下拉：去掉原生箭头，右侧换成粉彩圆徽章里的梅紫小箭头 */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 48px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23FFE0EC' stroke='%23FF9DBE' stroke-width='1.5'/%3E%3Cpath d='M9.5 12.2 14 16.7l4.5-4.5' fill='none' stroke='%236C5AA8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 26px 26px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select option {
+  background-color: #FFFDF9;
+  color: var(--ink);
+}
+
+/* 日期：统一外观与左对齐，右侧换成粉彩日历图标 */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  padding: 11px 8px 11px 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+input[type="date"]::-webkit-datetime-edit {
+  padding: 0;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  width: 24px;
+  height: 24px;
+  margin: 0 0 0 4px;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3.5' fill='%23FFE0EC' stroke='%236C5AA8' stroke-width='1.8'/%3E%3Cpath d='M3.5 9.5h17M8 3.2v3.6M16 3.2v3.6' fill='none' stroke='%236C5AA8' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='15' r='1.5' fill='%236C5AA8'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: .95;
+  cursor: pointer;
 }
 
 input::placeholder,
@@ -359,12 +420,38 @@ textarea::placeholder {
   color: var(--ink-faint);
 }
 
-input:focus,
+@media (hover: hover) {
+  input[type="text"]:hover,
+  input[type="password"]:hover,
+  input[type="date"]:hover,
+  input[type="search"]:hover,
+  input[type="tel"]:hover,
+  textarea:hover,
+  select:hover {
+    border-color: var(--rose);
+  }
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="date"]:focus,
+input[type="search"]:focus,
+input[type="tel"]:focus,
 textarea:focus,
 select:focus {
   border-color: var(--plum);
-  background: #fff;
-  box-shadow: 0 0 0 4px rgba(108, 90, 168, .18);
+  background-color: #fff;
+  box-shadow: 0 0 0 4px rgba(195, 185, 255, .42), inset 0 1px 2px rgba(90, 70, 140, .04);
+  outline: 3px solid transparent;
+  outline-offset: 2px;
+}
+
+input:disabled,
+textarea:disabled,
+select:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 textarea {
@@ -419,12 +506,12 @@ textarea {
   flex: none;
   width: 20px;
   height: 20px;
-  stroke: #7A6E96;
+  stroke: var(--ink-soft);
 }
 
 @media (hover: hover) {
   .password-toggle:hover svg {
-    stroke: #6C5AA8;
+    stroke: var(--plum);
   }
 }
 
