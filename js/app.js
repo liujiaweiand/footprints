@@ -773,8 +773,8 @@
     }
     resetStory();
     story.opener = opener || null;
-    UI.openOverlay("storyBackdrop", opener || undefined);
     startStory();
+    UI.openOverlay("storyBackdrop", opener || undefined);
   }
 
   function regenerateStory() {
