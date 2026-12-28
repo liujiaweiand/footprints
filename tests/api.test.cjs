@@ -147,7 +147,6 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
     title: "公园的下午",
     content: "正文",
     happenedOn: "2026-04-19",
-    tags: ["户外", "春天"],
     mediaPaths: ["id-1", "id-2"],
   });
   assert.deepEqual(await api.uploadMedia("tok", { id: "id-1", mime: "image/jpeg", base64: "QUJD" }), { received: "app_upload_media" });
@@ -173,7 +172,7 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
         p_title: "公园的下午",
         p_content: "正文",
         p_happened_on: "2026-04-19",
-        p_tags: ["户外", "春天"],
+        p_tags: [],
         p_media_paths: ["id-1", "id-2"],
       },
     },
@@ -245,11 +244,10 @@ test("demo seed records match the brief counts and UUID media invariants", async
   assert.equal(byKind("diary").length, 3);
   assert.equal(byKind("photo").length, 5);
 
-  const required = ["id", "kind", "title", "content", "happened_on", "tags", "media_paths"];
+  const required = ["id", "kind", "title", "content", "happened_on", "media_paths"];
   records.forEach((record) => {
     required.forEach((key) => assert.ok(Object.prototype.hasOwnProperty.call(record, key), record.id + " missing " + key));
     assert.match(record.happened_on, /^\d{4}-\d{2}-\d{2}$/);
-    assert.ok(Array.isArray(record.tags));
     assert.ok(Array.isArray(record.media_paths));
   });
   assert.equal(new Set(records.map((r) => r.id)).size, 14);
@@ -293,20 +291,17 @@ test("demo transport stores uploads, creates records and saves profile in memory
     title: "新的下午",
     content: "",
     happenedOn: "2026-12-22",
-    tags: ["日常"],
     mediaPaths: ["new-media"],
   });
   assert.equal(created.length, 1);
   assert.equal(created[0].id, "demo-r1");
   assert.equal(created[0].happened_on, "2026-12-22");
-  assert.deepEqual(created[0].tags, ["日常"]);
   assert.deepEqual(created[0].media_paths, ["new-media"]);
   const second = await demo.createRecord("demo", {
     kind: "diary",
     title: "第二篇",
     content: "正文。",
     happenedOn: "2026-12-22",
-    tags: [],
     mediaPaths: [],
   });
   assert.equal(second[0].id, "demo-r2");
@@ -335,7 +330,6 @@ test("empty demo mode starts blank and accepts a saved profile and new records",
     title: "第一次",
     content: "内容。",
     happenedOn: "2026-12-22",
-    tags: [],
     mediaPaths: [],
   });
   assert.equal(created[0].id, "demo-r1");
@@ -357,7 +351,6 @@ test("api demo mode delegates mutations to the demo transport", async () => {
     title: "演示",
     content: "",
     happenedOn: "2026-12-22",
-    tags: [],
     mediaPaths: [],
   });
   assert.equal(created[0].id, "demo-r1");
@@ -437,7 +430,6 @@ test("demo deleteMedia removes the photo, its thumbnail and empty photo records"
     title: "新照片",
     content: "",
     happenedOn: "2026-12-23",
-    tags: [],
     mediaPaths: ["new-media"],
   });
   assert.equal((await demo.listRecords("demo")).length, 15);

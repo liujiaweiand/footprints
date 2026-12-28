@@ -1504,20 +1504,6 @@
   overflow-wrap: anywhere;
 }
 
-.mile-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  margin-top: 14px;
-}
-
-.mile-tags .tag {
-  max-width: 100%;
-  padding: 4px 12px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* ── 末尾节点：下一次第一次，正在路上… + CTA ──────────────────── */
 .mile-next {
   position: relative;
@@ -1653,10 +1639,6 @@
     margin-top: 6px;
     font-size: 13.5px;
     line-height: 1.75;
-  }
-
-  .mile-tags {
-    margin-top: 12px;
   }
 
   .mile-next {

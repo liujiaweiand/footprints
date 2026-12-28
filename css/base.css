@@ -551,19 +551,6 @@ textarea {
   box-shadow: 0 3px 0 var(--rose-deep);
 }
 
-.tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 11px;
-  border-radius: 999px;
-  background: rgba(195, 185, 255, .34);
-  color: var(--plum);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
 /* ── 提示条 ───────────────────────────────────────────────────── */
 .notice {
   margin: 12px 0;

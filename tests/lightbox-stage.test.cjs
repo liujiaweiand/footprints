@@ -162,13 +162,13 @@ function loadUI(opts) {
   const ids = [
     ["lbBackdropA", "IMG"], ["lbBackdropB", "IMG"], ["lbFrame", "FIGURE"], ["lbImg", "IMG"],
     ["lbBookWrap", "DIV"], ["lbSpinner", "DIV"], ["lbTitle", "H2"], ["lbMeta", "P"], ["lbBody", "P"],
-    ["lbTags", "DIV"], ["lbCount", "SPAN"], ["lbPrev", "BUTTON"], ["lbNext", "BUTTON"],
+    ["lbCount", "SPAN"], ["lbPrev", "BUTTON"], ["lbNext", "BUTTON"],
     ["lbZoom", "DIV"], ["lbZoomStage", "DIV"], ["lbZoomCanvas", "DIV"], ["lbZoomImg", "IMG"],
     ["lbZoomSpinner", "DIV"], ["lbZoomClose", "BUTTON"], ["lbZoomOpen", "BUTTON"],
   ];
   ids.forEach(([id, tag]) => {
     const node = uiNode(id, tag);
-    if (id === "lbBody" || id === "lbTags") node.classList.add("hidden");
+    if (id === "lbBody") node.classList.add("hidden");
     if (id === "lbBookWrap") node.classList.add("hidden");
     if (id === "lbZoom") node.setAttribute("aria-hidden", "true");
     doc._byId[id] = node;
@@ -232,9 +232,9 @@ function loadUI(opts) {
 
 function uiItems() {
   return [
-    { mediaId: "m1", title: "标题一", meta: "2026.12.20", record: { id: "r1", title: "标题一", content: "正文一", tags: ["t1"] } },
-    { mediaId: "m2", title: "标题二", meta: "2026.12.19", record: { id: "r2", title: "标题二", content: "正文二", tags: ["t2", "t3"] } },
-    { mediaId: "m3", title: "标题三", meta: "2026.12.18", record: { id: "r3", title: "标题三", content: "", tags: [] } },
+    { mediaId: "m1", title: "标题一", meta: "2026.12.20", record: { id: "r1", title: "标题一", content: "正文一" } },
+    { mediaId: "m2", title: "标题二", meta: "2026.12.19", record: { id: "r2", title: "标题二", content: "正文二" } },
+    { mediaId: "m3", title: "标题三", meta: "2026.12.18", record: { id: "r3", title: "标题三", content: "" } },
   ];
 }
 
@@ -251,7 +251,6 @@ test("openLightbox renders the first photo and fades the blurred backdrop in on 
   assert.equal(n.lbCount.textContent, "1 / 3");
   assert.equal(n.lbImg.getAttribute("src"), "blob:full-m1");
   assert.equal(n.lbBody.classList.contains("hidden"), false);
-  assert.equal(n.lbTags.children.length, 1);
 
   assert.equal(n.lbBackdropA.getAttribute("src"), "blob:thumb-1");
   assert.equal(n.lbBackdropA.classList.contains("is-on"), false);

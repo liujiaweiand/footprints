@@ -273,8 +273,6 @@
     hideAllPasswords();
     notice($("loginNotice"), "");
     notice($("appNotice"), "");
-    var whoami = $("whoami");
-    if (whoami) whoami.textContent = userLabel();
     var accountLabel = $("accountLabel");
     if (accountLabel) accountLabel.textContent = "当前账号：" + userLabel();
     fillSettingsForm();
@@ -358,8 +356,6 @@
       var node = $(id);
       if (node) node.textContent = "";
     });
-    var whoami = $("whoami");
-    if (whoami) whoami.textContent = "";
     var accountLabel = $("accountLabel");
     if (accountLabel) accountLabel.textContent = "";
     fillSettingsForm();
@@ -499,11 +495,9 @@
     if (state.quickUploading) return;
     var dateEl = $("quickDate");
     var captionEl = $("quickCaption");
-    var tagsEl = $("quickTags");
     var filesEl = $("quickFiles");
     if (dateEl) dateEl.value = todayLocal();
     if (captionEl) captionEl.value = "";
-    if (tagsEl) tagsEl.value = "";
     if (filesEl) filesEl.value = "";
     setQuickUploading(false);
     notice($("quickNotice"), "");
@@ -514,15 +508,11 @@
   function syncEntryFilesLabel() {
     var filesEl = $("entryFiles");
     var titleEl = $("entryFilesTitle");
-    var hintEl = $("entryFilesHint");
-    if (!titleEl || !hintEl) return;
+    if (!titleEl) return;
     var count = filesEl && filesEl.files ? filesEl.files.length : 0;
     titleEl.textContent = count > 0
       ? "已选 " + count + " 张照片，点击可重新选择"
       : "点击选择照片，或把照片拖进来";
-    hintEl.textContent = count > 0
-      ? "保存记录时自动压缩并上传到云端"
-      : "可多选，一次最多 30 张，自动压缩后保存到云端";
   }
 
   function openEditor(kind, opener) {
@@ -1142,10 +1132,8 @@
       return;
     }
     var captionEl = $("quickCaption");
-    var tagsEl = $("quickTags");
     var caption = captionEl ? captionEl.value.trim() : "";
     var title = caption || L.defaultPhotoTitle(date);
-    var tags = L.parseTags(tagsEl ? tagsEl.value : "");
 
     var submitId = (state.quickUploadToken += 1);
     var panel = $("quickUpload");
@@ -1160,7 +1148,6 @@
         title: title,
         content: "",
         happenedOn: date,
-        tags: tags,
         mediaPaths: ids
       });
       var created = Array.isArray(saved) ? saved[0] : saved;
@@ -1217,12 +1204,10 @@
     var dateEl = $("entryDate");
     var titleEl = $("entryTitle");
     var contentEl = $("entryContent");
-    var tagsEl = $("entryTags");
     var filesEl = $("entryFiles");
     var date = dateEl ? dateEl.value : "";
     var title = titleEl ? titleEl.value.trim() : "";
     var content = contentEl ? contentEl.value.trim() : "";
-    var tags = L.parseTags(tagsEl ? tagsEl.value : "");
     var files = filesEl && filesEl.files ? Array.prototype.slice.call(filesEl.files) : [];
 
     if (!date) {
@@ -1253,7 +1238,6 @@
         title: title,
         content: content,
         happenedOn: date,
-        tags: tags,
         mediaPaths: ids
       });
       var created = Array.isArray(saved) ? saved[0] : saved;
@@ -1693,7 +1677,7 @@
     UI.onOverlayClose("editorBackdrop", function () { resetPolish(); });
     UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
 
-    /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut / #signOutTop 共用） */
+    /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut） */
     var saveProfileBtn = $("saveProfile");
     if (saveProfileBtn) saveProfileBtn.addEventListener("click", saveProfile);
 

@@ -104,7 +104,6 @@ test("touch targets meet the 44px mobile minimum or expand via pseudo hit area",
   assert.match(base, /\.password-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/);
   assert.match(base, /\.password-wrap input\s*\{[^}]*padding-right:\s*54px/);
   assert.match(shell, /\.overlay-close\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/);
-  assert.match(shell, /#signOutTop::after\s*\{[^}]*inset:\s*-7px -6px/);
   assert.match(shell, /\.login-switch-btn::after\s*\{[^}]*inset:\s*-12px -8px/);
   assert.match(shell, /\.quick-thumb-remove::after\s*\{[^}]*inset:\s*-5px/);
   assert.match(views, /\.month-chip\s*\{[^}]*min-height:\s*44px/);
@@ -139,7 +138,7 @@ test("mobile lightbox uses small viewport units instead of vh", () => {
 test("mobile performance trims live backdrop blur on fixed nav and lightbox root", () => {
   const shell = read("css/shell.css");
   const tail = shell.slice(shell.lastIndexOf("/* ── 移动端收口"));
-  assert.match(tail, /\.brand-chip,\s*\.user-chip,\s*\.dock\s*\{[^}]*backdrop-filter:\s*none/);
+  assert.match(tail, /\.brand-chip,\s*\.dock\s*\{[^}]*backdrop-filter:\s*none/);
   assert.match(tail, /#lightbox\s*\{[^}]*backdrop-filter:\s*none/);
   assert.match(tail, /#lightbox\s*\{[^}]*background-color:\s*#3A2F5C/);
   assert.match(tail, /\.lb-zoom\s*\{[^}]*backdrop-filter:\s*none/);

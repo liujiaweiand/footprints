@@ -535,11 +535,6 @@
         <svg class="brand-chip-icon" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo-foot"></use></svg>
         <span>footprints</span>
       </span>
-      <span class="user-chip">
-        <span class="user-dot" aria-hidden="true"></span>
-        <span id="whoami"></span>
-        <button class="btn ghost btn-sm" id="signOutTop" type="button" data-action="sign-out">退出</button>
-      </span>
     </header>
 
     <div id="appNotice" class="notice hidden" role="status" aria-live="polite"></div>
@@ -737,10 +732,6 @@
             <label for="quickCaption">一句话说明</label>
             <input type="text" id="quickCaption" maxlength="120" placeholder="例如：第一次去公园" autocomplete="off" />
           </div>
-          <div class="field">
-            <label for="quickTags">标签</label>
-            <input type="text" id="quickTags" placeholder="走路, 户外, 第一次" autocomplete="off" />
-          </div>
         </div>
 
         <div id="quickNotice" class="notice hidden" role="status" aria-live="polite"></div>
@@ -798,19 +789,14 @@
           </div>
         </div>
         <div class="field">
-          <label for="entryTags">标签（用逗号分隔）</label>
-          <input type="text" id="entryTags" placeholder="走路, 户外, 第一次" />
-        </div>
-        <div class="field">
           <label for="entryFiles">照片</label>
           <div class="file-pick">
-            <input type="file" id="entryFiles" class="file-pick-input" accept="image/*" multiple aria-describedby="entryFilesHint" />
+            <input type="file" id="entryFiles" class="file-pick-input" accept="image/*" multiple />
             <span class="file-pick-icon" aria-hidden="true">
               <svg viewBox="0 0 64 64"><use href="#ico-upload"></use></svg>
             </span>
             <span class="file-pick-text">
               <span class="file-pick-title" id="entryFilesTitle">点击选择照片，或把照片拖进来</span>
-              <span class="file-pick-hint" id="entryFilesHint">可多选，一次最多 30 张，自动压缩后保存到云端</span>
             </span>
           </div>
         </div>
@@ -901,7 +887,6 @@
         <h2 id="lbTitle" class="lb-title"></h2>
         <p id="lbMeta" class="lb-meta"></p>
         <p id="lbBody" class="lb-body hidden"></p>
-        <div id="lbTags" class="lb-tags hidden"></div>
       </div>
     </div>
 

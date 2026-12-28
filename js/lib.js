@@ -64,13 +64,6 @@
     return head + out;
   }
 
-  function parseTags(str) {
-    if (!str) return [];
-    return String(str).split(/[,，]/).map(function (tag) {
-      return tag.trim();
-    }).filter(Boolean);
-  }
-
   function defaultPhotoTitle(dateISO) {
     if (!dateISO) return "照片";
     return formatDate(dateISO) + " 的照片";
@@ -277,7 +270,6 @@
     monthAge: monthAge,
     daysTogether: daysTogether,
     thumbId: thumbId,
-    parseTags: parseTags,
     defaultPhotoTitle: defaultPhotoTitle,
     validateUploadBatch: validateUploadBatch,
     stats: stats,

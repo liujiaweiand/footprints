@@ -151,7 +151,6 @@
           title: data.title,
           content: data.content,
           happenedOn: data.happenedOn,
-          tags: data.tags,
           mediaPaths: data.mediaPaths
         });
       }
@@ -161,7 +160,8 @@
         p_title: data.title,
         p_content: data.content,
         p_happened_on: data.happenedOn,
-        p_tags: data.tags,
+        /* 标签功能已移除；保留空数组以满足数据库函数参数签名 */
+        p_tags: [],
         p_media_paths: data.mediaPaths
       });
     }

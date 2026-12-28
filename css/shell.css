@@ -329,8 +329,7 @@
   pointer-events: auto;
 }
 
-.brand-chip,
-.user-chip {
+.brand-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -359,48 +358,6 @@
   height: 24px;
   flex: none;
   color: var(--rose-deep);
-}
-
-.user-chip {
-  min-width: 0;
-  gap: 6px;
-  padding: 5px 6px 5px 9px;
-}
-
-/* 小圆点头像（装饰） */
-.user-dot {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 34% 30%, #FFFBF5 0 20%, rgba(255, 251, 245, 0) 21%),
-    linear-gradient(135deg, var(--lavender), var(--sky));
-  box-shadow: 0 2px 0 rgba(180, 160, 220, .4);
-}
-
-#whoami {
-  max-width: 34vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-#signOutTop {
-  position: relative;
-  flex: none;
-  min-height: 30px;
-  padding: 3px 12px;
-  font-size: 12px;
-}
-
-#signOutTop::after {
-  content: "";
-  position: absolute;
-  inset: -7px -6px;
-  border-radius: 999px;
 }
 
 /* 顶部居中悬浮提示条 */
@@ -649,19 +606,6 @@
   .brand-chip-icon {
     width: 20px;
     height: 20px;
-  }
-
-  .user-chip {
-    padding: 4px 5px 4px 7px;
-  }
-
-  .user-dot {
-    width: 20px;
-    height: 20px;
-  }
-
-  #whoami {
-    max-width: 26vw;
   }
 
   /* 窄屏下 toast 让开顶栏胶囊，落在其下方 */
@@ -1275,13 +1219,6 @@ body.overlay-open {
   color: var(--ink);
 }
 
-.file-pick-hint {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
-}
-
 /* ── 全页拖拽遮罩：z 高于浮层，不拦截指针事件 ─────────────────── */
 #dragOverlay {
   z-index: 60;
@@ -1872,7 +1809,7 @@ body.overlay-open {
   to { transform: translateX(100%); }
 }
 
-/* 说明卡：标题 / 日期+月龄 / 正文（过长可滚动）/ 标签 */
+/* 说明卡：标题 / 日期+月龄 / 正文（过长可滚动） */
 .lb-caption {
   grid-column: 2;
   grid-row: 1;
@@ -1926,13 +1863,6 @@ body.overlay-open {
   line-height: 1.7;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.lb-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
 }
 
 /* ── 放大查看层（#lbZoom）：盖在舞台上方；点空白不关闭，Esc / 右上角按钮返回
@@ -2226,7 +2156,6 @@ body.overlay-open {
   }
 
   .brand-chip,
-  .user-chip,
   .dock {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

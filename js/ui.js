@@ -576,7 +576,6 @@
     var title = item.title || record.title || "成长照片";
     var meta = item.meta || "";
     var bodyText = record.content == null ? "" : String(record.content).trim();
-    var tags = Array.isArray(record.tags) ? record.tags : [];
 
     lbSetText(lbById("lbTitle"), title);
     lbSetText(lbById("lbMeta"), meta);
@@ -587,22 +586,6 @@
       bodyEl.textContent = bodyText;
       bodyEl.classList.toggle("hidden", !bodyText);
       bodyEl.scrollTop = 0;
-    }
-
-    var tagsEl = lbById("lbTags");
-    if (tagsEl) {
-      tagsEl.textContent = "";
-      var tagCount = 0;
-      for (var i = 0; i < tags.length; i += 1) {
-        var tagText = tags[i] == null ? "" : String(tags[i]).trim();
-        if (!tagText) continue;
-        var chip = doc.createElement("span");
-        chip.className = "tag";
-        chip.textContent = tagText;
-        tagsEl.appendChild(chip);
-        tagCount += 1;
-      }
-      tagsEl.classList.toggle("hidden", tagCount === 0);
     }
 
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
@@ -1633,11 +1616,6 @@
     });
     var bodyEl = doc.getElementById("lbBody");
     if (bodyEl) bodyEl.classList.add("hidden");
-    var tagsEl = doc.getElementById("lbTags");
-    if (tagsEl) {
-      tagsEl.textContent = "";
-      tagsEl.classList.add("hidden");
-    }
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
   }

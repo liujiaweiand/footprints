@@ -2,11 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const lib = require("../js/lib.js");
 
-test("parseTags splits on ASCII and full-width commas", () => {
-  assert.deepEqual(lib.parseTags("走路, 户外，第一次 ,"), ["走路", "户外", "第一次"]);
-  assert.deepEqual(lib.parseTags(""), []);
-});
-
 test("defaultPhotoTitle never returns empty text", () => {
   assert.equal(lib.defaultPhotoTitle("2026-12-22"), "2026.12.22 的照片");
   assert.equal(lib.defaultPhotoTitle(""), "照片");

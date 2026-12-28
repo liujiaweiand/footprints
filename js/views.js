@@ -24,7 +24,7 @@
      日记页「绘本手账」—— 视图头部（成长日记 + 写一篇）+ 单列纸页
      .diary-list（直接子元素 = .diary-entry：复用首页睡前故事的
      .diary-page 纸卡 / 纸纹横线 / 纸胶带 / 日期印章 / 月龄 chip，
-     另加正文 .diary-body、标签 .diary-tags、全部照片缩略图
+     另加正文 .diary-body、全部照片缩略图
      .tl-thumbs）+ 空状态。
    所有文本通过 textContent 写入。
    ═══════════════════════════════════════════════════════════════ */
@@ -427,7 +427,7 @@
   }
 
   /* ── 成长的脚印（里程碑）：单张卡片 ─────────────────────────────
-     record: { id, kind, title, content, happened_on, tags, media_paths }
+     record: { id, kind, title, content, happened_on, media_paths }
      index 决定左右交错（偶数 .left / 奇数 .right）；轻微倾斜终态由
      CSS（.mile-card.left/.right 的 rotate ±1.2deg）承担，不写 inline。 */
   function buildMileCard(record, index, birthDate) {
@@ -457,16 +457,6 @@
     var content = rec.content ? String(rec.content).trim() : "";
     if (content) card.appendChild(el("p", "mile-body", content));
 
-    var tags = Array.isArray(rec.tags) ? rec.tags : [];
-    var cleanTags = tags.map(function (tag) { return String(tag === undefined || tag === null ? "" : tag).trim(); })
-      .filter(Boolean);
-    if (cleanTags.length) {
-      var tagList = el("div", "mile-tags");
-      cleanTags.forEach(function (tag) {
-        tagList.appendChild(el("span", "tag", tag));
-      });
-      card.appendChild(tagList);
-    }
     return card;
   }
 
@@ -975,14 +965,6 @@
     return TL_KINDS[kind] ? kind : "diary";
   }
 
-  /* 标签清洗：去首尾空白、去空值（时间轴卡片与日记手账页共用） */
-  function cleanTags(tags) {
-    var list = Array.isArray(tags) ? tags : [];
-    return list.map(function (tag) {
-      return String(tag === undefined || tag === null ? "" : tag).trim();
-    }).filter(Boolean);
-  }
-
   /* 单张缩略图按钮：打开观片器（record 列表）并定位到该照片
      （时间轴卡片与日记手账页共用） */
   function buildRecordThumb(record, mediaId, altText) {
@@ -1003,7 +985,7 @@
     return btn;
   }
 
-  /* 记录卡片：类型徽章 + 日期 + 月龄 chip + 文楷标题 + 正文 + 标签 + 缩略图 */
+  /* 记录卡片：类型徽章 + 日期 + 月龄 chip + 文楷标题 + 正文 + 缩略图 */
   function buildTimelineCard(record, birthDate) {
     var L = root.FootprintsLib;
     var rec = record || {};
@@ -1037,15 +1019,6 @@
 
     var content = rec.content ? String(rec.content).trim() : "";
     if (content) card.appendChild(el("p", "tl-body", content));
-
-    var tags = cleanTags(rec.tags);
-    if (tags.length) {
-      var tagList = el("div", "tl-tags");
-      tags.forEach(function (tag) {
-        tagList.appendChild(el("span", "tag", tag));
-      });
-      card.appendChild(tagList);
-    }
 
     var mediaIds = (Array.isArray(rec.media_paths) ? rec.media_paths : [])
       .filter(function (id) { return id !== undefined && id !== null && String(id) !== ""; })
@@ -1144,7 +1117,7 @@
 
   /* 单篇手账页：复用首页睡前故事的 .diary-page 纸卡（paper-card +
      paper-lines 纸纹横线）+ 纸胶带 + 日期印章 + 月龄 chip + 文楷标题 +
-     全文正文 + 标签 + 全部照片缩略图（可开观片器 record 列表）。 */
+     全文正文 + 全部照片缩略图（可开观片器 record 列表）。 */
   function buildDiaryEntry(record, birthDate) {
     var L = root.FootprintsLib;
     var rec = record || {};
@@ -1171,15 +1144,6 @@
 
     var content = rec.content ? String(rec.content).trim() : "";
     if (content) card.appendChild(el("p", "diary-body", content));
-
-    var tags = cleanTags(rec.tags);
-    if (tags.length) {
-      var tagList = el("div", "diary-tags");
-      tags.forEach(function (tag) {
-        tagList.appendChild(el("span", "tag", tag));
-      });
-      card.appendChild(tagList);
-    }
 
     var mediaIds = (Array.isArray(rec.media_paths) ? rec.media_paths : [])
       .filter(function (id) { return id !== undefined && id !== null && String(id) !== ""; });

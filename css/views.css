@@ -2,7 +2,7 @@
    views.css — 内页视图（Task 13 起：相册页；Task 14 起：时间轴页「成长
    小路」；Task 15 起：日记页「绘本手账」；Task 16 起：设置页
    #view-settings / .settings-*）
-   复用：base.css 令牌 / .chip / .btn / .tag / .paper-lines / .paper-card；
+   复用：base.css 令牌 / .chip / .btn / .paper-lines / .paper-card；
    shell.css .shell-main / .view；home.css 通用空状态 .empty-state 与
    睡前故事纸卡 .diary-page（日记页只做 #view-diary / .diary-list 作用
    域内的覆盖，不影响首页预览卡）。
@@ -806,7 +806,7 @@
   box-shadow: 0 2px 0 rgba(230, 160, 46, .18);
 }
 
-/* ── 标题（文楷）/ 正文（保留换行）/ 标签 ──────────────────────── */
+/* ── 标题（文楷）/ 正文（保留换行） ────────────────────────────── */
 .tl-title {
   margin: 0;
   font-family: var(--font-display);
@@ -824,20 +824,6 @@
   font-size: 14.5px;
   line-height: 1.8;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.tl-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  margin-top: 14px;
-}
-
-.tl-tags .tag {
-  max-width: 100%;
-  padding: 4px 12px;
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 
@@ -1070,10 +1056,6 @@
     line-height: 1.75;
   }
 
-  .tl-tags {
-    margin-top: 12px;
-  }
-
   .tl-thumbs {
     gap: 7px;
     margin-top: 12px;
@@ -1228,21 +1210,6 @@
   overflow-wrap: anywhere;
 }
 
-/* ── 标签：粉彩胶囊 ───────────────────────────────────────────── */
-.diary-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  margin-top: 16px;
-}
-
-.diary-tags .tag {
-  max-width: 100%;
-  padding: 4px 12px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* ── 照片缩略图：复用时间轴 .tl-thumb 小相片按钮（观片器 record 列表），
    手账页内每行 4 张铺满纸宽、去掉 96px 上限，单张也够大好看 ───── */
 .diary-list .diary-thumbs {
@@ -1286,10 +1253,6 @@
   .diary-body {
     font-size: 14px;
     line-height: 28px;
-  }
-
-  .diary-tags {
-    margin-top: 14px;
   }
 
   .diary-list .diary-thumbs {
