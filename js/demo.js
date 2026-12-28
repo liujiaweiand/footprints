@@ -269,6 +269,69 @@
     }
   }
 
+  var DEMO_STORY_TITLES = ["月亮船上的小脚印", "云朵邮差的小铃铛", "星星糖罐的夜晚"];
+  var DEMO_STORIES = [
+    {
+      title: DEMO_STORY_TITLES[0],
+      body: "夜深了，{name}躺在软软的小床上，听见窗外传来轻轻的摇橹声。原来是一只用月光折成的小船，船头挂着一盏暖暖的小灯笼，正等着{name}上船看看夜晚的秘密。\n\n小船沿着银河慢慢漂，河面上漂着亮晶晶的小星星。{name}伸出小手轻轻一碰，一颗星星就变成了会唱歌的小铃铛，把大家的梦都唱得甜甜的。\n\n月亮船长送给{name}一枚小脚印印章，说这是勇敢做梦的记号。小船靠回窗台，晚风轻轻盖上被子，{name}抱着这个秘密，笑着睡着了。"
+    },
+    {
+      title: DEMO_STORY_TITLES[1],
+      body: "清晨，一朵胖乎乎的云停在窗外，它背着一只大大的邮包，自称是云朵邮差。邮差从包里取出一只小铃铛递给{name}，说这是今天的第一份礼物。\n\n小铃铛轻轻一摇，叮铃铃的声音飘过屋顶，把沉睡的小鸟都叫醒了。{name}跟着云朵邮差去送信，把甜甜的早安送到了小树、小河和小草的家门口。\n\n太阳升起来的时候，云朵邮差要飞去远方了。它和{name}约定，明天还会带着新的故事回来。{name}把铃铛挂在床头，心里装满了暖洋洋的期待。"
+    },
+    {
+      title: DEMO_STORY_TITLES[2],
+      body: "夜里，窗台上多了一只透明的小糖罐，里面装着满满一罐亮闪闪的星星糖。{name}好奇地凑过去，罐子里的星星们一起眨眨眼，发出轻轻的沙沙声。\n\n糖罐里飘出一阵香甜的味道，像刚烤好的小饼干。{name}拿出一颗最小的星星糖，放在枕头边，梦里就多了一片软软的云和一弯弯弯的小月亮。\n\n星星们说，只要{name}每天好好吃饭、乖乖睡觉，糖罐就会一直亮着。夜风把窗帘轻轻吹起，{name}打了个小小的哈欠，甜甜地进入了梦乡。"
+    }
+  ];
+
+  function demoDelay(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  function lastDemoUserContent(messages) {
+    var list = Array.isArray(messages) ? messages : [];
+    for (var i = list.length - 1; i >= 0; i -= 1) {
+      var message = list[i];
+      if (message && message.role === "user") {
+        return typeof message.content === "string" ? message.content : "";
+      }
+    }
+    return "";
+  }
+
+  function demoPreviousTitle(messages) {
+    var list = Array.isArray(messages) ? messages : [];
+    for (var i = 0; i < list.length; i += 1) {
+      var message = list[i];
+      if (!message || message.role !== "system" || typeof message.content !== "string") continue;
+      var match = message.content.match(/上一个故事标题是《([^》]+)》/);
+      if (match) return match[1].trim();
+    }
+    return "";
+  }
+
+  function demoStory(messages) {
+    var previousTitle = demoPreviousTitle(messages);
+    var nameMatch = lastDemoUserContent(messages).match(/宝宝小名：([^\n]+)/);
+    var name = (nameMatch ? nameMatch[1].trim() : "") || "宝宝";
+    var index = DEMO_STORY_TITLES.indexOf(previousTitle);
+    var nextIndex = index === -1 ? 0 : (index + 1) % DEMO_STORY_TITLES.length;
+    if (DEMO_STORY_TITLES[nextIndex] === previousTitle) {
+      nextIndex = (nextIndex + 1) % DEMO_STORY_TITLES.length;
+    }
+    var story = DEMO_STORIES[nextIndex];
+    return story.title + "\n\n" + story.body.replace(/\{name\}/g, name);
+  }
+
+  function demoPolish(text) {
+    var trimmed = String(text == null ? "" : text).trim();
+    if (!trimmed) return "今天的小事像一颗软软的糖，甜在爸爸妈妈的心里。";
+    return trimmed.replace(/[。.!！?？\s]+$/, "") + "。那一刻，时光好像也放轻了脚步，我们把这份小小的美好，轻轻收进了今天的绘本里。";
+  }
+
   function create(options) {
     var search = options && options.search != null ? String(options.search) : "";
     var params = new URLSearchParams(search);
@@ -279,6 +342,23 @@
     var uploads = new Map();
     var deleted = new Set();
     var nextRecordId = 1;
+
+    async function* streamChat(messages, options) {
+      var opts = options || {};
+      var delayMs = typeof opts.delayMs === "number" ? opts.delayMs : 20;
+      var signal = opts.signal;
+      if (signal && signal.aborted) return;
+      yield { choices: [{ delta: { content: "", reasoning_content: "（演示）先在心里想一想……" } }] };
+      var text = opts.kind === "story" ? demoStory(messages) : demoPolish(lastDemoUserContent(messages));
+      var chars = Array.from(text);
+      for (var i = 0; i < chars.length; i += 8) {
+        if (delayMs > 0) await demoDelay(delayMs);
+        if (signal && signal.aborted) return;
+        yield { choices: [{ delta: { content: chars.slice(i, i + 8).join("") } }] };
+      }
+      if (signal && signal.aborted) return;
+      yield { choices: [{ delta: {}, finish_reason: "stop" }] };
+    }
 
     return {
       login: async function (username, password) {
@@ -356,7 +436,8 @@
       },
       logout: async function (token) {
         return { ok: true };
-      }
+      },
+      streamChat: streamChat
     };
   }
 

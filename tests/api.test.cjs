@@ -445,3 +445,100 @@ test("demo deleteMedia removes the photo, its thumbnail and empty photo records"
   assert.deepEqual(await demo.getMedia("demo", "new-media"), { ok: false });
   assert.equal((await demo.listRecords("demo")).length, 14);
 });
+
+test("real mode streamChat forwards model/messages/stream/signal to client.llm", async () => {
+  const seen = [];
+  const chunks = [
+    { choices: [{ delta: { content: "", reasoning_content: "想一想" } }] },
+    { choices: [{ delta: { content: "你好" } }] },
+    { choices: [{ delta: {}, finish_reason: "stop" }] },
+  ];
+  const client = {
+    database: { rpc: async () => ({ data: null }) },
+    llm: {
+      chat: {
+        completions: {
+          create(params) {
+            seen.push(params);
+            return (async function* () { for (const c of chunks) yield c; })();
+          },
+        },
+      },
+    },
+  };
+  const api = apiMod.create({
+    config: { endpoint: "https://e", publishableKey: "k" },
+    cloud: { createWorkBuddyCloud: () => client },
+    storage: null,
+    search: "",
+    demo: null,
+  });
+  const signal = { aborted: false };
+  const messages = [{ role: "user", content: "写个故事" }];
+  const got = [];
+  for await (const chunk of api.streamChat(messages, { model: "deepseek-v4.1-flash", kind: "story", signal })) {
+    got.push(chunk);
+  }
+  assert.deepEqual(got, chunks);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(Object.keys(seen[0]).sort(), ["messages", "model", "signal", "stream"]);
+  assert.equal(seen[0].model, "deepseek-v4.1-flash");
+  assert.equal(seen[0].messages, messages);
+  assert.equal(seen[0].stream, true);
+  assert.equal(seen[0].signal, signal);
+});
+
+test("streamChat throws a Chinese error when llm module is missing", async () => {
+  const client = { database: { rpc: async () => ({ data: null }) } };
+  const api = apiMod.create({
+    config: { endpoint: "https://e", publishableKey: "k" },
+    cloud: { createWorkBuddyCloud: () => client },
+    storage: null,
+    search: "",
+    demo: null,
+  });
+  await assert.rejects(async () => {
+    for await (const chunk of api.streamChat([{ role: "user", content: "hi" }], { model: "m" })) {
+      void chunk;
+    }
+  }, /云端组件未能加载，请检查网络后刷新页面。/);
+});
+
+test("demo streamChat streams local fake text without network and rotates stories", async () => {
+  const api = apiMod.create({ config: {}, cloud: null, storage: null, search: "?demo=1", demo: demoMod });
+  const textOf = (chunks) => chunks.map((c) => c.choices[0].delta.content || "").join("");
+  const run = async (messages, options) => {
+    const chunks = [];
+    for await (const c of api.streamChat(messages, options)) chunks.push(c);
+    return chunks;
+  };
+  const storyMessages = [
+    { role: "system", content: "你是童话作家。第一行标题。" },
+    { role: "user", content: "宝宝小名：团团\n最近的成长记录：\n- 2026-12-20 小帽子：红帽子" },
+  ];
+  const first = await run(storyMessages, { model: "deepseek-v4.1-flash", kind: "story", delayMs: 0 });
+  assert.equal(first[0].choices[0].delta.content || "", "");
+  assert.ok(first[0].choices[0].delta.reasoning_content);
+  assert.equal(first[first.length - 1].choices[0].finish_reason, "stop");
+  const firstText = textOf(first);
+  assert.match(firstText, /^月亮船上的小脚印\n\n/);
+  assert.match(firstText, /团团/);
+
+  const second = await run(
+    [
+      { role: "system", content: "上一个故事标题是《月亮船上的小脚印》，请换一个全新的场景与情节，不要重复。" },
+      storyMessages[1],
+    ],
+    { kind: "story", delayMs: 0 }
+  );
+  assert.match(textOf(second), /^云朵邮差的小铃铛\n\n/);
+
+  const polished = await run(
+    [{ role: "system", content: "润色" }, { role: "user", content: "今天团团会走路了！" }],
+    { kind: "polish", delayMs: 0 }
+  );
+  assert.match(textOf(polished), /^今天团团会走路了。那一刻，时光好像也放轻了脚步/);
+
+  const aborted = await run(storyMessages, { kind: "story", delayMs: 0, signal: { aborted: true } });
+  assert.deepEqual(aborted, []);
+});

@@ -203,6 +203,27 @@
       return callRpc("app_logout", { p_token: token });
     }
 
+    async function* streamChat(messages, options) {
+      var opts = options || {};
+      if (isDemo) {
+        if (!transport || typeof transport.streamChat !== "function") {
+          throw new Error("AI 功能未能加载，请刷新页面重试。");
+        }
+        yield* transport.streamChat(messages, opts);
+        return;
+      }
+      if (!client || !client.llm || !client.llm.chat || !client.llm.chat.completions || typeof client.llm.chat.completions.create !== "function") {
+        throw new Error("云端组件未能加载，请检查网络后刷新页面。");
+      }
+      var stream = client.llm.chat.completions.create({
+        model: opts.model,
+        messages: messages,
+        stream: true,
+        signal: opts.signal
+      });
+      for await (var chunk of stream) yield chunk;
+    }
+
     return {
       isDemo: isDemo,
       available: available,
@@ -223,7 +244,8 @@
       getMedia: getMedia,
       deleteMedia: deleteMedia,
       changePassword: changePassword,
-      logout: logout
+      logout: logout,
+      streamChat: streamChat
     };
   }
 
