@@ -226,3 +226,30 @@ test("uploadFiles rejects the batch when a full photo upload fails", async () =>
   const media = uploadMediaOf({ api });
   await assert.rejects(media.uploadFiles([fakeFile("a.jpg")]), /照片上传失败，请重试。/);
 });
+
+test("loadAll requests records and profile in parallel", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
+  assert.match(app, /Promise\.all\(\[\s*api\.listRecords\(token\),\s*api\.getProfile\(token\)\s*\]\)/);
+});
+
+test("upload flows show explicit busy notice, progress and button state", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
+  const base = fs.readFileSync(path.join(__dirname, "..", "css", "base.css"), "utf8");
+  assert.match(app, /function busyNotice\(/);
+  assert.match(app, /function setBusyButton\(/);
+  assert.match(app, /function clearBusyButton\(/);
+  assert.match(app, /正在上传 " \+ total \+ " 张照片，全部完成后会自动贴进绘本…/);
+  assert.match(app, /正在上传 " \+ total \+ " 张照片，全部完成后会自动保存…/);
+  assert.match(app, /已上传 " \+ done \+ " \/ " \+ total \+ " 张，继续上传中…/);
+  assert.match(app, /照片已全部上传，正在贴进绘本…/);
+  assert.match(app, /照片已全部上传，正在保存记录…/);
+  assert.match(app, /上传中 " \+ done \+ " \/ " \+ total/);
+  assert.match(base, /\.notice\.is-busy::before\s*\{/);
+  assert.match(base, /\.notice\.is-busy::after\s*\{/);
+  assert.match(base, /\.btn\.is-busy::before\s*\{/);
+  assert.match(base, /@keyframes upload-spin/);
+});

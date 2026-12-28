@@ -110,6 +110,36 @@
     if (!el) return;
     el.textContent = message || "";
     el.className = "notice" + (kind ? " " + kind : "") + (message ? "" : " hidden");
+    if (el.style && typeof el.style.removeProperty === "function") el.style.removeProperty("--upload-progress");
+  }
+
+  function busyNotice(el, message, percent) {
+    if (!el) return;
+    el.textContent = message || "";
+    el.className = "notice ok is-busy" + (message ? "" : " hidden");
+    if (typeof percent === "number" && el.style && typeof el.style.setProperty === "function") {
+      var clamped = Math.max(0, Math.min(100, percent));
+      el.style.setProperty("--upload-progress", clamped + "%");
+    }
+  }
+
+  function setBusyButton(btn, label) {
+    if (!btn) return;
+    if (!btn.hasAttribute("data-idle-label")) btn.setAttribute("data-idle-label", btn.textContent);
+    btn.textContent = label;
+    btn.classList.add("is-busy");
+    btn.setAttribute("aria-busy", "true");
+  }
+
+  function clearBusyButton(btn) {
+    if (!btn) return;
+    var idle = btn.getAttribute("data-idle-label");
+    if (idle !== null) {
+      btn.textContent = idle;
+      btn.removeAttribute("data-idle-label");
+    }
+    btn.classList.remove("is-busy");
+    btn.removeAttribute("aria-busy");
   }
 
   function todayLocal() {
@@ -519,7 +549,10 @@
       for (var i = 0; i < closers.length; i += 1) closers[i].disabled = busy;
     }
     var submitBtn = $("quickSubmit");
-    if (submitBtn) submitBtn.disabled = busy;
+    if (submitBtn) {
+      submitBtn.disabled = busy;
+      if (!busy) clearBusyButton(submitBtn);
+    }
   }
 
   function openQuickUpload(opener) {
@@ -567,7 +600,10 @@
     });
     syncEntryFilesLabel();
     var saveEl = $("editorSave");
-    if (saveEl) saveEl.disabled = false;
+    if (saveEl) {
+      saveEl.disabled = false;
+      clearBusyButton(saveEl);
+    }
     resetPolish();
     notice($("editorNotice"), "");
     UI.openOverlay("editorBackdrop", opener);
@@ -1202,8 +1238,9 @@
     var token = state.session.token;
     state.loadFailed = false;
     try {
-      var records = await api.listRecords(token);
-      var profiles = await api.getProfile(token);
+      var results = await Promise.all([api.listRecords(token), api.getProfile(token)]);
+      var records = results[0];
+      var profiles = results[1];
       if (!state.session || state.session.token !== token) return;
       state.records = Array.isArray(records) ? records : [];
       state.profile = Array.isArray(profiles) && profiles.length ? profiles[0] : null;
@@ -1272,11 +1309,21 @@
 
     var submitId = (state.quickUploadToken += 1);
     var panel = $("quickUpload");
+    var submitBtn = $("quickSubmit");
+    var total = state.quickFiles.length;
     setQuickUploading(true);
-    notice($("quickNotice"), "正在贴…", "ok");
+    setBusyButton(submitBtn, "上传中 0 / " + total);
+    busyNotice($("quickNotice"), "正在上传 " + total + " 张照片，全部完成后会自动贴进绘本…", 0);
     try {
-      var ids = await media.uploadFiles(state.quickFiles, function (index, total) {
-        notice($("quickNotice"), "正在贴第 " + index + " / " + total + " 张…", "ok");
+      var ids = await media.uploadFiles(state.quickFiles, function (done, total) {
+        var percent = Math.round((done / total) * 100);
+        if (done < total) {
+          setBusyButton(submitBtn, "上传中 " + done + " / " + total);
+          busyNotice($("quickNotice"), "已上传 " + done + " / " + total + " 张，继续上传中…", percent);
+        } else {
+          setBusyButton(submitBtn, "正在贴进绘本…");
+          busyNotice($("quickNotice"), "照片已全部上传，正在贴进绘本…", 100);
+        }
       });
       var saved = await api.createRecord(token, {
         kind: "photo",
@@ -1362,11 +1409,23 @@
     }
 
     var saveBtn = $("editorSave");
-    if (saveBtn) saveBtn.disabled = true;
-    notice($("editorNotice"), files.length ? "正在上传照片…" : "正在保存…", "ok");
+    var total = files.length;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      setBusyButton(saveBtn, total ? "上传中 0 / " + total : "正在保存…");
+    }
+    if (total) busyNotice($("editorNotice"), "正在上传 " + total + " 张照片，全部完成后会自动保存…", 0);
+    else notice($("editorNotice"), "正在保存…", "ok");
     try {
-      var ids = await media.uploadFiles(files, function (index, total) {
-        notice($("editorNotice"), "正在上传第 " + index + " / " + total + " 张…", "ok");
+      var ids = await media.uploadFiles(files, function (done, total) {
+        var percent = Math.round((done / total) * 100);
+        if (done < total) {
+          setBusyButton(saveBtn, "上传中 " + done + " / " + total);
+          busyNotice($("editorNotice"), "已上传 " + done + " / " + total + " 张，继续上传中…", percent);
+        } else {
+          setBusyButton(saveBtn, "正在保存记录…");
+          busyNotice($("editorNotice"), "照片已全部上传，正在保存记录…", 100);
+        }
       });
       var saved = await api.createRecord(token, {
         kind: kind,
@@ -1388,7 +1447,10 @@
       if (handleUnauthorized(error)) return;
       notice($("editorNotice"), api.friendlyError(error, "保存失败，请稍后重试。"), "error");
     } finally {
-      if (saveBtn) saveBtn.disabled = false;
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        clearBusyButton(saveBtn);
+      }
     }
   }
 

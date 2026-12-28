@@ -279,6 +279,25 @@ p {
   box-shadow: 0 4px 0 var(--rose-deep);
 }
 
+.btn.is-busy::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: .9;
+  animation: upload-spin .8s linear infinite;
+}
+
+.btn.primary.is-busy:disabled {
+  opacity: .82;
+  cursor: progress;
+  filter: none;
+  transform: none;
+}
+
 .btn.ghost {
   background: #fff;
   border-color: var(--rose);
@@ -1047,6 +1066,45 @@ body.calendar-open {
   border-color: rgba(224, 106, 168, .42);
   background: #FFE6EF;
   color: #9C2F58;
+}
+
+.notice.is-busy {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  padding-bottom: 13px;
+  border-color: rgba(111, 168, 255, .5);
+  background: rgba(189, 230, 255, .34);
+  color: #2F5D8C;
+}
+
+.notice.is-busy::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(47, 93, 140, .24);
+  border-top-color: #2F5D8C;
+  border-radius: 50%;
+  animation: upload-spin .8s linear infinite;
+}
+
+.notice.is-busy::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--upload-progress, 0%);
+  height: 4px;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, var(--sky), var(--rose));
+  transition: width .25s ease;
+}
+
+@keyframes upload-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* ── 空状态 ───────────────────────────────────────────────────── */
