@@ -74,6 +74,9 @@
     onUnauthorized: handleUnauthorized
   });
 
+  var ai = window.FootprintsAi ? window.FootprintsAi.create({ api: api, lib: L }) : null;
+  var polish = { controller: null, requestId: 0, text: "", done: false, streaming: false };
+
   function notice(el, message, kind) {
     if (!el) return;
     el.textContent = message || "";
@@ -515,8 +518,118 @@
     });
     var saveEl = $("editorSave");
     if (saveEl) saveEl.disabled = false;
+    resetPolish();
     notice($("editorNotice"), "");
     UI.openOverlay("editorBackdrop", opener);
+  }
+
+  /* ── 编辑器 AI 润色 ─────────────────────────────────────────── */
+  function resetPolish() {
+    if (polish.controller && typeof polish.controller.abort === "function") polish.controller.abort();
+    polish.controller = null;
+    polish.requestId += 1;
+    polish.text = "";
+    polish.done = false;
+    polish.streaming = false;
+    var panel = $("polishPanel");
+    if (panel) panel.classList.add("hidden");
+    var textEl = $("polishText");
+    if (textEl) textEl.textContent = "";
+    var polishBtn = $("entryPolish");
+    if (polishBtn) {
+      polishBtn.disabled = false;
+      polishBtn.textContent = "AI 润色";
+    }
+    var acceptBtn = $("polishAccept");
+    if (acceptBtn) acceptBtn.disabled = true;
+  }
+
+  async function runPolish() {
+    if (polish.streaming) return;
+    var contentEl = $("entryContent");
+    var content = contentEl ? contentEl.value.trim() : "";
+    if (!content) {
+      notice($("editorNotice"), "先写几句，再让 AI 润色。", "error");
+      if (contentEl) contentEl.focus();
+      return;
+    }
+    if (!ai) {
+      notice($("editorNotice"), "AI 功能未能加载，请刷新页面重试。", "error");
+      return;
+    }
+    polish.requestId += 1;
+    var reqId = polish.requestId;
+    polish.text = "";
+    polish.done = false;
+    polish.streaming = true;
+    var panel = $("polishPanel");
+    if (panel) panel.classList.remove("hidden");
+    var textEl = $("polishText");
+    if (textEl) textEl.textContent = "";
+    var polishBtn = $("entryPolish");
+    if (polishBtn) {
+      polishBtn.disabled = true;
+      polishBtn.textContent = "润色中…";
+    }
+    var acceptBtn = $("polishAccept");
+    if (acceptBtn) acceptBtn.disabled = true;
+    notice($("editorNotice"), "");
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    polish.controller = controller;
+    try {
+      var result = await ai.streamPolish(content, {
+        babyName: state.profile && state.profile.baby_name ? state.profile.baby_name : "",
+        signal: controller ? controller.signal : null,
+        onDelta: function (delta, full) {
+          if (reqId !== polish.requestId) return;
+          var textEl = $("polishText");
+          if (textEl) textEl.textContent = full;
+        }
+      });
+      if (reqId !== polish.requestId) return;
+      if (result.aborted) {
+        resetPolish();
+        return;
+      }
+      polish.streaming = false;
+      polish.done = true;
+      polish.text = result.text;
+      polish.controller = null;
+      if (textEl) textEl.textContent = result.text;
+      if (polishBtn) {
+        polishBtn.disabled = false;
+        polishBtn.textContent = "AI 润色";
+      }
+      if (acceptBtn) acceptBtn.disabled = false;
+    } catch (error) {
+      if (reqId !== polish.requestId) return;
+      polish.streaming = false;
+      polish.done = false;
+      polish.text = "";
+      polish.controller = null;
+      if (panel) panel.classList.add("hidden");
+      if (textEl) textEl.textContent = "";
+      if (polishBtn) {
+        polishBtn.disabled = false;
+        polishBtn.textContent = "AI 润色";
+      }
+      if (acceptBtn) acceptBtn.disabled = true;
+      notice($("editorNotice"), api.friendlyError(error, "AI 暂时没有回应，请稍后再试。"), "error");
+    }
+  }
+
+  function acceptPolish() {
+    if (!polish.done || polish.streaming || !polish.text) return;
+    var contentEl = $("entryContent");
+    if (contentEl) contentEl.value = polish.text;
+    resetPolish();
+    notice($("editorNotice"), "");
+    if (contentEl) contentEl.focus();
+  }
+
+  function rejectPolish() {
+    resetPolish();
+    notice($("editorNotice"), "");
   }
 
   /* ── 观片器：条目解析与委托打开 ─────────────────────────────── */
@@ -1390,6 +1503,15 @@
     var editorForm = $("editorForm");
     if (editorForm) editorForm.addEventListener("submit", submitEditor);
 
+    var entryContentInput = $("entryContent");
+    if (entryContentInput) {
+      entryContentInput.addEventListener("input", function () {
+        if (polish.streaming || polish.done) resetPolish();
+      });
+    }
+
+    UI.onOverlayClose("editorBackdrop", function () { resetPolish(); });
+
     /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut / #signOutTop 共用） */
     var saveProfileBtn = $("saveProfile");
     if (saveProfileBtn) saveProfileBtn.addEventListener("click", saveProfile);
@@ -1464,6 +1586,21 @@
         if (action === "gallery-more") {
           event.preventDefault();
           showMoreGallery();
+          return;
+        }
+        if (action === "ai-polish") {
+          event.preventDefault();
+          runPolish();
+          return;
+        }
+        if (action === "polish-accept") {
+          event.preventDefault();
+          acceptPolish();
+          return;
+        }
+        if (action === "polish-reject") {
+          event.preventDefault();
+          rejectPolish();
           return;
         }
       }

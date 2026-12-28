@@ -1,5 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ROOT = path.join(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 const ai = require("../js/ai.js");
 
 test("extractDelta reads string content and ignores reasoning_content", () => {
@@ -249,4 +253,46 @@ test("stream helpers surface api errors and missing api", async () => {
   await assert.rejects(() => ai.create({ api: failing }).streamPolish("草稿"), /network down/);
   const missing = ai.create({ api: null });
   await assert.rejects(() => missing.streamPolish("草稿"), /AI 功能未能加载，请刷新页面重试。/);
+});
+
+test("index.html wires ai.js, polish controls and keeps script order", () => {
+  const html = read("index.html");
+  assert.match(html, /<script src="js\/ai\.js\?v=[^"]+"><\/script>/);
+  assert.ok(html.indexOf("js/api.js") < html.indexOf("js/ai.js"));
+  assert.ok(html.indexOf("js/ai.js") < html.indexOf("js/app.js"));
+  ["entryPolish", "polishPanel", "polishText", "polishAccept", "polishReject"].forEach((id) => {
+    assert.ok(html.includes('id="' + id + '"'), id + " missing");
+  });
+  assert.match(html, /id="entryPolish"[^>]*data-action="ai-polish"/);
+  assert.match(html, /id="polishAccept"[^>]*data-action="polish-accept"[^>]*disabled/);
+  assert.match(html, /id="polishReject"[^>]*data-action="polish-reject"/);
+  assert.match(html, /id="polishPanel"[^>]*class="ai-result hidden"/);
+});
+
+test("app.js wires polish handlers, resets on editor close and input", () => {
+  const app = read("js/app.js");
+  assert.match(app, /FootprintsAi\.create\(\{\s*api:\s*api/);
+  assert.match(app, /action === "ai-polish"/);
+  assert.match(app, /action === "polish-accept"/);
+  assert.match(app, /action === "polish-reject"/);
+  assert.match(app, /UI\.onOverlayClose\("editorBackdrop"/);
+  assert.match(app, /reqId !== polish\.requestId/);
+  assert.match(app, /entryContentInput\.addEventListener\("input"/);
+  assert.match(app, /if \(polish\.streaming \|\| polish\.done\) resetPolish\(\);/);
+});
+
+test("all frontend scripts avoid innerHTML and write polish output as text", () => {
+  fs.readdirSync(path.join(ROOT, "js")).forEach((file) => {
+    assert.ok(!/innerHTML/.test(read("js/" + file)), "innerHTML in js/" + file);
+  });
+  const app = read("js/app.js");
+  assert.match(app, /\$\("polishText"\)[\s\S]{0,200}textContent\s*=/);
+});
+
+test("shell.css styles the polish panel and button row", () => {
+  const css = read("css/shell.css");
+  assert.match(css, /\.ai-result\s*\{/);
+  assert.match(css, /\.ai-result-text\s*\{[^}]*white-space:\s*pre-wrap/);
+  assert.match(css, /\.ai-polish-row\s*\{/);
+  assert.match(css, /\.ai-result-actions\s*\{/);
 });

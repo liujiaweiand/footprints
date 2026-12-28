@@ -779,6 +779,17 @@
         <div class="field">
           <label for="entryContent">内容</label>
           <textarea id="entryContent" placeholder="今天发生了什么？"></textarea>
+          <div class="ai-polish-row">
+            <button type="button" class="btn ghost ai-polish-btn" id="entryPolish" data-action="ai-polish">AI 润色</button>
+          </div>
+          <div id="polishPanel" class="ai-result hidden">
+            <p class="ai-result-label">AI 润色结果</p>
+            <p id="polishText" class="ai-result-text"></p>
+            <div class="ai-result-actions">
+              <button type="button" class="btn ghost" id="polishReject" data-action="polish-reject">放弃</button>
+              <button type="button" class="btn primary" id="polishAccept" data-action="polish-accept" disabled>采用</button>
+            </div>
+          </div>
         </div>
         <div class="field">
           <label for="entryTags">标签（用逗号分隔）</label>
@@ -914,6 +925,7 @@
   <script src="js/lib.js?v=20261228h"></script>
   <script src="js/demo.js?v=20261228h"></script>
   <script src="js/api.js?v=20261228h"></script>
+  <script src="js/ai.js?v=20261228h"></script>
   <script src="js/media.js?v=20261228h"></script>
   <script src="js/music.js?v=20261228h"></script>
   <script src="js/motion.js?v=20261228h"></script>
