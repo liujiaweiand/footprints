@@ -2103,7 +2103,11 @@ body.overlay-open {
     transition: none !important;
   }
 
-  .bgm-toggle[data-playing="true"] .bgm-icon {
+  .bgm-toggle[data-playing="true"] .bgm-icon,
+  .bgm-toggle::before,
+  .bgm-toggle::after,
+  .bgm-toggle .bgm-note,
+  .bgm-toggle .bgm-wave {
     animation: none !important;
   }
 
@@ -2161,6 +2165,7 @@ body.overlay-open {
   border-radius: 50%;
   background: rgba(255, 251, 245, .94);
   color: var(--plum);
+  overflow: visible;
   cursor: pointer;
   box-shadow: 0 4px 0 rgba(180, 160, 220, .34), 0 12px 24px rgba(90, 70, 140, .2);
   transition:
@@ -2181,6 +2186,17 @@ body.overlay-open {
   height: 22px;
 }
 
+.bgm-note {
+  transform-box: view-box;
+  transform-origin: 9.5px 19px;
+}
+
+.bgm-wave {
+  opacity: .78;
+  transform-box: view-box;
+  transform-origin: 15.5px 11.5px;
+}
+
 .bgm-icon-off {
   display: none;
 }
@@ -2197,6 +2213,17 @@ body.overlay-open {
   display: block;
 }
 
+.bgm-toggle::before,
+.bgm-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid rgba(224, 106, 168, .5);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
 body:has(#loginView:not(.hidden)) .bgm-toggle,
 body.login-open .bgm-toggle {
   top: calc(14px + env(safe-area-inset-top, 0px));
@@ -2206,13 +2233,57 @@ body.login-open .bgm-toggle {
 }
 
 .bgm-toggle[data-playing="true"] .bgm-icon {
-  animation: bgm-sway 2.6s ease-in-out infinite alternate;
-  transform-origin: 50% 70%;
+  animation: bgm-sway 2.72s ease-in-out infinite;
+  transform-origin: 50% 72%;
+}
+
+.bgm-toggle[data-playing="true"] .bgm-note {
+  animation: bgm-hop .907s ease-in-out infinite;
+}
+
+.bgm-toggle[data-playing="true"] .bgm-wave-1 {
+  animation: bgm-wave 1.814s ease-out infinite;
+  animation-delay: -.45s;
+}
+
+.bgm-toggle[data-playing="true"] .bgm-wave-2 {
+  animation: bgm-wave 1.814s ease-out infinite;
+  animation-delay: -1.35s;
+}
+
+.bgm-toggle[data-playing="true"]::before {
+  animation: bgm-ripple 2.72s ease-out infinite;
+}
+
+.bgm-toggle[data-playing="true"]::after {
+  animation: bgm-ripple 2.72s ease-out infinite;
+  animation-delay: 1.36s;
 }
 
 @keyframes bgm-sway {
-  from { transform: rotate(-5deg); }
-  to { transform: rotate(5deg); }
+  0%, 100% { transform: rotate(-6deg) translateX(-.3px); }
+  50% { transform: rotate(6deg) translateX(.3px); }
+}
+
+@keyframes bgm-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  15% { transform: translateY(-2.4px) scale(1.02, 1.06); }
+  32% { transform: translateY(-2.8px) scale(1, 1.01); }
+  52% { transform: translateY(-1.2px) scale(1, 1.02); }
+  68% { transform: translateY(.4px) scale(1.04, .94); }
+  82% { transform: translateY(0) scale(.99, 1.01); }
+}
+
+@keyframes bgm-wave {
+  0% { opacity: 0; transform: scale(.55); }
+  28% { opacity: .95; }
+  70% { opacity: .35; }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+
+@keyframes bgm-ripple {
+  0% { opacity: .55; transform: scale(.98); }
+  65%, 100% { opacity: 0; transform: scale(1.38); }
 }
 
 .bgm-toggle:active {

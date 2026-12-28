@@ -562,7 +562,13 @@ test("index.html wires bgm toggle, music icons, script order and app boot init",
   assert.match(button[0], /aria-label="关闭背景音乐"/);
   assert.match(button[0], /aria-pressed="true"/);
   assert.match(button[0], /\bhidden\b/);
-  assert.ok(html.includes("js/music.js?v=20261228h"));
+  const buttonHtml = html.match(/<button[^>]*id="bgmToggle"[\s\S]*?<\/button>/);
+  assert.ok(buttonHtml, "bgmToggle full markup missing");
+  assert.match(buttonHtml[0], /class="bgm-icon bgm-icon-on"/);
+  assert.match(buttonHtml[0], /class="bgm-note"/);
+  assert.match(buttonHtml[0], /class="bgm-wave bgm-wave-1"/);
+  assert.match(buttonHtml[0], /class="bgm-wave bgm-wave-2"/);
+  assert.ok(html.includes("js/music.js?v=20261228i"));
   assert.ok(html.indexOf("js/music.js") < html.indexOf("js/app.js"));
   assert.match(app, /window\.FootprintsMusic[\s\S]{0,80}\.init\(\)/);
   assert.match(app, /function boot\(\) \{\s*if \(window\.FootprintsMusic/);
@@ -580,7 +586,16 @@ test("shell.css styles a 46px safe-area bgm toggle with hover/reduced-motion gua
   assert.match(app, /document\.body\.classList\.add\("login-open"\)/);
   assert.match(app, /document\.body\.classList\.remove\("login-open"\)/);
   assert.match(css, /@media\s*\(hover:\s*hover\)\s*\{\s*\.bgm-toggle:hover\s*\{/);
-  assert.match(css, /\.bgm-toggle\[data-playing="true"\]\s*\.bgm-icon\s*\{[^}]*animation:/s);
+  assert.match(css, /\.bgm-toggle\[data-playing="true"\]\s*\.bgm-icon\s*\{[^}]*animation:\s*bgm-sway/s);
+  assert.match(css, /\.bgm-toggle\[data-playing="true"\]\s*\.bgm-note\s*\{[^}]*animation:\s*bgm-hop/s);
+  assert.match(css, /\.bgm-toggle\[data-playing="true"\]\s*\.bgm-wave-1\s*\{[^}]*animation:\s*bgm-wave/s);
+  assert.match(css, /\.bgm-toggle\[data-playing="true"\]\s*\.bgm-wave-2\s*\{[^}]*animation:\s*bgm-wave/s);
+  assert.match(css, /\.bgm-toggle\[data-playing="true"\]::before\s*\{[^}]*animation:\s*bgm-ripple/s);
+  assert.match(css, /\.bgm-toggle\[data-playing="true"\]::after\s*\{[^}]*animation:\s*bgm-ripple/s);
+  assert.match(css, /@keyframes\s+bgm-hop\b/);
+  assert.match(css, /@keyframes\s+bgm-wave\b/);
+  assert.match(css, /@keyframes\s+bgm-ripple\b/);
+  assert.match(css, /\.bgm-toggle::before,\s*\.bgm-toggle::after,\s*\.bgm-toggle \.bgm-note,\s*\.bgm-toggle \.bgm-wave\s*\{[^}]*animation:\s*none\s*!important/s);
   assert.match(css, /\.bgm-toggle:hover,\s*\.bgm-toggle:active\s*\{[^}]*transform:\s*none\s*!important/s);
 });
 
