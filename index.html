@@ -171,6 +171,13 @@
     <symbol id="ico-next" viewBox="0 0 24 24">
       <path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
     </symbol>
+    <symbol id="ico-zoom" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10.5" cy="10.5" r="5.8" />
+        <path d="M15 15l4.6 4.6" />
+        <path d="M10.5 8v5M8 10.5h5" />
+      </g>
+    </symbol>
 
 
     <!-- 首页空态样片插画（方形成片：小熊玩伴 / 晴天太阳 / 雨后彩虹） -->
@@ -803,6 +810,9 @@
       <button type="button" id="lbNext" class="lb-round lb-nav lb-next" aria-label="下一张">
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-next"></use></svg>
       </button>
+      <button type="button" id="lbZoomOpen" class="lb-round lb-zoom-open" aria-label="放大查看" title="放大查看">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-zoom"></use></svg>
+      </button>
 
       <figure id="lbFrame" class="lb-frame">
         <img id="lbImg" class="lb-img" alt="" draggable="false" />
@@ -815,6 +825,20 @@
         <p id="lbBody" class="lb-body hidden"></p>
         <div id="lbTags" class="lb-tags hidden"></div>
       </div>
+    </div>
+
+    <!-- 放大查看层：盖在舞台上方；点空白不关闭，Esc / 右上角按钮返回观片器 -->
+    <div id="lbZoom" class="lb-zoom" role="group" aria-label="放大查看照片" aria-hidden="true">
+      <div id="lbZoomStage" class="lb-zoom-stage">
+        <div id="lbZoomCanvas" class="lb-zoom-canvas">
+          <div id="lbZoomSpinner" class="lb-zoom-spinner" aria-hidden="true"></div>
+          <img id="lbZoomImg" class="lb-zoom-img" alt="" draggable="false" />
+        </div>
+      </div>
+      <button type="button" id="lbZoomClose" class="lb-round lb-zoom-close" aria-label="退出放大" title="退出放大">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+      <p id="lbZoomHint" class="lb-zoom-hint">滚轮 / 双指缩放 · 拖动平移 · 双击切换</p>
     </div>
   </div>
 

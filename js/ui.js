@@ -11,6 +11,8 @@
    - showDragOverlay(on)：全页拖拽遮罩 #dragOverlay 显隐（不属于浮层栈）。
    - initLightbox({ getThumbUrl, getFullUrl }) / openLightbox(items, startIndex)：
      观片器；#lightbox 复用浮层栈（滚动锁 / 焦点 / Esc / 关闭按钮）。
+     点击空白处不退出；点击照片或放大按钮打开 #lbZoom 放大查看层
+     （滚轮 / 双指缩放、拖动平移、双击切换，Esc 先退出放大再退出观片器）。
    ═══════════════════════════════════════════════════════════════ */
 (function (root) {
   "use strict";
@@ -204,6 +206,10 @@
     var key = event.key;
     if (key === "Escape" || key === "Esc" || event.keyCode === 27) {
       if (isOverlayLocked(top)) return;
+      if (top.id === "lightbox" && lbCloseZoom()) {
+        if (typeof event.preventDefault === "function") event.preventDefault();
+        return;
+      }
       if (typeof event.preventDefault === "function") event.preventDefault();
       closeOverlay(top);
       return;
@@ -283,10 +289,19 @@
      - 预取相邻两张原图；#lbCount 为「(index+1) / 总数」。
      - ←/→ 循环切图（焦点在输入控件时不拦截）；在 #lbFrame 上
        pointerdown/pointerup 水平位移 > 40px 切图；#lbPrev/#lbNext 循环切图。
-     - 关闭（#lbClose / 遮罩 / Esc）由 initOverlays 走 closeOverlay，
+     - 轻点照片（位移不超过 10px）或点 #lbZoomOpen 打开 #lbZoom 放大查看层；
+       放大层内支持滚轮 / 双指缩放、拖动平移、双击切换，Esc 先退出放大。
+     - 关闭（#lbClose / Esc）由 initOverlays 走 closeOverlay，
        经 onLightboxClosed 复位状态并清空说明卡文本。 */
   var LB_SWIPE_MIN = 40;
   var LB_SWIPE_GUARD_MS = 400;
+  var LB_TAP_SLOP = 10;
+  var LB_TAP_MAX_MS = 350;
+  var LB_DOUBLE_TAP_MS = 350;
+  var LB_DOUBLE_TAP_DIST = 40;
+  var LB_ZOOM_MIN = 1;
+  var LB_ZOOM_MAX = 4;
+  var LB_ZOOM_DOUBLE = 2.5;
 
   var lb = {
     bound: false,
@@ -305,6 +320,21 @@
     swipeGuardTimer: null,
     backdropSlot: -1,
     backdropRequest: 0,
+  };
+
+  var lbZoomState = {
+    open: false,
+    token: 0,
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    fitW: 0,
+    fitH: 0,
+    pointers: {},
+    pinch: null,
+    pan: null,
+    lastTap: null,
+    restoreFocus: null
   };
 
   function lbById(id) {
@@ -602,7 +632,7 @@
   }
 
   function lbOnKeydown(event) {
-    if (!lb.isOpen || !lbIsTopmost()) return;
+    if (!lb.isOpen || !lbIsTopmost() || lbZoomState.open) return;
     var key = event.key;
     if (key !== "ArrowLeft" && key !== "ArrowRight") return;
     var doc = getDoc();
@@ -616,7 +646,7 @@
     if (!doc) return;
     var start = null;
     frame.addEventListener("pointerdown", function (event) {
-      if (!lb.isOpen) return;
+      if (!lb.isOpen || lbZoomState.open) return;
       if (event.pointerType === "mouse" && typeof event.button === "number" && event.button !== 0) return;
       start = {
         id: event.pointerId,
@@ -638,10 +668,13 @@
           frame.releasePointerCapture(pointerId);
         }
       } catch (error) { /* 忽略 */ }
-      if (!lb.isOpen) return;
-      if (Math.abs(dx) <= LB_SWIPE_MIN || Math.abs(dx) <= Math.abs(dy)) return;
-      lbArmSwipeGuard();
-      lbStep(dx < 0 ? 1 : -1);
+      if (!lb.isOpen || lbZoomState.open) return;
+      if (lb.items.length >= 2 && Math.abs(dx) > LB_SWIPE_MIN && Math.abs(dx) > Math.abs(dy)) {
+        lbArmSwipeGuard();
+        lbStep(dx < 0 ? 1 : -1);
+        return;
+      }
+      if (Math.abs(dx) <= LB_TAP_SLOP && Math.abs(dy) <= LB_TAP_SLOP) lbOpenZoom();
     });
     doc.addEventListener("pointercancel", function (event) {
       if (!start) return;
@@ -650,9 +683,473 @@
     });
   }
 
+  /* ── 观片器放大查看层（#lbZoom）────────────────────────────────
+     #lbZoom 是 #lightbox 内的独立覆盖层（不进入浮层栈）：盖住书页 / 相框，
+     退出后原观片器状态不变。支持滚轮 / 双指缩放（围绕指针焦点，1×–4×）、
+     放大后单指拖动平移（限制在图片边缘内）、双击 / 双点切换 2.5× 与还原；
+     点空白不关闭，Esc 先退出放大再退出观片器。 */
+  function lbZoomEls() {
+    return {
+      layer: lbById("lbZoom"),
+      stage: lbById("lbZoomStage"),
+      canvas: lbById("lbZoomCanvas"),
+      img: lbById("lbZoomImg"),
+      spinner: lbById("lbZoomSpinner"),
+      close: lbById("lbZoomClose"),
+      opener: lbById("lbZoomOpen")
+    };
+  }
+
+  function lbViewerStage() {
+    var overlay = resolveOverlay("lightbox");
+    return overlay && typeof overlay.querySelector === "function" ? overlay.querySelector(".lb-stage") : null;
+  }
+
+  function lbRound(n) {
+    return Math.round(n * 1000) / 1000;
+  }
+
+  function lbCurrentPhotoSrc() {
+    var state = lb.book;
+    var bookImg = state && state.alive ? lbCurrentBookTarget() : null;
+    var img = bookImg || lb.img || lbById("lbImg");
+    if (!img) return "";
+    if (img.currentSrc) return String(img.currentSrc);
+    if (typeof img.getAttribute === "function") {
+      var attr = img.getAttribute("src");
+      if (attr) return String(attr);
+    }
+    return img.src ? String(img.src) : "";
+  }
+
+  function lbZoomCenterPoint(clientX, clientY) {
+    var els = lbZoomEls();
+    var box = els.canvas || els.stage;
+    var rect = box && typeof box.getBoundingClientRect === "function" ? box.getBoundingClientRect() : null;
+    if (!rect) return { x: clientX, y: clientY };
+    return {
+      x: clientX - (rect.left + rect.width / 2),
+      y: clientY - (rect.top + rect.height / 2)
+    };
+  }
+
+  /* 按原图宽高比把 #lbZoomImg 铺到画布能容纳的最大尺寸（允许放大铺满），
+     布局盒即真实图片矩形，平移边界与变换都以它为准 */
+  function lbZoomSyncFit() {
+    var els = lbZoomEls();
+    var img = els.img;
+    var canvas = els.canvas;
+    if (!img || !canvas) return false;
+    var nw = Number(img.naturalWidth) || 0;
+    var nh = Number(img.naturalHeight) || 0;
+    var cw = Number(canvas.clientWidth) || 0;
+    var ch = Number(canvas.clientHeight) || 0;
+    if (!nw || !nh || !cw || !ch) return false;
+    var ratio = Math.min(cw / nw, ch / nh);
+    var w = nw * ratio;
+    var h = nh * ratio;
+    if (img.style) {
+      img.style.width = lbRound(w) + "px";
+      img.style.height = lbRound(h) + "px";
+    }
+    lbZoomState.fitW = w;
+    lbZoomState.fitH = h;
+    return true;
+  }
+
+  function lbZoomClampView(scale, tx, ty) {
+    var s = Number(scale);
+    if (!isFinite(s)) s = LB_ZOOM_MIN;
+    s = Math.max(LB_ZOOM_MIN, Math.min(LB_ZOOM_MAX, s));
+    if (s <= 1.001) return { scale: 1, tx: 0, ty: 0 };
+    var els = lbZoomEls();
+    var canvas = els.canvas;
+    var img = els.img;
+    var vw = canvas ? Number(canvas.clientWidth) || 0 : 0;
+    var vh = canvas ? Number(canvas.clientHeight) || 0 : 0;
+    var w = lbZoomState.fitW || (img ? Number(img.offsetWidth) || 0 : 0);
+    var h = lbZoomState.fitH || (img ? Number(img.offsetHeight) || 0 : 0);
+    var maxX = w && vw ? Math.max(0, (w * s - vw) / 2) : 0;
+    var maxY = h && vh ? Math.max(0, (h * s - vh) / 2) : 0;
+    var x = Number(tx);
+    var y = Number(ty);
+    if (!isFinite(x)) x = 0;
+    if (!isFinite(y)) y = 0;
+    x = Math.max(-maxX, Math.min(maxX, x));
+    y = Math.max(-maxY, Math.min(maxY, y));
+    return { scale: s, tx: x, ty: y };
+  }
+
+  function lbZoomSetView(scale, tx, ty) {
+    var view = lbZoomClampView(scale, tx, ty);
+    lbZoomState.scale = view.scale;
+    lbZoomState.tx = view.tx;
+    lbZoomState.ty = view.ty;
+    var els = lbZoomEls();
+    if (els.img && els.img.style) {
+      if (view.scale === 1) {
+        els.img.style.transform = "";
+      } else {
+        els.img.style.transform = "translate3d(" + lbRound(view.tx) + "px, " + lbRound(view.ty) + "px, 0) scale(" + lbRound(view.scale) + ")";
+      }
+    }
+    if (els.stage && els.stage.classList) {
+      els.stage.classList.toggle("is-zoomed", view.scale > 1.01);
+    }
+    return view;
+  }
+
+  function lbZoomToggleAt(clientX, clientY) {
+    if (!lbZoomState.open) return;
+    if (lbZoomState.scale > 1.05) {
+      lbZoomSetView(1, 0, 0);
+      return;
+    }
+    var p = lbZoomCenterPoint(clientX, clientY);
+    var k = LB_ZOOM_DOUBLE / lbZoomState.scale;
+    lbZoomSetView(LB_ZOOM_DOUBLE, p.x - k * (p.x - lbZoomState.tx), p.y - k * (p.y - lbZoomState.ty));
+  }
+
+  function lbZoomImageReady(token) {
+    if (token !== lbZoomState.token || !lbZoomState.open || !lb.isOpen) return;
+    var els = lbZoomEls();
+    if (!els.img) return;
+    els.img.classList.add("is-ready");
+    if (els.spinner) els.spinner.classList.add("hidden");
+    lbZoomSyncFit();
+    lbZoomSetView(lbZoomState.scale, lbZoomState.tx, lbZoomState.ty);
+  }
+
+  function lbZoomOnImageLoad() {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    lbZoomImageReady(lbZoomState.token);
+  }
+
+  function lbZoomOnImageError() {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    var els = lbZoomEls();
+    if (els.spinner) els.spinner.classList.add("hidden");
+  }
+
+  function lbOpenZoom() {
+    if (!lb.isOpen || lbZoomState.open || !lb.items.length) return false;
+    var els = lbZoomEls();
+    if (!els.layer || !els.stage || !els.img) return false;
+    var item = lb.items[lb.index] || {};
+    var record = item.record || {};
+    var currentSrc = lbCurrentPhotoSrc();
+    if (!item.mediaId && !currentSrc) return false;
+    var doc = getDoc();
+    var token = (lbZoomState.token += 1);
+    lbZoomState.open = true;
+    lbZoomState.scale = 1;
+    lbZoomState.tx = 0;
+    lbZoomState.ty = 0;
+    lbZoomState.fitW = 0;
+    lbZoomState.fitH = 0;
+    lbZoomState.pointers = {};
+    lbZoomState.pinch = null;
+    lbZoomState.pan = null;
+    lbZoomState.lastTap = null;
+    lbZoomState.restoreFocus = doc && doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : (els.opener || null);
+
+    els.img.alt = item.title || record.title || "成长照片";
+    els.img.classList.remove("is-ready");
+    els.img.removeAttribute("src");
+    if (els.img.style) {
+      els.img.style.width = "";
+      els.img.style.height = "";
+      els.img.style.transform = "";
+    }
+    if (els.stage.classList) els.stage.classList.remove("is-zoomed", "is-dragging");
+    if (els.spinner) els.spinner.classList.remove("hidden");
+    els.layer.classList.add("is-open");
+    els.layer.setAttribute("aria-hidden", "false");
+    var viewerStage = lbViewerStage();
+    if (viewerStage) {
+      if (typeof viewerStage.setAttribute === "function") {
+        viewerStage.setAttribute("inert", "");
+        viewerStage.setAttribute("aria-hidden", "true");
+      }
+    }
+    if (els.close) focusNode(els.close);
+
+    if (currentSrc) {
+      els.img.src = currentSrc;
+      if (els.img.complete && els.img.naturalWidth > 0) lbZoomImageReady(token);
+    }
+    var mediaId = item.mediaId ? String(item.mediaId) : "";
+    if (mediaId && typeof lb.getFullUrl === "function") {
+      Promise.resolve().then(function () { return lb.getFullUrl(mediaId); }).then(function (url) {
+        if (token !== lbZoomState.token || !lbZoomState.open || !lb.isOpen) return;
+        if (!url) {
+          if (!els.img.getAttribute("src") && els.spinner) els.spinner.classList.add("hidden");
+          return;
+        }
+        var current = els.img.getAttribute("src") || "";
+        if (current !== url) els.img.src = url;
+        if (els.img.complete && els.img.naturalWidth > 0) lbZoomImageReady(token);
+      }).catch(function () {
+        if (token !== lbZoomState.token || !lbZoomState.open) return;
+        if (!els.img.getAttribute("src") && els.spinner) els.spinner.classList.add("hidden");
+      });
+    }
+    return true;
+  }
+
+  function lbCloseZoom() {
+    if (!lbZoomState.open) return false;
+    lbZoomState.open = false;
+    lbZoomState.token += 1;
+    lbZoomState.scale = 1;
+    lbZoomState.tx = 0;
+    lbZoomState.ty = 0;
+    lbZoomState.fitW = 0;
+    lbZoomState.fitH = 0;
+    lbZoomState.pointers = {};
+    lbZoomState.pinch = null;
+    lbZoomState.pan = null;
+    lbZoomState.lastTap = null;
+    var els = lbZoomEls();
+    if (els.layer) {
+      els.layer.classList.remove("is-open");
+      els.layer.setAttribute("aria-hidden", "true");
+    }
+    if (els.img) {
+      els.img.classList.remove("is-ready");
+      els.img.removeAttribute("src");
+      els.img.alt = "";
+      if (els.img.style) {
+        els.img.style.width = "";
+        els.img.style.height = "";
+        els.img.style.transform = "";
+      }
+    }
+    if (els.spinner) els.spinner.classList.add("hidden");
+    if (els.stage && els.stage.classList) els.stage.classList.remove("is-zoomed", "is-dragging");
+    var viewerStage = lbViewerStage();
+    if (viewerStage && typeof viewerStage.removeAttribute === "function") {
+      viewerStage.removeAttribute("inert");
+      viewerStage.removeAttribute("aria-hidden");
+    }
+    var restore = lbZoomState.restoreFocus;
+    lbZoomState.restoreFocus = null;
+    if (lb.isOpen) {
+      if (els.opener) focusNode(els.opener);
+      else if (restore && restore.nodeType === 1) focusNode(restore);
+    }
+    return true;
+  }
+
+  function lbZoomPointerId(event) {
+    return event && event.pointerId != null ? event.pointerId : 1;
+  }
+
+  function lbZoomStartPinch(ids) {
+    var p1 = lbZoomState.pointers[ids[0]];
+    var p2 = lbZoomState.pointers[ids[1]];
+    if (!p1 || !p2) return;
+    var c1 = lbZoomCenterPoint(p1.x, p1.y);
+    var c2 = lbZoomCenterPoint(p2.x, p2.y);
+    var dx = p2.x - p1.x;
+    var dy = p2.y - p1.y;
+    var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    lbZoomState.pinch = {
+      startDist: dist,
+      startScale: lbZoomState.scale,
+      startTx: lbZoomState.tx,
+      startTy: lbZoomState.ty,
+      midX: (c1.x + c2.x) / 2,
+      midY: (c1.y + c2.y) / 2
+    };
+  }
+
+  function lbZoomPointerDown(event) {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    if (event.pointerType === "mouse" && typeof event.button === "number" && event.button !== 0) return;
+    if (typeof event.preventDefault === "function") {
+      try { event.preventDefault(); } catch (error) { /* 忽略 */ }
+    }
+    var id = lbZoomPointerId(event);
+    var x = Number(event.clientX) || 0;
+    var y = Number(event.clientY) || 0;
+    lbZoomState.pointers[id] = { x: x, y: y, sx: x, sy: y, startTime: Date.now(), moved: false };
+    var stage = lbZoomEls().stage;
+    if (stage && typeof stage.setPointerCapture === "function") {
+      try { stage.setPointerCapture(id); } catch (error) { /* 合成事件无活动指针 */ }
+    }
+    var ids = Object.keys(lbZoomState.pointers);
+    if (ids.length === 2) {
+      lbZoomState.pan = null;
+      lbZoomState.lastTap = null;
+      lbZoomStartPinch(ids);
+    } else if (ids.length === 1) {
+      lbZoomState.pinch = null;
+      lbZoomState.pan = {
+        id: id,
+        startX: x,
+        startY: y,
+        startTx: lbZoomState.tx,
+        startTy: lbZoomState.ty
+      };
+    } else if (ids.length > 2) {
+      lbZoomState.pinch = null;
+      lbZoomState.pan = null;
+    }
+  }
+
+  function lbZoomPointerMove(event) {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    var id = lbZoomPointerId(event);
+    var p = lbZoomState.pointers[id];
+    if (!p) return;
+    var x = Number(event.clientX) || 0;
+    var y = Number(event.clientY) || 0;
+    p.x = x;
+    p.y = y;
+    if (Math.abs(x - p.sx) > LB_TAP_SLOP || Math.abs(y - p.sy) > LB_TAP_SLOP) p.moved = true;
+    var ids = Object.keys(lbZoomState.pointers);
+    if (ids.length >= 2) {
+      if (!lbZoomState.pinch) lbZoomStartPinch(ids);
+      var pinch = lbZoomState.pinch;
+      if (!pinch) return;
+      var p1 = lbZoomState.pointers[ids[0]];
+      var p2 = lbZoomState.pointers[ids[1]];
+      if (!p1 || !p2) return;
+      var dx = p2.x - p1.x;
+      var dy = p2.y - p1.y;
+      var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      var next = Math.max(LB_ZOOM_MIN, Math.min(LB_ZOOM_MAX, pinch.startScale * (dist / pinch.startDist)));
+      var mid = lbZoomCenterPoint((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+      var k = next / pinch.startScale;
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      lbZoomSetView(next, mid.x - k * (pinch.midX - pinch.startTx), mid.y - k * (pinch.midY - pinch.startTy));
+      return;
+    }
+    var pan = lbZoomState.pan;
+    if (!pan || pan.id !== id || lbZoomState.scale <= 1.001) return;
+    if (p.moved) {
+      var stage = lbZoomEls().stage;
+      if (stage && stage.classList) stage.classList.add("is-dragging");
+    }
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    lbZoomSetView(lbZoomState.scale, pan.startTx + (x - pan.startX), pan.startTy + (y - pan.startY));
+  }
+
+  function lbZoomReleasePointer(id, event, allowTap) {
+    var pointers = lbZoomState.pointers;
+    var p = pointers[id];
+    if (!p) return;
+    var x = event && typeof event.clientX === "number" ? event.clientX : p.x;
+    var y = event && typeof event.clientY === "number" ? event.clientY : p.y;
+    if (Math.abs(x - p.sx) > LB_TAP_SLOP || Math.abs(y - p.sy) > LB_TAP_SLOP) p.moved = true;
+    p.x = x;
+    p.y = y;
+    var hadMultiple = Object.keys(pointers).length >= 2;
+    delete pointers[id];
+    var idsAfter = Object.keys(pointers);
+    if (idsAfter.length === 1) {
+      var remain = pointers[idsAfter[0]];
+      remain.moved = true;
+      lbZoomState.pinch = null;
+      lbZoomState.pan = {
+        id: idsAfter[0],
+        startX: remain.x,
+        startY: remain.y,
+        startTx: lbZoomState.tx,
+        startTy: lbZoomState.ty
+      };
+      lbZoomState.lastTap = null;
+      return;
+    }
+    if (idsAfter.length > 1) {
+      lbZoomState.pinch = null;
+      lbZoomState.pan = null;
+      return;
+    }
+    lbZoomState.pinch = null;
+    lbZoomState.pan = null;
+    var stage = lbZoomEls().stage;
+    if (stage && stage.classList) stage.classList.remove("is-dragging");
+    if (!allowTap || hadMultiple || p.moved) return;
+    var now = Date.now();
+    if (now - p.startTime > LB_TAP_MAX_MS) return;
+    var last = lbZoomState.lastTap;
+    if (last && now - last.time <= LB_DOUBLE_TAP_MS) {
+      var ddx = x - last.x;
+      var ddy = y - last.y;
+      if (ddx * ddx + ddy * ddy <= LB_DOUBLE_TAP_DIST * LB_DOUBLE_TAP_DIST) {
+        lbZoomState.lastTap = null;
+        lbZoomToggleAt(x, y);
+        return;
+      }
+    }
+    lbZoomState.lastTap = { time: now, x: x, y: y };
+  }
+
+  function lbZoomOnPointerUp(event) {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    lbZoomReleasePointer(lbZoomPointerId(event), event, true);
+  }
+
+  function lbZoomOnPointerCancel(event) {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    lbZoomReleasePointer(lbZoomPointerId(event), event, false);
+  }
+
+  function lbZoomWheel(event) {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    var delta = Number(event.deltaY) || 0;
+    if (!delta) return;
+    var step = Math.max(-300, Math.min(300, delta));
+    var factor = Math.exp(-step * 0.0015);
+    var next = Math.max(LB_ZOOM_MIN, Math.min(LB_ZOOM_MAX, lbZoomState.scale * factor));
+    if (Math.abs(next - lbZoomState.scale) < 0.0005) return;
+    var p = lbZoomCenterPoint(Number(event.clientX) || 0, Number(event.clientY) || 0);
+    var k = next / lbZoomState.scale;
+    lbZoomState.lastTap = null;
+    lbZoomSetView(next, p.x - k * (p.x - lbZoomState.tx), p.y - k * (p.y - lbZoomState.ty));
+  }
+
+  function lbZoomOnResize() {
+    if (!lbZoomState.open || !lb.isOpen) return;
+    lbZoomSyncFit();
+    lbZoomSetView(lbZoomState.scale, lbZoomState.tx, lbZoomState.ty);
+  }
+
+  function lbBindZoom(doc) {
+    var els = lbZoomEls();
+    if (els.opener) {
+      els.opener.addEventListener("click", function (event) {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        lbOpenZoom();
+      });
+    }
+    if (els.close) {
+      els.close.addEventListener("click", function (event) {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        lbCloseZoom();
+      });
+    }
+    if (els.stage) {
+      els.stage.addEventListener("pointerdown", lbZoomPointerDown);
+      els.stage.addEventListener("wheel", lbZoomWheel, { passive: false });
+    }
+    if (els.img) {
+      els.img.addEventListener("load", lbZoomOnImageLoad);
+      els.img.addEventListener("error", lbZoomOnImageError);
+    }
+    doc.addEventListener("pointermove", lbZoomPointerMove);
+    doc.addEventListener("pointerup", lbZoomOnPointerUp);
+    doc.addEventListener("pointercancel", lbZoomOnPointerCancel);
+    if (typeof root.addEventListener === "function") root.addEventListener("resize", lbZoomOnResize);
+  }
+
   function onLightboxClosed(overlay) {
     if (!overlay || overlay.id !== "lightbox") return;
     lb.isOpen = false;
+    lbCloseZoom();
     lb.token += 1;
     lb.items = [];
     lb.index = 0;
