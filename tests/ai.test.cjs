@@ -137,3 +137,116 @@ test("parseStory separates a short title line and keeps raw stream partials", ()
     body: "<script>alert(1)</script>",
   });
 });
+
+function fakeApi(chunks, behavior) {
+  const calls = [];
+  return {
+    calls,
+    streamChat(messages, options) {
+      calls.push({ messages, options });
+      return (async function* () {
+        for (const chunk of chunks) {
+          if (behavior && behavior.onChunk) behavior.onChunk(chunk);
+          yield chunk;
+        }
+      })();
+    },
+  };
+}
+const textChunk = (content) => ({ choices: [{ delta: { content } }] });
+const reasoningChunk = { choices: [{ delta: { content: "", reasoning_content: "内心独白" } }] };
+
+test("create.streamPolish accumulates content deltas and passes model/kind/signal", async () => {
+  const api = fakeApi([reasoningChunk, textChunk("今天"), textChunk("团团")]);
+  const aiStream = ai.create({ api });
+  const deltas = [];
+  const signal = { aborted: false };
+  const result = await aiStream.streamPolish("草稿", {
+    babyName: "团团",
+    signal,
+    onDelta: (delta, full) => deltas.push([delta, full]),
+  });
+  assert.equal(aiStream.model, "deepseek-v4.1-flash");
+  assert.deepEqual(result, { text: "今天团团", aborted: false });
+  assert.deepEqual(deltas, [["今天", "今天"], ["团团", "今天团团"]]);
+  assert.equal(api.calls.length, 1);
+  assert.equal(api.calls[0].options.model, "deepseek-v4.1-flash");
+  assert.equal(api.calls[0].options.kind, "polish");
+  assert.equal(api.calls[0].options.signal, signal);
+  assert.equal(api.calls[0].messages[1].content, "草稿");
+  assert.match(api.calls[0].messages[0].content, /宝宝小名：团团/);
+});
+
+test("streamPolish rejects empty output and tolerates onDelta errors", async () => {
+  const empty = ai.create({ api: fakeApi([reasoningChunk]) });
+  await assert.rejects(() => empty.streamPolish("草稿"), /AI 暂时没有回应，请稍后再试。/);
+  const noisy = ai.create({ api: fakeApi([textChunk("  "), textChunk("好")]) });
+  const result = await noisy.streamPolish("草稿", { onDelta() { throw new Error("ui boom"); } });
+  assert.deepEqual(result, { text: "好", aborted: false });
+});
+
+test("streamStory returns parsed title/body and passes material + previousTitle", async () => {
+  const api = fakeApi([reasoningChunk, textChunk("月亮船上的小脚印\n\n"), textChunk("从前有颗星")]);
+  const aiStream = ai.create({ api, lib: { monthAge: () => "第 35 个月" } });
+  const raws = [];
+  const result = await aiStream.streamStory(
+    {
+      records: [{ kind: "diary", title: "小帽子", content: "戴上红帽子", happened_on: "2026-12-20" }],
+      profile: { baby_name: "团团", birth_date: "2024-01-01" },
+      today: "2026-12-28",
+      previousTitle: "云朵邮差",
+    },
+    { onDelta: (delta, raw) => raws.push(raw) }
+  );
+  assert.deepEqual(result, {
+    raw: "月亮船上的小脚印\n\n从前有颗星",
+    title: "月亮船上的小脚印",
+    body: "从前有颗星",
+    aborted: false,
+  });
+  assert.deepEqual(raws, ["月亮船上的小脚印\n\n", "月亮船上的小脚印\n\n从前有颗星"]);
+  assert.equal(api.calls[0].options.kind, "story");
+  assert.match(api.calls[0].messages[0].content, /上一个故事标题是《云朵邮差》/);
+  assert.match(api.calls[0].messages[1].content, /宝宝小名：团团/);
+  assert.match(api.calls[0].messages[1].content, /- 2026-12-20 小帽子：戴上红帽子/);
+  assert.match(api.calls[0].messages[1].content, /月龄：第 35 个月/);
+});
+
+test("streamStory falls back to the default title when no title line is present", async () => {
+  const api = fakeApi([textChunk("从前有一只小熊，住在云朵里。")]);
+  const result = await ai.create({ api }).streamStory({ records: [], profile: null, today: "2026-12-28" });
+  assert.equal(result.title, ai.DEFAULT_STORY_TITLE);
+  assert.equal(result.body, "从前有一只小熊，住在云朵里。");
+  assert.match(api.calls[0].messages[1].content, /最近还没有记录/);
+});
+
+test("stream helpers honor pre-aborted and mid-stream abort without throwing", async () => {
+  const api = fakeApi([textChunk("不该出现")]);
+  const pre = await ai.create({ api }).streamPolish("草稿", { signal: { aborted: true } });
+  assert.deepEqual(pre, { text: "", aborted: true });
+  assert.equal(api.calls.length, 0);
+
+  const controller = { aborted: false };
+  let seen = 0;
+  const midApi = fakeApi([textChunk("第一段"), textChunk("第二段")], {
+    onChunk: () => { seen += 1; if (seen === 2) controller.aborted = true; },
+  });
+  const mid = await ai.create({ api: midApi }).streamPolish("草稿", { signal: controller });
+  assert.equal(mid.aborted, true);
+  assert.equal(mid.text, "第一段");
+
+  const abortApi = {
+    streamChat() {
+      throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    },
+  };
+  const aborted = await ai.create({ api: abortApi }).streamStory({ records: [], profile: null, today: "2026-12-28" });
+  assert.equal(aborted.aborted, true);
+});
+
+test("stream helpers surface api errors and missing api", async () => {
+  const failing = { streamChat: async function* () { throw new Error("network down"); } };
+  await assert.rejects(() => ai.create({ api: failing }).streamPolish("草稿"), /network down/);
+  const missing = ai.create({ api: null });
+  await assert.rejects(() => missing.streamPolish("草稿"), /AI 功能未能加载，请刷新页面重试。/);
+});

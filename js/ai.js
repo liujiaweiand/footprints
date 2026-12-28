@@ -120,6 +120,71 @@
     return { title: "", body: text };
   }
 
+  function create(options) {
+    var opts = options || {};
+    var api = opts.api;
+    var lib = opts.lib || (typeof globalThis !== "undefined" ? globalThis.FootprintsLib : null);
+
+    async function consume(messages, streamOpts) {
+      var o = streamOpts || {};
+      var signal = o.signal || null;
+      var onDelta = typeof o.onDelta === "function" ? o.onDelta : null;
+      var acc = "";
+      if (!api || typeof api.streamChat !== "function") {
+        throw new Error("AI 功能未能加载，请刷新页面重试。");
+      }
+      if (signal && signal.aborted) return { text: acc, aborted: true };
+      try {
+        var stream = api.streamChat(messages, { model: AI_MODEL, kind: o.kind, signal: signal });
+        var iterator = stream[Symbol.asyncIterator]();
+        while (true) {
+          var step = await iterator.next();
+          if (step.done) break;
+          if (signal && signal.aborted) return { text: acc, aborted: true };
+          var delta = extractDelta(step.value);
+          if (delta) {
+            acc += delta;
+            if (onDelta) { try { onDelta(delta, acc); } catch (ignored) { /* 忽略 UI 回调异常 */ } }
+          }
+        }
+      } catch (error) {
+        if ((signal && signal.aborted) || (error && error.name === "AbortError")) {
+          return { text: acc, aborted: true };
+        }
+        throw error;
+      }
+      if (signal && signal.aborted) return { text: acc, aborted: true };
+      return { text: acc, aborted: false };
+    }
+
+    async function streamPolish(text, streamOpts) {
+      var o = streamOpts || {};
+      var result = await consume(polishMessages(text, { babyName: o.babyName }), {
+        kind: "polish", signal: o.signal, onDelta: o.onDelta
+      });
+      var out = result.text.trim();
+      if (result.aborted) return { text: out, aborted: true };
+      if (!out) throw new Error("AI 暂时没有回应，请稍后再试。");
+      return { text: out, aborted: false };
+    }
+
+    async function streamStory(input, streamOpts) {
+      var data = input || {};
+      var o = streamOpts || {};
+      var material = buildStoryMaterial(data.records, data.profile, data.today, lib);
+      var result = await consume(storyMessages(material, { previousTitle: data.previousTitle }), {
+        kind: "story", signal: o.signal, onDelta: o.onDelta
+      });
+      var raw = result.text.trim();
+      if (result.aborted) return { raw: raw, title: "", body: raw, aborted: true };
+      if (!raw) throw new Error("AI 暂时没有回应，请稍后再试。");
+      var parsed = parseStory(raw);
+      return { raw: raw, title: parsed.title || DEFAULT_STORY_TITLE, body: parsed.body, aborted: false };
+    }
+
+    return { model: AI_MODEL, streamPolish: streamPolish, streamStory: streamStory };
+  }
+
   return {
     AI_MODEL: AI_MODEL,
     DEFAULT_STORY_TITLE: DEFAULT_STORY_TITLE,
@@ -127,6 +192,7 @@
     polishMessages: polishMessages,
     buildStoryMaterial: buildStoryMaterial,
     storyMessages: storyMessages,
-    parseStory: parseStory
+    parseStory: parseStory,
+    create: create
   };
 });
