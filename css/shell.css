@@ -908,6 +908,57 @@ body.overlay-open {
   font-size: 13.5px;
 }
 
+/* ── AI 睡前故事浮层 ──────────────────────────────────────────── */
+.ai-story-card {
+  max-width: min(620px, 100%);
+}
+
+.ai-story-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.ai-story-body {
+  max-height: 46vh;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+.ai-story-title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.ai-story-text {
+  margin: 0;
+  min-height: 6em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15.5px;
+  line-height: 1.9;
+  color: var(--ink);
+}
+
+.ai-story-card.is-streaming .ai-story-text::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.15em;
+  background: var(--rose-deep, var(--plum));
+  animation: ai-caret 1s steps(1) infinite;
+}
+
+@keyframes ai-caret {
+  50% { opacity: 0; }
+}
+
 /* ── 快捷上传面板 ─────────────────────────────────────────────── */
 .quick-dropzone {
   display: flex;
@@ -2059,6 +2110,10 @@ body.overlay-open {
   .bgm-toggle:hover,
   .bgm-toggle:active {
     transform: none !important;
+  }
+
+  .ai-story-text::after {
+    animation: none !important;
   }
 }
 

@@ -100,7 +100,8 @@
 }
 
 /* 头部右侧主按钮：略大一号，与首页章节按钮同一套厚底胶囊 */
-.view-head > .btn.primary {
+.view-head > .btn.primary,
+.view-head-actions .btn.primary {
   flex: none;
   min-height: 46px;
   padding: 10px 26px;
@@ -112,13 +113,32 @@
 }
 
 @media (hover: hover) {
-  .view-head > .btn.primary:hover {
+  .view-head > .btn.primary:hover,
+  .view-head-actions .btn.primary:hover {
     box-shadow: 0 6px 0 var(--rose-deep), 0 14px 24px rgba(224, 106, 168, .26);
   }
 }
 
-.view-head > .btn.primary:active {
+.view-head > .btn.primary:active,
+.view-head-actions .btn.primary:active {
   box-shadow: 0 2px 0 var(--rose-deep);
+}
+
+/* 头部右侧按钮组：主按钮 + 「今晚讲故事」次按钮并排换行 */
+.view-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.view-head-actions .btn.ghost {
+  min-height: 46px;
+  padding: 10px 20px;
+  font-family: var(--font-round);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .04em;
 }
 
 /* ── 月份筛选条：横向滚动的粉彩胶囊（隐藏滚动条） ─────────────── */
@@ -353,9 +373,16 @@
     margin-top: 6px;
   }
 
-  .view-head > .btn.primary {
+  .view-head > .btn.primary,
+  .view-head-actions .btn.primary {
     min-height: 44px;
     padding: 9px 20px;
+    font-size: 14px;
+  }
+
+  .view-head-actions .btn.ghost {
+    min-height: 44px;
+    padding: 9px 16px;
     font-size: 14px;
   }
 
@@ -417,6 +444,7 @@
 @media (prefers-reduced-motion: reduce) {
   .month-chip,
   .view-head > .btn.primary,
+  .view-head-actions .btn.primary,
   .gallery-more.btn.ghost {
     transition: none !important;
   }

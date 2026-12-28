@@ -296,3 +296,137 @@ test("shell.css styles the polish panel and button row", () => {
   assert.match(css, /\.ai-polish-row\s*\{/);
   assert.match(css, /\.ai-result-actions\s*\{/);
 });
+
+const vm = require("node:vm");
+
+function makeNode(tag) {
+  const node = {
+    nodeType: 1, tagName: String(tag).toUpperCase(), className: "", textContent: "",
+    children: [], parentNode: null, attributes: {}, _classes: {},
+  };
+  node.classList = {
+    add(n) { node._classes[n] = true; },
+    remove(n) { delete node._classes[n]; },
+    contains(n) { return !!node._classes[n]; },
+    toggle(n, on) { on = on === undefined ? !node._classes[n] : on; if (on) node._classes[n] = true; else delete node._classes[n]; return !!on; },
+  };
+  node.setAttribute = (k, v) => { node.attributes[k] = String(v); };
+  node.getAttribute = (k) => (Object.prototype.hasOwnProperty.call(node.attributes, k) ? node.attributes[k] : null);
+  node.appendChild = (child) => {
+    if (child.parentNode) child.parentNode.removeChild(child);
+    child.parentNode = node;
+    node.children.push(child);
+    return child;
+  };
+  node.removeChild = (child) => {
+    const i = node.children.indexOf(child);
+    if (i >= 0) node.children.splice(i, 1);
+    child.parentNode = null;
+    return child;
+  };
+  return node;
+}
+
+function loadViews() {
+  const sandbox = {
+    document: {
+      createElement: (tag) => makeNode(tag),
+      createElementNS: (ns, tag) => makeNode(tag),
+    },
+    matchMedia() { return { matches: false }; },
+    innerWidth: 1280,
+    FootprintsLib: require("../js/lib.js"),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(read("js/views.js"), sandbox);
+  return sandbox.FootprintsViews;
+}
+
+function walk(node, visit) {
+  if (node && typeof visit === "function") visit(node);
+  (node && node.children ? node.children : []).forEach((child) => walk(child, visit));
+}
+
+function findAction(root, action) {
+  let found = null;
+  walk(root, (n) => {
+    if (!found && typeof n.getAttribute === "function" && n.getAttribute("data-action") === action) found = n;
+  });
+  return found;
+}
+
+function countAction(root, action) {
+  let count = 0;
+  walk(root, (n) => {
+    if (typeof n.getAttribute === "function" && n.getAttribute("data-action") === action) count += 1;
+  });
+  return count;
+}
+
+test("views.js renders the story CTA in diary header, empty state and home chapter", () => {
+  const V = loadViews();
+  const emptyRoot = makeNode("div");
+  V.renderDiary(emptyRoot, { diaries: [], profile: null });
+  const emptyCta = findAction(emptyRoot, "ai-story");
+  assert.ok(emptyCta, "empty state story CTA missing");
+  assert.equal(emptyCta.textContent, "今晚讲故事");
+  assert.equal(emptyCta.className, "btn ghost");
+  assert.equal(emptyCta.getAttribute("data-kind"), null);
+  assert.ok(findAction(emptyRoot, "open-editor"), "diary CTA missing");
+
+  const listRoot = makeNode("div");
+  V.renderDiary(listRoot, {
+    diaries: [{ id: "d1", kind: "diary", title: "小帽子", content: "正文", happened_on: "2026-12-20", tags: [], media_paths: [] }],
+    profile: null,
+  });
+  assert.equal(countAction(listRoot, "ai-story"), 1);
+
+  const views = read("js/views.js");
+  assert.ok(views.includes("actions.appendChild(storyCta())"));
+  assert.ok(views.includes("[diaryCta(), storyCta()]"));
+});
+
+test("index.html contains the bedtime story overlay contract", () => {
+  const html = read("index.html");
+  assert.match(html, /<div id="storyBackdrop" class="overlay" data-overlay aria-hidden="true">/);
+  assert.match(html, /role="dialog" aria-modal="true" aria-labelledby="storyHeading"/);
+  ["storyHeading", "storyTitleText", "storyText", "storyNotice", "storyRegenerate", "storySave", "storyClose"].forEach((id) => {
+    assert.ok(html.includes('id="' + id + '"'), id + " missing");
+  });
+  assert.match(html, /id="storyRegenerate"[^>]*data-action="story-regenerate"/);
+  assert.match(html, /id="storySave"[^>]*data-action="story-save"[^>]*disabled/);
+  assert.match(html, /id="storyClose"[^>]*data-overlay-close/);
+  assert.match(html, /<h3 id="storyTitleText" class="ai-story-title hidden"><\/h3>/);
+  assert.ok(html.includes("根据宝宝的小名和最近的成长记录，现编一则今晚的故事"));
+});
+
+test("app.js wires story handlers, abort guards and prefill editor flow", () => {
+  const app = read("js/app.js");
+  assert.match(app, /action === "ai-story"/);
+  assert.match(app, /action === "story-regenerate"/);
+  assert.match(app, /action === "story-save"/);
+  assert.match(app, /UI\.onOverlayClose\("storyBackdrop"/);
+  assert.match(app, /reqId !== story\.requestId/);
+  assert.match(app, /openEditor\("diary", opener\)/);
+  assert.match(app, /\$\("entryTitle"\)\s*\.value\s*=\s*title/);
+  assert.match(app, /\$\("entryContent"\)\s*\.value\s*=\s*body/);
+  assert.match(app, /\$\("storyTitleText"\)[\s\S]{0,400}textContent\s*=/);
+  assert.match(app, /\$\("storyText"\)[\s\S]{0,400}textContent\s*=/);
+});
+
+test("story overlay styles, caret reduced-motion and responsive action rows exist", () => {
+  const shell = read("css/shell.css");
+  const views = read("css/views.css");
+  const home = read("css/home.css");
+  assert.match(shell, /\.ai-story-card\s*\{/);
+  assert.match(shell, /\.ai-story-title\s*\{/);
+  assert.match(shell, /\.ai-story-text\s*\{[^}]*white-space:\s*pre-wrap/);
+  assert.match(shell, /\.ai-story-card\.is-streaming \.ai-story-text::after/);
+  const reducedAt = shell.lastIndexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(reducedAt > 0);
+  assert.ok(shell.indexOf("is-streaming .ai-story-text::after") < reducedAt);
+  assert.match(shell.slice(reducedAt), /\.ai-story-text::after\s*\{[^}]*animation:\s*none/);
+  assert.match(views, /\.view-head-actions\s*\{/);
+  assert.match(views, /\.view-head-actions \.btn\.primary/);
+  assert.match(home, /\.diary-actions \.btn\.ghost\s*\{/);
+});

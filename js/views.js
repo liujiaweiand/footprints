@@ -176,7 +176,7 @@
         if (node && node.nodeType === 1) actions.appendChild(node);
       });
     }
-    if (actions.childNodes.length) wrap.appendChild(actions);
+    if (actions.children.length) wrap.appendChild(actions);
     return wrap;
   }
 
@@ -562,6 +562,14 @@
     return btn;
   }
 
+  /* 「今晚讲故事」次按钮：首页睡前故事章与日记页头部 / 空态共用 */
+  function storyCta() {
+    var btn = el("button", "btn ghost", "今晚讲故事");
+    btn.type = "button";
+    btn.setAttribute("data-action", "ai-story");
+    return btn;
+  }
+
   /* ── 成长的脚印（里程碑）章节 #chapter-milestones ─────────────── */
   function buildMilestones(profile, home) {
     var milestones = home && Array.isArray(home.milestones) ? home.milestones : [];
@@ -756,6 +764,7 @@
       var actions = el("div", "diary-actions");
       actions.setAttribute("data-reveal", "pop");
       actions.appendChild(diaryCta());
+      actions.appendChild(storyCta());
       section.appendChild(actions);
       return section;
     }
@@ -764,7 +773,7 @@
       "#ill-book",
       "还没有日记",
       "今天发生了什么值得记住的小事？",
-      diaryCta()
+      [diaryCta(), storyCta()]
     );
     empty.classList.add("diary-empty");
     empty.setAttribute("data-reveal", "pop");
@@ -1204,7 +1213,10 @@
     copy.appendChild(titleEl);
     copy.appendChild(el("p", "view-sub", "把今天的小事，写进绘本手账里"));
     head.appendChild(copy);
-    head.appendChild(diaryCta());
+    var headActions = el("div", "view-head-actions");
+    headActions.appendChild(diaryCta());
+    headActions.appendChild(storyCta());
+    head.appendChild(headActions);
     rootEl.appendChild(head);
 
     if (!diaries.length) {
@@ -1212,7 +1224,7 @@
         "#ill-book",
         "还没有日记",
         "今天发生了什么值得记住的小事？",
-        diaryCta()
+        [diaryCta(), storyCta()]
       );
       empty.classList.add("diary-empty");
       empty.setAttribute("data-reveal", "");

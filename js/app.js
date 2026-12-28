@@ -76,6 +76,10 @@
 
   var ai = window.FootprintsAi ? window.FootprintsAi.create({ api: api, lib: L }) : null;
   var polish = { controller: null, requestId: 0, text: "", done: false, streaming: false };
+  var story = {
+    controller: null, requestId: 0, raw: "", title: "", body: "",
+    done: false, streaming: false, previousTitle: "", opener: null
+  };
 
   function notice(el, message, kind) {
     if (!el) return;
@@ -629,6 +633,164 @@
 
   function rejectPolish() {
     resetPolish();
+    notice($("editorNotice"), "");
+  }
+
+  /* ── 「今晚讲故事」浮层：生成 / 重新生成 / 存为日记 ─────────── */
+  function storyCard() {
+    var backdrop = $("storyBackdrop");
+    return backdrop ? backdrop.querySelector(".ai-story-card") : null;
+  }
+
+  function resetStory() {
+    if (story.controller && typeof story.controller.abort === "function") story.controller.abort();
+    story.controller = null;
+    story.requestId += 1;
+    story.raw = "";
+    story.title = "";
+    story.body = "";
+    story.done = false;
+    story.streaming = false;
+    story.previousTitle = "";
+    story.opener = null;
+    var titleEl = $("storyTitleText");
+    if (titleEl) {
+      titleEl.textContent = "";
+      titleEl.classList.add("hidden");
+    }
+    var textEl = $("storyText");
+    if (textEl) textEl.textContent = "";
+    notice($("storyNotice"), "");
+    var regenBtn = $("storyRegenerate");
+    if (regenBtn) {
+      regenBtn.disabled = false;
+      regenBtn.textContent = "重新生成";
+    }
+    var saveBtn = $("storySave");
+    if (saveBtn) saveBtn.disabled = true;
+    var card = storyCard();
+    if (card) card.classList.remove("is-streaming");
+  }
+
+  function renderStory(raw, fallbackTitle) {
+    var parsed = window.FootprintsAi
+      ? window.FootprintsAi.parseStory(raw)
+      : { title: "", body: String(raw == null ? "" : raw) };
+    var title = parsed.title || fallbackTitle || "";
+    var titleEl = $("storyTitleText");
+    var textEl = $("storyText");
+    if (titleEl) {
+      titleEl.textContent = title;
+      titleEl.classList.toggle("hidden", !title);
+    }
+    if (textEl) {
+      textEl.textContent = parsed.body;
+      if (textEl.parentNode) textEl.parentNode.scrollTop = textEl.parentNode.scrollHeight;
+    }
+  }
+
+  async function startStory() {
+    if (!ai) return;
+    if (story.controller && typeof story.controller.abort === "function") story.controller.abort();
+    story.requestId += 1;
+    var reqId = story.requestId;
+    story.streaming = true;
+    story.done = false;
+    story.raw = "";
+    story.title = "";
+    story.body = "";
+    var titleEl = $("storyTitleText");
+    if (titleEl) {
+      titleEl.textContent = "";
+      titleEl.classList.add("hidden");
+    }
+    var textEl = $("storyText");
+    if (textEl) textEl.textContent = "";
+    notice($("storyNotice"), "");
+    var regenBtn = $("storyRegenerate");
+    if (regenBtn) regenBtn.disabled = true;
+    var saveBtn = $("storySave");
+    if (saveBtn) saveBtn.disabled = true;
+    var card = storyCard();
+    if (card) card.classList.add("is-streaming");
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    story.controller = controller;
+    try {
+      var result = await ai.streamStory(
+        {
+          records: state.records,
+          profile: state.profile,
+          today: todayLocal(),
+          previousTitle: story.previousTitle
+        },
+        {
+          signal: controller ? controller.signal : null,
+          onDelta: function (delta, raw) {
+            if (reqId !== story.requestId) return;
+            story.raw = raw;
+            renderStory(raw);
+          }
+        }
+      );
+      if (reqId !== story.requestId) return;
+      if (result.aborted) {
+        resetStory();
+        return;
+      }
+      story.controller = null;
+      story.streaming = false;
+      story.done = true;
+      story.raw = result.raw;
+      story.title = result.title;
+      story.body = result.body;
+      story.previousTitle = result.title;
+      renderStory(result.raw, result.title);
+      if (card) card.classList.remove("is-streaming");
+      if (regenBtn) {
+        regenBtn.disabled = false;
+        regenBtn.textContent = "重新生成";
+      }
+      if (saveBtn) saveBtn.disabled = false;
+    } catch (error) {
+      if (reqId !== story.requestId) return;
+      story.controller = null;
+      story.streaming = false;
+      story.done = false;
+      if (card) card.classList.remove("is-streaming");
+      if (regenBtn) {
+        regenBtn.disabled = false;
+        regenBtn.textContent = "重新生成";
+      }
+      if (saveBtn) saveBtn.disabled = true;
+      notice($("storyNotice"), api.friendlyError(error, "AI 暂时没有回应，请稍后再试。"), "error");
+    }
+  }
+
+  function openStory(opener) {
+    if (!ai) {
+      UI.toast("AI 功能未能加载，请刷新页面重试。", "error");
+      return;
+    }
+    resetStory();
+    story.opener = opener || null;
+    UI.openOverlay("storyBackdrop", opener || undefined);
+    startStory();
+  }
+
+  function regenerateStory() {
+    if (story.streaming) return;
+    startStory();
+  }
+
+  function saveStoryAsDiary() {
+    if (!story.done || story.streaming) return;
+    var title = story.title;
+    var body = story.body;
+    var opener = story.opener;
+    UI.closeOverlay("storyBackdrop");
+    openEditor("diary", opener);
+    $("entryTitle").value = title;
+    $("entryContent").value = body;
     notice($("editorNotice"), "");
   }
 
@@ -1511,6 +1673,7 @@
     }
 
     UI.onOverlayClose("editorBackdrop", function () { resetPolish(); });
+    UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
 
     /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut / #signOutTop 共用） */
     var saveProfileBtn = $("saveProfile");
@@ -1601,6 +1764,21 @@
         if (action === "polish-reject") {
           event.preventDefault();
           rejectPolish();
+          return;
+        }
+        if (action === "ai-story") {
+          event.preventDefault();
+          openStory(actionTrigger);
+          return;
+        }
+        if (action === "story-regenerate") {
+          event.preventDefault();
+          regenerateStory();
+          return;
+        }
+        if (action === "story-save") {
+          event.preventDefault();
+          saveStoryAsDiary();
           return;
         }
       }

@@ -814,6 +814,29 @@
     </div>
   </div>
 
+  <!-- ═══ 今晚的睡前故事（AI 生成） ═══ -->
+  <div id="storyBackdrop" class="overlay" data-overlay aria-hidden="true">
+    <div class="overlay-card paper-card ai-story-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="storyHeading">
+      <header class="overlay-head">
+        <h2 id="storyHeading" class="overlay-title">今晚的睡前故事</h2>
+        <p class="ai-story-sub">根据宝宝的小名和最近的成长记录，现编一则今晚的故事</p>
+      </header>
+      <div class="ai-story-body">
+        <h3 id="storyTitleText" class="ai-story-title hidden"></h3>
+        <p id="storyText" class="ai-story-text"></p>
+      </div>
+      <div id="storyNotice" class="notice hidden" role="status" aria-live="polite"></div>
+      <div class="overlay-actions">
+        <button type="button" class="btn ghost" id="storyRegenerate" data-action="story-regenerate">重新生成</button>
+        <button type="button" class="btn ghost" id="storyClose" data-overlay-close>关闭</button>
+        <button type="button" class="btn primary" id="storySave" data-action="story-save" disabled>存为日记</button>
+      </div>
+      <button type="button" class="overlay-close" data-overlay-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+  </div>
+
   <!-- ═══ 观片器（[data-overlay]：.open 显示 / aria-hidden 同步；点空白处不退出） ═══ -->
   <div id="lightbox" class="lightbox" data-overlay data-overlay-no-backdrop-close aria-hidden="true">
     <div id="lbBackdrop" class="lb-backdrop" aria-hidden="true">
