@@ -52,6 +52,9 @@ test("StPageFlip book mode wires script, container and page styles", () => {
   assert.match(css, /\.lb-book-page\s*\{[^}]*background:/);
   assert.match(css, /\.lb-book-mount\s*\{[^}]*position:\s*absolute/);
   assert.match(css, /\.lb-book-img\s*\{[^}]*object-fit:\s*contain/);
+  assert.match(css, /\.lb-book-img\s*\{[^}]*position:\s*absolute/);
+  assert.match(css, /\.lb-book-img\[data-shown\]\s*\{[^}]*opacity:\s*1/);
+  assert.match(css, /\.lb-book-page\s*\{[^}]*will-change:\s*transform/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book\s*\{[^}]*scaleX\(-1\)/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book-mount\s*\{[^}]*scaleX\(-1\)/);
   assert.match(css, /@media \(max-width: 860px\)\s*\{[\s\S]*\.lb-book-wrap\s*\{[^}]*width:/);
@@ -181,15 +184,36 @@ function loadUI(opts) {
     lightboxFlyOut(overlayEl, target) { calls.flyOut += 1; calls.flyOutTarget = target || null; },
   };
 
+  const timers = [];
+  calls.timers = timers;
   const sandbox = {
     document: doc,
     FootprintsMotion: motion,
     matchMedia(query) {
       return { matches: !!o.reduced && query.indexOf("prefers-reduced-motion") !== -1 };
     },
-    setTimeout(fn, ms) { return { fn, ms }; },
-    clearTimeout() {},
+    setTimeout(fn, ms) {
+      const timer = { fn, ms, cleared: false };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeout(timer) { if (timer && typeof timer === "object") timer.cleared = true; },
   };
+  if (o.withImage) {
+    function FakeImage() {
+      this.onload = null;
+      this.onerror = null;
+      this._src = "";
+    }
+    Object.defineProperty(FakeImage.prototype, "src", {
+      get() { return this._src; },
+      set(v) {
+        this._src = String(v);
+        if (typeof this.onload === "function") this.onload();
+      },
+    });
+    sandbox.Image = FakeImage;
+  }
   if (o.useBook) {
     function FakePageFlip(host, settings) {
       if (o.throwBook) throw new Error("pageflip boom");
@@ -240,6 +264,11 @@ function uiItems() {
 
 function flushUi() {
   return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function runTimers(calls, ms) {
+  const list = (calls.timers || []).filter((t) => !t.cleared && t.ms === ms);
+  list.forEach((t) => { t.cleared = true; t.fn(); });
 }
 
 test("openLightbox renders the first photo and fades the blurred backdrop in on load", async () => {
@@ -325,12 +354,19 @@ test("backdrop crossfades layers, skips duplicate urls and cleans up on close", 
   assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
   n.lbBackdropB.onload();
   assert.equal(n.lbBackdropB.classList.contains("is-on"), true);
+  assert.equal(n.lbBackdropB.style.zIndex, "2", "new layer fades in above the old one");
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), true, "old layer stays opaque underneath until crossfade ends");
+  assert.equal(n.lbBackdropA.style.zIndex, "1");
+  runTimers(env.calls, 600);
   assert.equal(n.lbBackdropA.classList.contains("is-on"), false);
 
   /* 第三张缩略图与第一张同 URL：切回已加载过的 A 层直接交叉淡入 */
   env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   await flushUi();
   assert.equal(n.lbBackdropA.classList.contains("is-on"), true);
+  assert.equal(n.lbBackdropA.style.zIndex, "2");
+  assert.equal(n.lbBackdropB.classList.contains("is-on"), true, "B stays beneath A until its fade-out timer");
+  runTimers(env.calls, 600);
   assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
 
   env.UI.closeOverlay("lightbox");
@@ -361,6 +397,9 @@ test("book mode mounts StPageFlip with single-page settings, warms nearby pages 
   assert.equal(mount.className.indexOf("lb-book-mount") !== -1, true);
   const imgs = book.pages.map((p) => p.children[0].children[0]);
   assert.equal(imgs[0].className, "lb-book-img");
+  const overlays = book.pages.map((p) => p.children[0].children[1]);
+  assert.equal(overlays[0].className, "lb-book-img");
+  assert.equal(overlays[0].getAttribute("aria-hidden"), "true");
   assert.equal(n.lbFrame.classList.contains("hidden"), true);
   assert.equal(n.lbBookWrap.classList.contains("hidden"), false);
   assert.equal(n.lbBookWrap.children.length, 1);
@@ -369,10 +408,45 @@ test("book mode mounts StPageFlip with single-page settings, warms nearby pages 
   assert.equal(n.lbCount.textContent, "1 / 3");
   assert.equal(n.lbBackdropA.getAttribute("src"), "blob:thumb-1");
 
-  /* 预热当前页与相邻页缩略图，原图就绪后升级 */
+  /* 预热相邻页原图；再远一页只预取缩略图（无 Image 环境下直接落到主图） */
   assert.equal(imgs[0].getAttribute("src"), "blob:full-m1");
   assert.equal(imgs[1].getAttribute("src"), "blob:full-m2");
-  assert.equal(imgs[2].getAttribute("src"), null);
+  assert.equal(imgs[2].getAttribute("src"), "blob:thumb-3");
+});
+
+test("book mode crossfades decoded full image over thumb without flashing a visible src swap", async () => {
+  const env = loadUI({ useBook: true, withImage: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const book = env.calls.books[0];
+  const mount = book.pages[0].children[0];
+  const base = mount.children[0];
+  const overlay = mount.children[1];
+  assert.equal(base.getAttribute("src"), "blob:thumb-1");
+  assert.equal(base.getAttribute("data-shown"), null);
+  assert.equal(overlay.getAttribute("src"), "blob:full-m1");
+  assert.equal(overlay.getAttribute("data-shown"), null);
+
+  /* 缩略图解码完成先铺底层，撤掉骨架微光 */
+  base.onload();
+  assert.equal(base.getAttribute("data-shown"), "1");
+  assert.equal(mount.classList.contains("is-loading"), false);
+
+  /* 原图在上层淡入，此时不直接替换可见底层 src */
+  overlay.onload();
+  assert.equal(overlay.getAttribute("data-shown"), "1");
+  assert.equal(base.getAttribute("src"), "blob:thumb-1");
+
+  /* 淡入覆盖完成后再把底层换成原图并清掉上层 */
+  runTimers(env.calls, 280);
+  base.onload();
+  assert.equal(base.getAttribute("src"), "blob:full-m1");
+  assert.equal(base.getAttribute("data-shown"), "1");
+  assert.equal(overlay.getAttribute("data-shown"), null);
+  assert.equal(overlay.getAttribute("src"), null);
+
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.calls.flyOutTarget, base, "flight target stays the stable base book image");
 });
 
 test("book mode flips via keys and buttons, updates meta and destroys cleanly on close", async () => {

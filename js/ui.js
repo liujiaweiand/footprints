@@ -328,6 +328,8 @@
   var LB_ZOOM_MIN = 1;
   var LB_ZOOM_MAX = 4;
   var LB_ZOOM_DOUBLE = 2.5;
+  var LB_BACKDROP_FADE_MS = 600;
+  var LB_BOOK_CROSSFADE_MS = 280;
 
   var lb = {
     bound: false,
@@ -429,14 +431,22 @@
     return { a: a, b: b };
   }
 
+  function lbBackdropClearTimer(node) {
+    if (!node || !node.lbHideTimer) return;
+    try { if (typeof root.clearTimeout === "function") root.clearTimeout(node.lbHideTimer); } catch (error) { /* 忽略 */ }
+    node.lbHideTimer = null;
+  }
+
   function lbClearBackdrop() {
     lb.backdropRequest += 1;
     lb.backdropSlot = -1;
     var nodes = lbBackdropNodes();
     if (!nodes) return;
     [nodes.a, nodes.b].forEach(function (node) {
+      lbBackdropClearTimer(node);
       node.classList.remove("is-on");
       if (node.removeAttribute) node.removeAttribute("src");
+      if (node.style) node.style.zIndex = "";
       node.onload = null;
       node.onerror = null;
     });
@@ -464,8 +474,22 @@
       function reveal() {
         if (request !== lb.backdropRequest || !lb.isOpen) return;
         if (next.onload === reveal) next.onload = null;
+        /* 新层压在上层淡入，旧层保持不透明垫底，避免两层同时半透明造成背景亮暗闪烁 */
+        if (next.style) next.style.zIndex = "2";
+        if (prev && prev !== next && prev.style) prev.style.zIndex = "1";
+        lbBackdropClearTimer(next);
         next.classList.add("is-on");
-        if (prev && prev !== next) prev.classList.remove("is-on");
+        if (prev && prev !== next) {
+          lbBackdropClearTimer(prev);
+          if (typeof root.setTimeout === "function") {
+            prev.lbHideTimer = root.setTimeout(function () {
+              prev.lbHideTimer = null;
+              prev.classList.remove("is-on");
+            }, LB_BACKDROP_FADE_MS);
+          } else {
+            prev.classList.remove("is-on");
+          }
+        }
         lb.backdropSlot = nextSlot;
       }
       /* 该图层之前已加载过同一张缩略图：可直接交叉淡入，无需等待再次 onload */
@@ -815,6 +839,18 @@
     lb.book = null;
     if (!state) return;
     state.alive = false;
+    if (Array.isArray(state.entries)) {
+      for (var e = 0; e < state.entries.length; e += 1) {
+        var entry = state.entries[e];
+        if (!entry) continue;
+        if (entry.crossfadeTimer) {
+          try { if (typeof root.clearTimeout === "function") root.clearTimeout(entry.crossfadeTimer); } catch (error) { /* 忽略 */ }
+          entry.crossfadeTimer = null;
+        }
+        lbClearBookLayer(entry.overlay);
+        lbClearBookLayer(entry.base);
+      }
+    }
     try {
       if (state.book && typeof state.book.destroy === "function") state.book.destroy();
     } catch (error) { /* 忽略 */ }
@@ -828,10 +864,51 @@
     if (frame) frame.classList.remove("hidden");
   }
 
-  function lbLoadBookPage(state, index) {
+  function lbClearBookLayer(img) {
+    if (!img) return;
+    img.onload = null;
+    img.onerror = null;
+    if (typeof img.removeAttribute === "function") {
+      img.removeAttribute("data-shown");
+      img.removeAttribute("src");
+    }
+  }
+
+  function lbBookLayerDecode(img, done) {
+    if (img && typeof img.decode === "function") {
+      try {
+        img.decode().then(done, done);
+        return;
+      } catch (error) { /* decode 不可用时按 load 直接展示 */ }
+    }
+    done();
+  }
+
+  /* 图片落层：等 load + decode 完再回调显示，避免解码期间露白/闪动 */
+  function lbLoadBookLayer(state, img, url, onReady, onFail) {
+    if (!img) return;
+    function ready() {
+      if (!state.alive || lb.book !== state) return;
+      if (typeof onReady === "function") onReady();
+    }
+    img.onload = function () { lbBookLayerDecode(img, ready); };
+    img.onerror = function () {
+      if (!state.alive || lb.book !== state) return;
+      if (typeof onFail === "function") onFail();
+    };
+    if (typeof img.getAttribute === "function" && img.getAttribute("src") === url) {
+      if (img.complete && img.naturalWidth > 0) ready();
+      return;
+    }
+    img.src = url;
+  }
+
+  function lbLoadBookPage(state, index, options) {
     if (!state || !state.alive || lb.book !== state) return;
     var entry = state.entries[index];
-    if (!entry || !entry.mediaId || !entry.img) return;
+    if (!entry || !entry.mediaId || !entry.base) return;
+    var wantFull = !options || options.full !== false;
+
     if (!entry.thumbRequested) {
       entry.thumbRequested = true;
       Promise.resolve().then(function () {
@@ -839,32 +916,112 @@
       }).then(function (url) {
         if (!state.alive || lb.book !== state || !url) return;
         entry.thumbUrl = String(url);
-        if (!entry.fullUrl && entry.img) {
-          entry.img.onload = function () { if (entry.mount) entry.mount.classList.remove("is-loading"); };
-          entry.img.onerror = function () { if (entry.mount) entry.mount.classList.remove("is-loading"); };
-          entry.img.src = entry.thumbUrl;
-        }
+        var base = entry.base;
+        if (entry.thumbShown || entry.fullShown || entry.img !== base) return;
+        if (base.getAttribute("src")) return;
+        lbLoadBookLayer(state, base, entry.thumbUrl, function () {
+          if (entry.thumbShown || entry.fullShown || entry.img !== base) return;
+          entry.thumbShown = true;
+          base.setAttribute("data-shown", "1");
+          if (entry.mount) entry.mount.classList.remove("is-loading");
+        }, function () { /* 缩略图失败时等原图兜底 */ });
       }).catch(function () { /* 静默 */ });
     }
-    if (!entry.fullRequested && typeof lb.getFullUrl === "function") {
+
+    if (wantFull && !entry.fullRequested && typeof lb.getFullUrl === "function") {
       entry.fullRequested = true;
       Promise.resolve().then(function () { return lb.getFullUrl(entry.mediaId); }).then(function (url) {
         if (!state.alive || lb.book !== state || !url) return;
         entry.fullUrl = String(url);
-        function applyFull() {
-          if (!state.alive || lb.book !== state || !entry.img) return;
-          if (entry.img.getAttribute("src") !== entry.fullUrl) entry.img.src = entry.fullUrl;
+        if (entry.fullShown || !entry.base) return;
+        var base = entry.base;
+        var overlay = entry.overlay;
+
+        function showOnBase() {
+          lbLoadBookLayer(state, base, entry.fullUrl, function () {
+            if (entry.fullShown) return;
+            entry.fullShown = true;
+            entry.thumbShown = false;
+            base.setAttribute("data-shown", "1");
+            if (entry.mount) entry.mount.classList.remove("is-loading");
+          }, function () {
+            if (!entry.thumbShown && entry.mount) entry.mount.classList.remove("is-loading");
+          });
+        }
+
+        /* 缩略图已铺在底层：原图先在上层淡入，待完全不透明后再把原图换到被遮住的
+           底层并清掉上层，全程不出现空帧，也不在同一张可见图上直接替换 src */
+        function showOnOverlay() {
+          if (!overlay) { showOnBase(); return; }
+          lbLoadBookLayer(state, overlay, entry.fullUrl, function () {
+            if (entry.fullShown) return;
+            overlay.setAttribute("data-shown", "1");
+            if (entry.mount) entry.mount.classList.remove("is-loading");
+            function swapBase() {
+              entry.crossfadeTimer = null;
+              if (!state.alive || lb.book !== state || entry.fullShown) return;
+              function finishSwap() {
+                if (!state.alive || lb.book !== state || entry.fullShown) return;
+                entry.fullShown = true;
+                entry.thumbShown = false;
+                base.setAttribute("data-shown", "1");
+                if (entry.mount) entry.mount.classList.remove("is-loading");
+                lbClearBookLayer(overlay);
+              }
+              base.onload = function () {
+                if (base.getAttribute("src") !== entry.fullUrl) return;
+                lbBookLayerDecode(base, finishSwap);
+              };
+              base.onerror = function () {
+                if (!state.alive || lb.book !== state) return;
+                entry.fullShown = true;
+                entry.thumbShown = false;
+                entry.img = overlay;
+                lbClearBookLayer(base);
+              };
+              if (base.getAttribute("src") === entry.fullUrl) {
+                if (base.complete && base.naturalWidth > 0) lbBookLayerDecode(base, finishSwap);
+              } else {
+                base.src = entry.fullUrl;
+              }
+            }
+            if (typeof root.setTimeout === "function") {
+              entry.crossfadeTimer = root.setTimeout(swapBase, LB_BOOK_CROSSFADE_MS);
+            } else {
+              swapBase();
+            }
+          }, function () { /* 原图加载失败时保留缩略图 */ });
+        }
+
+        var baseSrc = base.getAttribute("src") || "";
+        var baseHidden = base.style && base.style.visibility === "hidden";
+        if (baseSrc === entry.fullUrl) {
+          entry.fullShown = true;
+          entry.thumbShown = false;
+          base.setAttribute("data-shown", "1");
           if (entry.mount) entry.mount.classList.remove("is-loading");
+          return;
         }
         var Preload = typeof root.Image === "function" ? root.Image : null;
-        if (Preload) {
-          var pre = new Preload();
-          pre.onload = applyFull;
-          pre.onerror = function () {};
-          pre.src = entry.fullUrl;
-        } else {
-          applyFull();
+        if (!Preload) {
+          /* 无 Image 的环境（测试桩）沿用直接替换 */
+          base.onload = null;
+          base.onerror = null;
+          base.src = entry.fullUrl;
+          base.setAttribute("data-shown", "1");
+          entry.fullShown = true;
+          if (entry.mount) entry.mount.classList.remove("is-loading");
+          return;
         }
+        var pre = new Preload();
+        pre.onload = function () {
+          if (!state.alive || lb.book !== state || entry.fullShown) return;
+          var currentBaseSrc = base.getAttribute("src") || "";
+          if (currentBaseSrc && currentBaseSrc !== entry.fullUrl && !baseHidden && entry.img === base) showOnOverlay();
+          else showOnBase();
+        };
+        pre.onerror = function () {};
+        pre.src = entry.fullUrl;
       }).catch(function () { /* 静默 */ });
     }
   }
@@ -872,11 +1029,12 @@
   function lbWarmBookImages(state, index) {
     if (!state || !state.alive || lb.book !== state) return;
     var n = state.entries.length;
-    var targets = [index - 1, index, index + 1];
+    var targets = [index - 2, index - 1, index, index + 1, index + 2];
     for (var k = 0; k < targets.length; k += 1) {
       var i = targets[k];
       if (i < 0 || i >= n) continue;
-      lbLoadBookPage(state, i);
+      /* 相邻两张预热原图；再远一张只预取缩略图，连续快翻时也有图可立即铺页 */
+      lbLoadBookPage(state, i, { full: Math.abs(i - index) <= 1 });
     }
   }
 
@@ -929,10 +1087,31 @@
       img.className = "lb-book-img";
       img.alt = item.title || record.title || "成长照片";
       img.setAttribute("draggable", "false");
+      img.setAttribute("decoding", "sync");
+      var overlay = doc.createElement("img");
+      overlay.className = "lb-book-img";
+      overlay.alt = "";
+      overlay.setAttribute("aria-hidden", "true");
+      overlay.setAttribute("draggable", "false");
+      overlay.setAttribute("decoding", "sync");
       mount.appendChild(img);
+      mount.appendChild(overlay);
       pageEl.appendChild(mount);
       pages.push(pageEl);
-      entries.push({ mediaId: item.mediaId ? String(item.mediaId) : "", img: img, mount: mount });
+      entries.push({
+        mediaId: item.mediaId ? String(item.mediaId) : "",
+        img: img,
+        base: img,
+        overlay: overlay,
+        mount: mount,
+        thumbRequested: false,
+        fullRequested: false,
+        thumbShown: false,
+        fullShown: false,
+        thumbUrl: "",
+        fullUrl: "",
+        crossfadeTimer: null
+      });
     }
     var state = { alive: true, host: host, wrap: wrap, frame: frame, entries: entries, book: null, lastFlipPage: -1 };
     lb.book = state;

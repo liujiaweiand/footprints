@@ -1628,6 +1628,9 @@ body.overlay-open {
     0 16px 26px rgba(20, 12, 48, .3),
     0 26px 56px rgba(20, 12, 48, .44),
     0 0 64px rgba(255, 214, 232, .22);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
 }
 
 /* 烫金细框：嵌在纸页边缘内侧，内沿再压一道白高光 */
@@ -1679,23 +1682,40 @@ body.overlay-open {
   animation: pola-shimmer 1.8s ease-in-out infinite alternate;
 }
 
+/* 双层叠放：底层先铺缩略图，上层原图解码完成后淡入覆盖，避免可见图上换 src 闪白 */
 .lb-book-img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
   display: block;
   max-width: 100%;
   max-height: 100%;
   width: auto;
   height: auto;
-  object-fit: contain;
+  padding: var(--lb-mat-pad);
+  border: 1px solid rgba(224, 166, 66, .55);
   border-radius: 14px;
+  background: var(--lb-mat-bg);
+  box-shadow:
+    0 2px 4px rgba(67, 54, 92, .14),
+    0 10px 24px rgba(67, 54, 92, .22),
+    0 22px 44px rgba(67, 54, 92, .14),
+    0 0 30px rgba(255, 217, 122, .22);
+  object-fit: contain;
   opacity: 0;
   transition: opacity .24s ease;
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
-/* 照片装裱：奶白卡纸衬边 + 烫金发丝边 + 四角相角 + 层叠柔影（加载完成后淡入） */
-.lb-book-mount:not(.is-loading) .lb-book-img,
+.lb-book-img[data-shown] {
+  opacity: 1;
+}
+
+/* 照片装裱：奶白卡纸衬边 + 烫金发丝边 + 四角相角 + 层叠柔影（回退相框 #lbImg 共用） */
 #lbImg {
   padding: var(--lb-mat-pad);
   border: 1px solid rgba(224, 166, 66, .55);
@@ -1706,10 +1726,6 @@ body.overlay-open {
     0 10px 24px rgba(67, 54, 92, .22),
     0 22px 44px rgba(67, 54, 92, .14),
     0 0 30px rgba(255, 217, 122, .22);
-}
-
-.lb-book-mount:not(.is-loading) .lb-book-img {
-  opacity: 1;
 }
 
 /* 奶白卡纸相框：内衬 #lbImg + 骨架微光 #lbSpinner */
