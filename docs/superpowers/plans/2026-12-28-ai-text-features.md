@@ -829,14 +829,12 @@ test("app.js wires polish handlers, resets on editor close and input", () => {
   assert.match(app, /if \(polish\.streaming \|\| polish\.done\) resetPolish\(\);/);
 });
 
-test("all frontend scripts avoid innerHTML and write AI text as text", () => {
+test("all frontend scripts avoid innerHTML and write polish output as text", () => {
   fs.readdirSync(path.join(ROOT, "js")).forEach((file) => {
     assert.ok(!/innerHTML/.test(read("js/" + file)), "innerHTML in js/" + file);
   });
   const app = read("js/app.js");
   assert.match(app, /\$("polishText"\)[\s\S]{0,200}textContent\s*=/);
-  assert.match(app, /\$("entryTitle"\)\s*\.value\s*=\s*title/);
-  assert.match(app, /\$("entryContent"\)\s*\.value\s*=\s*body/);
 });
 
 test("shell.css styles the polish panel and button row", () => {
@@ -1063,6 +1061,8 @@ test("app.js wires story handlers, abort guards and prefill editor flow", () => 
   assert.match(app, /UI\.onOverlayClose\("storyBackdrop"/);
   assert.match(app, /reqId !== story\.requestId/);
   assert.match(app, /openEditor\("diary", opener\)/);
+  assert.match(app, /\$("entryTitle"\)\s*\.value\s*=\s*title/);
+  assert.match(app, /\$("entryContent"\)\s*\.value\s*=\s*body/);
   assert.match(app, /\$("storyTitleText"\)[\s\S]{0,400}textContent\s*=/);
   assert.match(app, /\$("storyText"\)[\s\S]{0,400}textContent\s*=/);
 });
