@@ -25,6 +25,7 @@
   var THUMB_QUALITY_LOW = 0.6;
   var THUMB_MAX_BASE64 = 300000;
   var LAZY_ROOT_MARGIN = "320px";
+  var UPLOAD_CONCURRENCY = 4;
 
   function base64ToBlob(base64, mime) {
     var binary = atob(base64);
@@ -113,6 +114,7 @@
     var onUnauthorized = typeof opts.onUnauthorized === "function" ? opts.onUnauthorized : function () {};
     var urls = opts.urls || (typeof window !== "undefined" ? window.URL : null);
     var makeThumbFn = typeof opts.makeThumb === "function" ? opts.makeThumb : defaultMakeThumb;
+    var preparePhotoFile = typeof opts.preparePhoto === "function" ? opts.preparePhoto : preparePhoto;
 
     var mediaUrls = {};
     var mediaPending = {};
@@ -344,27 +346,103 @@
       var token = getToken();
       if (!token) throw new Error("请先登录。");
       var total = list.length;
+      var gen = generation;
       var ids = [];
-      for (var i = 0; i < list.length; i += 1) {
-        if (typeof onProgress === "function") onProgress(i + 1, total);
-        var prepared = await preparePhoto(list[i]);
-        var id = newId();
-        var saved = await api.uploadMedia(token, { id: id, mime: prepared.mime, base64: prepared.base64 });
-        if (!saved || !saved.ok) throw new Error("照片上传失败，请重试。");
-        ids.push(id);
+      for (var n = 0; n < total; n += 1) ids.push(newId());
+
+      var free = UPLOAD_CONCURRENCY;
+      var waiters = [];
+      function acquireSlot() {
+        if (free > 0) {
+          free -= 1;
+          return Promise.resolve();
+        }
+        return new Promise(function (resolve) { waiters.push(resolve); });
+      }
+      function releaseSlot() {
+        var next = waiters.shift();
+        if (next) next();
+        else free += 1;
+      }
+
+      function cacheThumb(id, prepared) {
+        if (gen !== generation) return;
+        var thumb = prepared && prepared.thumb;
+        if (!thumb || !thumb.base64) return;
+        var key = "t:" + id;
+        if (mediaUrls[key]) return;
+        var url = createBlobUrl(thumb.base64, thumb.mime || "image/jpeg");
+        if (url) mediaUrls[key] = url;
+      }
+
+      function uploadOne(id, prepared) {
+        var tasks = [
+          api.uploadMedia(token, { id: id, mime: prepared.mime, base64: prepared.base64 }).then(function (saved) {
+            if (!saved || !saved.ok) throw new Error("照片上传失败，请重试。");
+          })
+        ];
         var thumb = prepared.thumb;
         if (thumb && thumb.base64) {
           var tid = lib.thumbId(id);
           if (tid) {
-            try {
-              await api.uploadMedia(token, { id: tid, mime: thumb.mime || "image/jpeg", base64: thumb.base64 });
-            } catch (error) {
-              if (isUnauthorizedError(error)) notifyUnauthorized(error, generation);
-            }
+            tasks.push(
+              api.uploadMedia(token, { id: tid, mime: thumb.mime || "image/jpeg", base64: thumb.base64 }).catch(function (error) {
+                if (isUnauthorizedError(error)) notifyUnauthorized(error, gen);
+              })
+            );
           }
         }
+        return Promise.all(tasks);
       }
-      return ids;
+
+      var completed = 0;
+      var failed = false;
+      var pending = [];
+      function finishOne(id, prepared) {
+        return function () {
+          cacheThumb(id, prepared);
+          releaseSlot();
+          completed += 1;
+          if (typeof onProgress === "function") onProgress(completed, total);
+        };
+      }
+      try {
+        for (var i = 0; i < total; i += 1) {
+          if (failed) break;
+          await acquireSlot();
+          if (failed) {
+            releaseSlot();
+            break;
+          }
+          var prepared;
+          try {
+            prepared = await preparePhotoFile(list[i]);
+          } catch (error) {
+            releaseSlot();
+            throw error;
+          }
+          if (failed) {
+            releaseSlot();
+            break;
+          }
+          var task = uploadOne(ids[i], prepared).then(finishOne(ids[i], prepared), function (error) {
+            failed = true;
+            releaseSlot();
+            throw error;
+          });
+          /* 错误由 Promise.all 统一上抛：先挂空 catch 防止提前触发未处理拒绝 */
+          task.catch(function () {});
+          pending.push(task);
+        }
+        await Promise.all(pending);
+        return ids;
+      } catch (error) {
+        /* 等待其余并发上传收尾，避免抛出后仍有在途请求改变缓存 / 触发未处理拒绝 */
+        await Promise.all(pending.map(function (task) {
+          return task.catch(function () {});
+        }));
+        throw error;
+      }
     }
 
     function loadLazyImage(img) {
