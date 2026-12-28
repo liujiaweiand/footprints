@@ -251,6 +251,11 @@ body.lb-flying #lbFrame {
   animation: none;
 }
 
+/* 书本模式同理：飞行测量目标书页矩形期间停掉书页容器入场动画 */
+body.lb-flying .lb-book-wrap {
+  animation: none;
+}
+
 /* ── Dock 指示块：只有 motion.js 成功定位（body.has-dock-pill）后才接管
    active 背景；未加类时（reduced-motion / 无 GSAP / 未 ready）shell.css 的
    .dock button.active 旧样式完整保留，pill 默认 opacity: 0 不可见 ── */

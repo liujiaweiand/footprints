@@ -1330,6 +1330,16 @@
     }
   }
 
+  /* 恢复本次飞行隐藏的目标元素可见性（旧观片器的 #lbImg 或书本模式的书页 img），
+     并保留 #lbImg 兜底恢复以兼容既有生命周期 */
+  function restoreFlightVisibility(flight) {
+    var el = flight && flight.hiddenEl;
+    if (el && el.style) {
+      try { el.style.visibility = ""; } catch (error) { /* 忽略 */ }
+    }
+    restoreLbImgVisibility();
+  }
+
   /* 待定飞行最长等待：缩略图落到 #lbImg 并量出可用矩形；超时则取消待定（不飞向
      预加载前的相框占位盒）。 */
   var LB_FLIGHT_WAIT_MS = 1400;
@@ -1358,9 +1368,13 @@
      已就位的图片再弹一次）。内联抑制要等 #lightbox 关闭（display: none）后才解除。 */
   function suppressLbFrameAnimation(on) {
     var doc = flightDoc();
-    var frame = doc && typeof doc.getElementById === "function" ? doc.getElementById("lbFrame") : null;
-    if (!frame || !frame.style) return;
-    try { frame.style.animation = on ? "none" : ""; } catch (error) { /* 忽略 */ }
+    if (!doc || typeof doc.getElementById !== "function") return;
+    var ids = ["lbFrame", "lbBookWrap"];
+    for (var i = 0; i < ids.length; i += 1) {
+      var node = doc.getElementById(ids[i]);
+      if (!node || !node.style) continue;
+      try { node.style.animation = on ? "none" : ""; } catch (error) { /* 忽略 */ }
+    }
   }
 
   function releaseLbFrameSuppressionIfClosed() {
@@ -1480,7 +1494,8 @@
       flight.clone = null;
     }
     removeFlightClones();
-    restoreLbImgVisibility();
+    if (flight) restoreFlightVisibility(flight);
+    else restoreLbImgVisibility();
     setLbFlying(false);
     releaseLbFrameSuppressionIfClosed();
   }
@@ -1501,11 +1516,13 @@
     removeNode(flight.clone);
     flight.clone = null;
     flight.tween = null;
-    restoreLbImgVisibility();
+    restoreFlightVisibility(flight);
     setLbFlying(false);
     releaseLbFrameSuppressionIfClosed();
     if (lbFlight === flight) {
-      lbFlight = keepTrigger && flight.trigger ? { trigger: flight.trigger, flightDone: true } : null;
+      lbFlight = keepTrigger && flight.trigger
+        ? { trigger: flight.trigger, targetEl: flight.targetEl || flight.lbImg, flightDone: true }
+        : null;
     }
   }
 
@@ -1761,7 +1778,7 @@
        power3.inOut 飞到 #lbImg 的最终矩形 → 交接时克隆与恢复显示的图片同矩形同图。
      - 完成：移除克隆、恢复 #lbImg、移除 body 类、保留 trigger 供飞出。
      - 超时 / 失败 / 被打断：cancelLbFlight 干净收尾。 */
-  function lightboxFlyIn(trigger) {
+  function lightboxFlyIn(trigger, targetEl) {
     if (!ready()) { cancelLbFlight(); return; }
     var doc = flightDoc();
     var g = gsapRef();
@@ -1774,7 +1791,9 @@
     if (!usableRect(startRect)) startRect = viewportRect(trigger);
     if (!usableRect(startRect)) return;
     var overlay = typeof doc.getElementById === "function" ? doc.getElementById("lightbox") : null;
-    var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
+    /* 飞行目标：优先调用方传入的元素（StPageFlip 书页里的 img），否则沿用 #lbImg */
+    var explicitTarget = targetEl && targetEl.nodeType === 1 ? targetEl : null;
+    var lbImg = explicitTarget || (typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null);
     if (!overlay || !lbImg) return;
 
     /* 上一次未完成的飞行（待定 / 飞入 / 飞出 / 残留克隆）先彻底清理，再开始新的飞入 */
@@ -1784,6 +1803,8 @@
       trigger: trigger,
       overlay: overlay,
       lbImg: lbImg,
+      targetEl: explicitTarget,
+      hiddenEl: lbImg,
       clone: null,
       tween: null,
       target: null,
@@ -1812,7 +1833,7 @@
      - trigger 已脱离 DOM / 零尺寸：只清理并重置（关闭后恢复相框入场动画）。
      - 否则从 #lbImg 当前矩形（无 src 或零尺寸时退回 #lbFrame，src 退回 trigger
        缩略图）创建克隆，飞回 trigger 内 img（无则 trigger）矩形后移除。 */
-  function lightboxFlyOut(overlay) {
+  function lightboxFlyOut(overlay, targetEl) {
     if (!ready()) { cancelLbFlight(); scheduleLbFrameRelease(); return; }
     var doc = flightDoc();
     var g = gsapRef();
@@ -1824,6 +1845,8 @@
 
     var prev = lbFlight;
     var trigger = prev ? prev.trigger : null;
+    var storedTarget = prev && prev.targetEl && prev.targetEl.nodeType === 1 ? prev.targetEl : null;
+    var currentTarget = targetEl && targetEl.nodeType === 1 ? targetEl : storedTarget;
     cancelLbFlight();
 
     if (!trigger || trigger.nodeType !== 1) { scheduleLbFrameRelease(); return; }
@@ -1839,19 +1862,25 @@
 
     var lbImg = typeof doc.getElementById === "function" ? doc.getElementById("lbImg") : null;
     var lbFrame = typeof doc.getElementById === "function" ? doc.getElementById("lbFrame") : null;
-    var imgSrc = imgSrcOf(lbImg);
-    var startRect = viewportRect(lbImg);
-    var src = imgSrc;
-    if (!imgSrc || !usableRect(startRect)) {
-      startRect = viewportRect(lbFrame);
-      if (!src) src = imgSrcOf(triggerImg);
+    /* 起飞源：优先当前目标（书本模式为当前书页 img，旧模式为 #lbImg），失效再退回
+       #lbImg / #lbFrame 与触发缩略图 */
+    var startEl = currentTarget || lbImg;
+    var startRect = viewportRect(startEl);
+    var src = imgSrcOf(startEl);
+    if (!src || !usableRect(startRect)) {
+      startRect = viewportRect(lbImg);
+      src = imgSrcOf(lbImg);
+      if (!src || !usableRect(startRect)) {
+        startRect = viewportRect(lbFrame);
+        if (!src) src = imgSrcOf(triggerImg);
+      }
     }
     if (!usableRect(startRect) || !src) { scheduleLbFrameRelease(); return; }
 
     var clone = createFlightClone(doc, src, startRect);
     doc.body.appendChild(clone);
 
-    var flight = { trigger: null, clone: clone, tween: null, done: false, mode: "out", pending: false, cancelWait: null };
+    var flight = { trigger: null, hiddenEl: null, targetEl: null, clone: clone, tween: null, done: false, mode: "out", pending: false, cancelWait: null };
     lbFlight = flight;
     setLbFlying(true);
     try {

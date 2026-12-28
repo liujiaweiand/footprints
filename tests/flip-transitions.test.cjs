@@ -1104,3 +1104,52 @@ test("lightboxFlyIn retarget ignores loads after settle / cancel / killAll, stal
   assert.equal(scene2.lbImg.style.visibility, "");
   assert.doesNotThrow(() => env2.M.killAll());
 });
+
+test("lightboxFlyIn / lightboxFlyOut support an explicit book page target", () => {
+  const env = createEnv({});
+  const scene = setupLightbox(env, {});
+  const bookImg = env.makeEl("img", { src: "blob:book-thumb-1", rect: fakeRect(380, 160, 420, 480) });
+  bookImg.naturalWidth = 640;
+  bookImg.offsetWidth = 420;
+  bookImg.offsetHeight = 480;
+  env.doc.body.appendChild(bookImg);
+  env.M.lightboxFlyIn(scene.trigger, bookImg);
+  assert.equal(env.calls.fromTo.length, 1);
+  assert.equal(bookImg.style.visibility, "hidden");
+  assert.equal(scene.lbImg.style.visibility, "");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), true);
+  const rec = env.calls.fromTo[0];
+  assert.equal(rec.toVars.left, 380);
+  assert.equal(rec.toVars.top, 160);
+  assert.equal(rec.toVars.width, 420);
+  assert.equal(rec.toVars.height, 480);
+  rec.toVars.onComplete();
+  assert.equal(bookImg.style.visibility, "");
+  assert.equal(env.doc.body.classList.contains("lb-flying"), false);
+
+  const currentImg = env.makeEl("img", { src: "blob:book-full-2", rect: fakeRect(400, 180, 360, 400) });
+  env.doc.body.appendChild(currentImg);
+  env.M.lightboxFlyOut(scene.lightbox, currentImg);
+  assert.equal(env.calls.to.length, 1);
+  const out = env.calls.to[0];
+  assert.equal(out.target.src, "blob:book-full-2");
+  assert.equal(out.target.style.left, "400px");
+  assert.equal(out.target.style.top, "180px");
+  assert.equal(out.target.style.width, "360px");
+  assert.equal(out.target.style.height, "400px");
+  assert.equal(out.vars.left, 80);
+  assert.equal(out.vars.top, 200);
+  out.vars.onComplete();
+  assert.equal(env.doc.querySelectorAll(".lb-flight-clone").length, 0);
+
+  const env2 = createEnv({});
+  const scene2 = setupLightbox(env2, {});
+  const pendingImg = env2.makeEl("img", { src: "blob:book-not-ready", rect: fakeRect(0, 0, 0, 0) });
+  pendingImg.naturalWidth = 0;
+  env2.doc.body.appendChild(pendingImg);
+  env2.M.lightboxFlyIn(scene2.trigger, pendingImg);
+  assert.equal(pendingImg.style.visibility, "hidden");
+  env2.M.killAll();
+  assert.equal(pendingImg.style.visibility, "");
+  assert.equal(env2.calls.fromTo.length, 0);
+});

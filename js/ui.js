@@ -44,11 +44,12 @@
     if (motion && typeof motion.lockScroll === "function") motion.lockScroll(!!locked);
   }
 
-  /* 观片器 FLIP 转场（装饰层）：motion.js 未加载 / 未就绪时静默跳过。
-     飞出必须在移除 .open 之前调用，克隆才能从 #lbImg 当前矩形起飞。 */
-  function lightboxMotion(name, arg) {
+  /* 观片器动效（装饰层）：motion.js 未加载 / 未就绪时静默跳过。飞出必须在
+     移除 .open 之前调用，克隆才能从当前目标（书页照片或 #lbImg）矩形起飞。 */
+  function lightboxMotion(name, a, b) {
     var motion = root.FootprintsMotion;
-    if (motion && typeof motion[name] === "function") motion[name](arg);
+    if (motion && typeof motion[name] === "function") return motion[name](a, b);
+    return undefined;
   }
 
   /* ── Toast ─────────────────────────────────────────────────── */
@@ -182,8 +183,9 @@
 
     var entry = overlayStack[index];
     overlayStack.splice(index, 1);
-    /* 观片器关闭前先从相框飞回触发缩略图（#lightbox 此时仍可见） */
-    if (entry.el.id === "lightbox") lightboxMotion("lightboxFlyOut", entry.el);
+    /* 观片器关闭前先从相框飞回触发缩略图（#lightbox 此时仍可见）；书本模式传入
+       当前书页 img 作为起飞源（翻过页后逐页不同） */
+    if (entry.el.id === "lightbox") lightboxMotion("lightboxFlyOut", entry.el, lbCurrentBookTarget());
     entry.el.classList.remove("open");
     entry.el.setAttribute("aria-hidden", "true");
     onLightboxClosed(entry.el);
@@ -287,7 +289,7 @@
      - 先用缩略图占位，再拉原图；加载中 #lbSpinner 骨架微光，原图到位替换 src；
        快速切图时用递增令牌丢弃过期响应。
      - 预取相邻两张原图；#lbCount 为「(index+1) / 总数」。
-     - ←/→ 循环切图（焦点在输入控件时不拦截）；在 #lbFrame 上
+     - ←/→ 循环切图（焦点在输入控件时不拦截）；在 #lbFrame / 书页上
        pointerdown/pointerup 水平位移 > 40px 切图；#lbPrev/#lbNext 循环切图。
      - 轻点照片（位移不超过 10px）或点 #lbZoomOpen 打开 #lbZoom 放大查看层；
        放大层内支持滚轮 / 双指缩放、拖动平移、双击切换，Esc 先退出放大。
@@ -320,6 +322,8 @@
     swipeGuardTimer: null,
     backdropSlot: -1,
     backdropRequest: 0,
+    book: null,
+    bookDrag: null
   };
 
   var lbZoomState = {
@@ -537,17 +541,14 @@
     }
   }
 
-  function lbShowItem(index) {
+  /* 说明卡 / 计数 / 翻页按钮 / 模糊背景：旧观片器与 StPageFlip 书本模式共用 */
+  function lbRenderMeta(index) {
     var doc = getDoc();
-    if (!doc) return;
+    if (!doc) return null;
     var n = lb.items.length;
-    if (!n) return;
-    index = ((index % n) + n) % n;
-    lb.index = index;
-    var token = (lb.token += 1);
+    if (!n) return null;
     var item = lb.items[index] || {};
     var record = item.record || {};
-
     var title = item.title || record.title || "成长照片";
     var meta = item.meta || "";
     var bodyText = record.content == null ? "" : String(record.content).trim();
@@ -583,6 +584,23 @@
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
 
+    var prevBtn = doc.getElementById("lbPrev");
+    var nextBtn = doc.getElementById("lbNext");
+    if (prevBtn) prevBtn.classList.toggle("hidden", n <= 1);
+    if (nextBtn) nextBtn.classList.toggle("hidden", n <= 1);
+
+    lbSetBackdrop(item.mediaId);
+    return { item: item, title: title, mediaId: item.mediaId ? String(item.mediaId) : "" };
+  }
+
+  function lbApplyItem(index, token) {
+    var doc = getDoc();
+    if (!doc) return;
+    var metaInfo = lbRenderMeta(index);
+    if (!metaInfo) return;
+    var title = metaInfo.title;
+    var mediaId = metaInfo.mediaId;
+
     var img = lb.img || doc.getElementById("lbImg");
     if (img) {
       img.alt = title;
@@ -594,12 +612,6 @@
     lb.fullApplied = false;
     lbShowSpinner();
 
-    var prevBtn = doc.getElementById("lbPrev");
-    var nextBtn = doc.getElementById("lbNext");
-    if (prevBtn) prevBtn.classList.toggle("hidden", n <= 1);
-    if (nextBtn) nextBtn.classList.toggle("hidden", n <= 1);
-
-    var mediaId = item.mediaId;
     if (mediaId) {
       if (typeof lb.getThumbUrl === "function") {
         Promise.resolve().then(function () { return lb.getThumbUrl(mediaId); }).then(function (url) {
@@ -625,9 +637,368 @@
     lbPreloadNeighbors(index);
   }
 
+  /* 旧观片器（回退模式 / 单张照片）：立即切换到第 index 张 */
+  function lbShowItem(index) {
+    var doc = getDoc();
+    if (!doc) return;
+    var n = lb.items.length;
+    if (!n) return;
+    index = ((index % n) + n) % n;
+    lb.index = index;
+    var token = (lb.token += 1);
+    lbApplyItem(index, token);
+  }
+
+  /* ── StPageFlip 书本模式 ────────────────────────────────────────
+     外部 page-flip 脚本可用、非 reduced-motion 且照片 ≥ 2 张时启用：用 StPageFlip
+     单页竖屏 HTML 模式接管书页翻折 / 拖动 / 角标手势；说明卡、模糊背景、计数与
+     删除逻辑仍由本模块同步。缩略图先铺页，原图预热解码后静默替换。 ── */
+  function lbUseBookMode() {
+    if (!root.St || typeof root.St.PageFlip !== "function") return false;
+    if (typeof root.matchMedia === "function") {
+      try {
+        if (root.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      } catch (error) { /* 忽略 */ }
+    }
+    return lb.items.length >= 2;
+  }
+
+  /* StPageFlip 的 render.start() 启动的 rAF 循环不会被 destroy() 停止：在
+     loadFromHTML 同步窗口里临时拦截 rAF，把它的自循环包装成受 state.alive
+     守卫的版本；关闭时 alive=false 即停（不影响 GSAP / Lenis 等其它回调）。 */
+  function lbLoadBookWithRafGuard(state, start) {
+    var raf = root.requestAnimationFrame;
+    if (typeof raf !== "function") { start(); return; }
+    var prev = raf;
+    var entries = [];
+    function lookup(fn) {
+      for (var i = 0; i < entries.length; i += 1) {
+        if (entries[i][0] === fn) return entries[i][1];
+      }
+      return null;
+    }
+    function wrap(fn) {
+      var existing = lookup(fn);
+      if (existing) return existing;
+      var guard = function (time) {
+        if (!state.alive) return;
+        var current = root.requestAnimationFrame;
+        root.requestAnimationFrame = function (next) {
+          if (next === fn) return prev.call(root, guard);
+          return current ? current.call(root, next) : prev.call(root, next);
+        };
+        try { fn(time); } finally { root.requestAnimationFrame = current; }
+      };
+      entries.push([fn, guard]);
+      return guard;
+    }
+    root.requestAnimationFrame = function (fn) { return prev.call(root, wrap(fn)); };
+    try { start(); } finally { root.requestAnimationFrame = prev; }
+  }
+
+  /* StPageFlip 2.0.7 在 portrait 单页模式下 flipPrev 会错误地把上一页放在离屏左半页
+     翻转（当前页保持不动后硬切）。修正方式：
+     1) 向前翻改为「镜像正翻」——临时把上一页放到下一页槽位，给书本容器加
+        is-prev-mirror（scaleX(-1)，页内装裱层再 scaleX(-1) 保持照片正向），
+        调用 flipNext 后屏幕上的卷页方向即镜像为从左往右；翻完复原页码与槽位；
+     2) 禁掉库内 portrait BACK 的慢速拖拽折页（几何同样错误），快速右滑仍由
+        UI 调 flipPrev → 本函数完成镜像翻页。 */
+  function lbBookPrevRestore(state, rec, silent) {
+    var book = state && state.book;
+    if (!rec) return;
+    if (rec.timer != null) {
+      try { if (typeof root.clearTimeout === "function") root.clearTimeout(rec.timer); } catch (error) { /* 忽略 */ }
+      rec.timer = null;
+    }
+    if (state && state.prevFlip === rec) state.prevFlip = null;
+    if (state && state.wrap && state.wrap.classList) state.wrap.classList.remove("is-prev-mirror");
+    var pages = book && book.pages;
+    if (pages && Array.isArray(pages.pages)) {
+      if (rec.hasNextSlot) pages.pages[rec.current + 1] = rec.displaced;
+      else if (pages.pages.length > rec.pageCount) pages.pages.length = rec.pageCount;
+    }
+    if (rec.appendedSpread && pages && Array.isArray(pages.portraitSpread) && pages.portraitSpread.length) {
+      pages.portraitSpread.pop();
+    }
+    if (silent && pages) {
+      pages.currentSpreadIndex = rec.current;
+      pages.currentPageIndex = rec.current;
+    }
+  }
+
+  function lbBookFlipPrevMirrored(state, corner) {
+    if (!state || !state.alive || lb.book !== state) return false;
+    var book = state.book;
+    if (!book) return false;
+    var pages = book && book.pages;
+    if (!pages || !Array.isArray(pages.pages) || typeof book.flipNext !== "function") return false;
+    if (state.prevFlip) return true;
+    var n = pages.pages.length;
+    var current = typeof book.getCurrentPageIndex === "function" ? book.getCurrentPageIndex() : lb.index;
+    current = Number(current);
+    if (!isFinite(current)) current = lb.index;
+    current = Math.floor(current);
+    if (current <= 0 || current >= n) return false;
+    var target = current - 1;
+    var wrap = state.wrap;
+    if (!wrap || !wrap.classList) return false;
+    var hasNextSlot = current + 1 < n;
+    var rec = {
+      current: current,
+      target: target,
+      hasNextSlot: hasNextSlot,
+      displaced: hasNextSlot ? pages.pages[current + 1] : undefined,
+      appendedSpread: false,
+      pageCount: n,
+      timer: null
+    };
+    pages.pages[current + 1] = pages.pages[target];
+    if (!hasNextSlot && Array.isArray(pages.portraitSpread)) {
+      pages.portraitSpread.push([current + 1]);
+      rec.appendedSpread = true;
+    }
+    state.prevFlip = rec;
+    wrap.classList.add("is-prev-mirror");
+    var ok = false;
+    try {
+      book.flipNext(corner);
+      ok = true;
+    } catch (error) {
+      ok = false;
+    }
+    if (!ok) {
+      lbBookPrevRestore(state, rec, true);
+      return false;
+    }
+    if (typeof root.setTimeout === "function") {
+      rec.timer = root.setTimeout(function () {
+        rec.timer = null;
+        if (state.alive && lb.book === state && state.prevFlip === rec) lbBookPrevRestore(state, rec, true);
+      }, 1600);
+    }
+    return true;
+  }
+
+  function lbSetupBookPrevMirror(state, book) {
+    if (!book) return;
+    var pages = book.pages;
+    if (pages && typeof pages.getFlippingPage === "function") {
+      var origGetFlipping = pages.getFlippingPage;
+      pages.getFlippingPage = function (direction) {
+        if (direction === 1 && this.render && typeof this.render.getOrientation === "function" && this.render.getOrientation() === "portrait") {
+          throw new Error("lb: portrait back fold uses mirrored next");
+        }
+        return origGetFlipping.call(this, direction);
+      };
+    }
+    if (typeof book.flipPrev === "function") {
+      var origFlipPrev = book.flipPrev;
+      book.flipPrev = function (corner) {
+        var pagesNow = book.pages;
+        if (!pagesNow || !Array.isArray(pagesNow.pages) || typeof book.flipNext !== "function") {
+          return origFlipPrev.call(book, corner);
+        }
+        return lbBookFlipPrevMirrored(state, corner);
+      };
+    }
+  }
+
+  function lbDestroyBook() {
+    var state = lb.book;
+    lb.book = null;
+    if (!state) return;
+    state.alive = false;
+    try {
+      if (state.book && typeof state.book.destroy === "function") state.book.destroy();
+    } catch (error) { /* 忽略 */ }
+    var host = state.host;
+    if (host && host.parentNode && typeof host.parentNode.removeChild === "function") {
+      try { host.parentNode.removeChild(host); } catch (error) { /* 忽略 */ }
+    }
+    var wrap = state.wrap || lbById("lbBookWrap");
+    if (wrap) wrap.classList.add("hidden");
+    var frame = state.frame || lbById("lbFrame");
+    if (frame) frame.classList.remove("hidden");
+  }
+
+  function lbLoadBookPage(state, index) {
+    if (!state || !state.alive || lb.book !== state) return;
+    var entry = state.entries[index];
+    if (!entry || !entry.mediaId || !entry.img) return;
+    if (!entry.thumbRequested) {
+      entry.thumbRequested = true;
+      Promise.resolve().then(function () {
+        return typeof lb.getThumbUrl === "function" ? lb.getThumbUrl(entry.mediaId) : "";
+      }).then(function (url) {
+        if (!state.alive || lb.book !== state || !url) return;
+        entry.thumbUrl = String(url);
+        if (!entry.fullUrl && entry.img) {
+          entry.img.onload = function () { if (entry.mount) entry.mount.classList.remove("is-loading"); };
+          entry.img.onerror = function () { if (entry.mount) entry.mount.classList.remove("is-loading"); };
+          entry.img.src = entry.thumbUrl;
+        }
+      }).catch(function () { /* 静默 */ });
+    }
+    if (!entry.fullRequested && typeof lb.getFullUrl === "function") {
+      entry.fullRequested = true;
+      Promise.resolve().then(function () { return lb.getFullUrl(entry.mediaId); }).then(function (url) {
+        if (!state.alive || lb.book !== state || !url) return;
+        entry.fullUrl = String(url);
+        function applyFull() {
+          if (!state.alive || lb.book !== state || !entry.img) return;
+          if (entry.img.getAttribute("src") !== entry.fullUrl) entry.img.src = entry.fullUrl;
+          if (entry.mount) entry.mount.classList.remove("is-loading");
+        }
+        var Preload = typeof root.Image === "function" ? root.Image : null;
+        if (Preload) {
+          var pre = new Preload();
+          pre.onload = applyFull;
+          pre.onerror = function () {};
+          pre.src = entry.fullUrl;
+        } else {
+          applyFull();
+        }
+      }).catch(function () { /* 静默 */ });
+    }
+  }
+
+  function lbWarmBookImages(state, index) {
+    if (!state || !state.alive || lb.book !== state) return;
+    var n = state.entries.length;
+    var targets = [index - 1, index, index + 1];
+    for (var k = 0; k < targets.length; k += 1) {
+      var i = targets[k];
+      if (i < 0 || i >= n) continue;
+      lbLoadBookPage(state, i);
+    }
+  }
+
+  function lbOnBookFlip(index) {
+    var state = lb.book;
+    if (!state || !state.alive || !lb.isOpen) return;
+    var n = lb.items.length;
+    if (!n) return;
+    var page = Number(index);
+    if (!isFinite(page)) page = 0;
+    page = ((Math.floor(page) % n) + n) % n;
+    state.lastFlipPage = page;
+    lb.index = page;
+    lbRenderMeta(page);
+    lbWarmBookImages(state, page);
+  }
+
+  /* 当前展示书页的照片元素：开合飞行与飞出起飞源都指向它 */
+  function lbCurrentBookTarget() {
+    var state = lb.book;
+    if (!state || !state.alive || !state.entries) return null;
+    var entry = state.entries[lb.index];
+    return entry && entry.img ? entry.img : null;
+  }
+
+  function lbOpenBook(index) {
+    var doc = getDoc();
+    if (!doc) return false;
+    var wrap = doc.getElementById("lbBookWrap");
+    var frame = doc.getElementById("lbFrame");
+    if (!wrap || !root.St || typeof root.St.PageFlip !== "function") return false;
+    lbDestroyBook();
+    if (frame) frame.classList.add("hidden");
+    wrap.classList.remove("hidden");
+    var host = doc.createElement("div");
+    host.id = "lbBook";
+    host.className = "lb-book";
+    wrap.appendChild(host);
+    var pages = [];
+    var entries = [];
+    for (var i = 0; i < lb.items.length; i += 1) {
+      var item = lb.items[i] || {};
+      var record = item.record || {};
+      var pageEl = doc.createElement("div");
+      pageEl.className = "lb-book-page";
+      pageEl.setAttribute("data-density", "soft");
+      var mount = doc.createElement("div");
+      mount.className = "lb-book-mount is-loading";
+      var img = doc.createElement("img");
+      img.className = "lb-book-img";
+      img.alt = item.title || record.title || "成长照片";
+      img.setAttribute("draggable", "false");
+      mount.appendChild(img);
+      pageEl.appendChild(mount);
+      pages.push(pageEl);
+      entries.push({ mediaId: item.mediaId ? String(item.mediaId) : "", img: img, mount: mount });
+    }
+    var state = { alive: true, host: host, wrap: wrap, frame: frame, entries: entries, book: null, lastFlipPage: -1 };
+    lb.book = state;
+    var book;
+    try {
+      book = new root.St.PageFlip(host, {
+        width: 800,
+        height: 1000,
+        size: "stretch",
+        minWidth: 320,
+        maxWidth: 700,
+        minHeight: 200,
+        maxHeight: 900,
+        usePortrait: true,
+        showCover: false,
+        drawShadow: true,
+        flippingTime: 800,
+        maxShadowOpacity: 0.58,
+        mobileScrollSupport: false,
+        swipeDistance: 26,
+        clickEventForward: false,
+        useMouseEvents: true,
+        showPageCorners: true,
+        disableFlipByClick: true,
+        autoSize: true,
+        startPage: index
+      });
+    } catch (error) {
+      lbDestroyBook();
+      return false;
+    }
+    state.book = book;
+    if (typeof book.on === "function") {
+      book.on("flip", function (event) {
+        if (!state.alive || lb.book !== state) return;
+        var page = event && typeof event.data === "number"
+          ? event.data
+          : (typeof book.getCurrentPageIndex === "function" ? book.getCurrentPageIndex() : lb.index);
+        if (state.prevFlip) {
+          var rec = state.prevFlip;
+          lbBookPrevRestore(state, rec, false);
+          var pagesNow = book.pages;
+          if (pagesNow) {
+            pagesNow.currentSpreadIndex = rec.target;
+            pagesNow.currentPageIndex = rec.target;
+          }
+          lbOnBookFlip(rec.target);
+          return;
+        }
+        lbOnBookFlip(page);
+      });
+    }
+    try {
+      lbLoadBookWithRafGuard(state, function () { book.loadFromHTML(pages); });
+    } catch (error) {
+      lbDestroyBook();
+      return false;
+    }
+    lbSetupBookPrevMirror(state, book);
+    /* 个别版本初始 show 不触发 flip 事件时兜底同步首屏元信息 */
+    if (lb.book === state && state.lastFlipPage !== index) lbOnBookFlip(index);
+    return true;
+  }
+
   function lbStep(delta) {
     var n = lb.items.length;
-    if (!lb.isOpen || n < 2) return;
+    if (!lb.isOpen || n < 2 || lbZoomState.open) return;
+    if (lb.book && lb.book.alive && lb.book.book) {
+      var book = lb.book.book;
+      if (delta > 0 && typeof book.flipNext === "function") book.flipNext();
+      else if (delta < 0 && typeof book.flipPrev === "function") book.flipPrev();
+      return;
+    }
     lbShowItem(lb.index + delta);
   }
 
@@ -641,6 +1012,64 @@
     lbStep(key === "ArrowRight" ? 1 : -1);
   }
 
+  /* 书本模式慢速右滑：库内 portrait BACK 折页已禁用（几何错误），这里补一条
+     右滑手势兜底——松手位移 ≥36px 触发 flipPrev（镜像正翻）。左滑仍交给
+     StPageFlip 原生跟手卷页；若与库内快速右滑重复触发，镜像翻页包装器会幂等忽略。
+     未拖动（位移 < 8px）的轻点打开放大查看层。 */
+  function lbBindBookPrevDrag(wrap) {
+    var doc = getDoc();
+    if (!doc) return;
+    wrap.addEventListener("pointerdown", function (event) {
+      if (!lb.isOpen || lbZoomState.open || !lb.book || !lb.book.alive) return;
+      if (event.pointerType === "mouse" && typeof event.button === "number" && event.button !== 0) return;
+      lb.bookDrag = {
+        id: event.pointerId,
+        x: typeof event.clientX === "number" ? event.clientX : 0,
+        y: typeof event.clientY === "number" ? event.clientY : 0,
+        axis: ""
+      };
+    });
+    doc.addEventListener("pointermove", function (event) {
+      var start = lb.bookDrag;
+      if (!start || event.pointerId !== start.id) return;
+      var dx = (typeof event.clientX === "number" ? event.clientX : 0) - start.x;
+      var dy = (typeof event.clientY === "number" ? event.clientY : 0) - start.y;
+      if (!start.axis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        start.axis = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : "y";
+      }
+    });
+    doc.addEventListener("pointerup", function (event) {
+      var start = lb.bookDrag;
+      if (!start || event.pointerId !== start.id) return;
+      lb.bookDrag = null;
+      if (!lb.isOpen || lbZoomState.open) return;
+      var dx = (typeof event.clientX === "number" ? event.clientX : 0) - start.x;
+      var dy = (typeof event.clientY === "number" ? event.clientY : 0) - start.y;
+      if (start.axis === "right") {
+        if (dx >= 36 && dx > Math.abs(dy)) lbStep(-1);
+        return;
+      }
+      if (start.axis || Math.abs(dx) > LB_TAP_SLOP || Math.abs(dy) > LB_TAP_SLOP) return;
+      var state = lb.book;
+      if (!state || !state.alive || state.prevFlip) return;
+      var book = state.book;
+      if (book && typeof book.getState === "function") {
+        try {
+          if (book.getState() !== "read") return;
+        } catch (error) { /* 忽略 */ }
+      }
+      lbOpenZoom();
+    });
+    doc.addEventListener("pointercancel", function (event) {
+      if (!lb.bookDrag) return;
+      if (event && typeof event.pointerId === "number" && event.pointerId !== lb.bookDrag.id) return;
+      lb.bookDrag = null;
+    });
+  }
+
+  /* 旧观片器（回退模式 / 单张照片）：松手位移 > 40px 切到相邻照片；
+     位移不超过 LB_TAP_SLOP 的轻点打开放大查看层 */
   function lbBindSwipe(frame) {
     var doc = getDoc();
     if (!doc) return;
@@ -1151,12 +1580,14 @@
     lb.isOpen = false;
     lbCloseZoom();
     lb.token += 1;
+    lbDestroyBook();
     lb.items = [];
     lb.index = 0;
     lb.desiredSrc = "";
     lb.desiredIsFull = false;
     lb.fullApplied = false;
     lb.swipeGuard = false;
+    lb.bookDrag = null;
     if (lb.swipeGuardTimer) {
       root.clearTimeout(lb.swipeGuardTimer);
       lb.swipeGuardTimer = null;
@@ -1219,6 +1650,9 @@
     }
     var frame = doc.getElementById("lbFrame");
     if (frame) lbBindSwipe(frame);
+    var bookWrap = doc.getElementById("lbBookWrap");
+    if (bookWrap) lbBindBookPrevDrag(bookWrap);
+    lbBindZoom(doc);
     doc.addEventListener("keydown", lbOnKeydown);
   }
 
@@ -1242,6 +1676,11 @@
     lb.index = idx;
     lb.isOpen = true;
     openOverlay(overlay, opener && opener.nodeType === 1 ? opener : undefined);
+    if (lbUseBookMode() && lbOpenBook(idx)) {
+      var bookTargetImg = lbCurrentBookTarget();
+      if (opener && opener.nodeType === 1 && bookTargetImg) lightboxMotion("lightboxFlyIn", opener, bookTargetImg);
+      return;
+    }
     lbShowItem(idx);
     /* 浮层已显示且当前条目已就位后，从触发缩略图飞入相框（opener 非元素时内部跳过） */
     if (opener && opener.nodeType === 1) lightboxMotion("lightboxFlyIn", opener);

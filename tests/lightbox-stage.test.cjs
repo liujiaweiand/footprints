@@ -1,0 +1,658 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const ROOT = path.join(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+test("lightbox backdrop markup provides two crossfade layers and a veil before the stars", () => {
+  const html = read("index.html");
+  const start = html.indexOf('id="lbBackdrop"');
+  const starAt = html.indexOf("lb-star s1", start);
+  assert.ok(start > 0 && starAt > start, "lbBackdrop / stars missing");
+  const block = html.slice(start, starAt);
+  assert.match(block, /<img[^>]+id="lbBackdropA"[^>]+class="lb-backdrop-img"/);
+  assert.match(block, /<img[^>]+id="lbBackdropB"[^>]+class="lb-backdrop-img"/);
+  assert.match(block, /class="lb-backdrop-veil"/);
+});
+
+test("shell.css styles blurred backdrop crossfade, photo breathing and mobile blur", () => {
+  const css = read("css/shell.css");
+  assert.match(css, /#lightbox\s*\{[\s\S]*?\.lb-backdrop-img/);
+  assert.match(css, /\.lb-backdrop-img\s*\{[^}]*filter:\s*blur\(/);
+  assert.match(css, /\.lb-backdrop-img\s*\{[^}]*transition:\s*opacity/);
+  assert.match(css, /\.lb-backdrop-img\.is-on\s*\{[^}]*opacity:\s*1/);
+  assert.match(css, /\.lb-backdrop-veil\s*\{[^}]*background:/);
+  assert.match(css, /@keyframes lb-img-breathe\s*\{[\s\S]*?scale\(1\.035\)/);
+  assert.match(css, /#lbImg\.is-ready\s*\{[^}]*animation:\s*[^;]*lb-img-in[^;]*lb-img-breathe/);
+  assert.match(css, /@media \(max-width: 860px\)\s*\{[\s\S]*\.lb-backdrop-img\s*\{[^}]*blur\(22px\)[^}]*\}/);
+});
+
+test("shell.css reduced-motion disables backdrop transitions", () => {
+  const css = read("css/shell.css");
+  const mediaAt = css.lastIndexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(mediaAt > 0, "reduced-motion block missing");
+  const block = css.slice(mediaAt);
+  assert.match(block, /\.lb-backdrop-img\s*\{[^}]*transition:\s*none\s*!important/);
+});
+
+test("StPageFlip book mode wires script, container and page styles", () => {
+  const html = read("index.html");
+  const css = read("css/shell.css");
+  assert.match(html, /page-flip@2\.0\.7\/dist\/js\/page-flip\.browser\.js/);
+  assert.ok(html.indexOf("page-flip.browser.js") < html.indexOf("js/app.js"));
+  const bookAt = html.indexOf('id="lbBookWrap"');
+  const captionAt = html.indexOf('class="lb-caption paper-card"');
+  const frameClose = html.indexOf("</figure>");
+  assert.ok(bookAt > frameClose && captionAt > bookAt, "#lbBookWrap should sit between #lbFrame and .lb-caption");
+  assert.match(html, /id="lbBookWrap"[^>]+class="lb-book-wrap hidden"/);
+  assert.match(css, /\.lb-book-wrap\s*\{[^}]*grid-column:\s*1/);
+  assert.match(css, /\.lb-book-wrap\s*\{[^}]*pointer-events:\s*auto/);
+  assert.match(css, /\.lb-book-page\s*\{[^}]*background:/);
+  assert.match(css, /\.lb-book-mount\s*\{[^}]*position:\s*absolute/);
+  assert.match(css, /\.lb-book-img\s*\{[^}]*object-fit:\s*contain/);
+  assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book\s*\{[^}]*scaleX\(-1\)/);
+  assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book-mount\s*\{[^}]*scaleX\(-1\)/);
+  assert.match(css, /@media \(max-width: 860px\)\s*\{[\s\S]*\.lb-book-wrap\s*\{[^}]*width:/);
+  const motionCss = read("css/motion.css");
+  assert.match(motionCss, /body\.lb-flying\s+\.lb-book-wrap\s*\{[^}]*animation:\s*none/);
+});
+
+test("legacy hand-written page-turn helpers are removed from runtime code and markup", () => {
+  const motion = read("js/motion.js");
+  const ui = read("js/ui.js");
+  const html = read("index.html");
+  const css = read("css/shell.css");
+  assert.doesNotMatch(motion, /lightboxTurn|lightboxDrag|cancelLightboxTurn|lbTurnVeil|lbCaptionCard|lbTurnPerspective/);
+  assert.doesNotMatch(ui, /lightboxTurn|lightboxDrag|cancelLightboxTurn|lbPrepareImage|lbSignalReady|pendingReady|is-turn/);
+  assert.doesNotMatch(html, /lbTurnVeil|lb-turn-veil|lbCaption/);
+  assert.doesNotMatch(css, /lb-turn-veil|is-ready\.is-turn|#lbImg\.is-turn/);
+});
+
+/* ── ui.js 观片器（假 DOM + 假 St.PageFlip） ─────────────────────── */
+function uiNode(id, tag, className) {
+  const el = {
+    nodeType: 1,
+    id: id || "",
+    tagName: String(tag || "DIV").toUpperCase(),
+    className: className || "",
+    textContent: "",
+    scrollTop: 0,
+    children: [],
+    parentNode: null,
+    attributes: {},
+    listeners: {},
+    style: {},
+    _classes: {},
+    onload: null,
+    onerror: null,
+    complete: false,
+    naturalWidth: 0,
+  };
+  el.classList = {
+    add(name) { el._classes[name] = true; },
+    remove(name) { delete el._classes[name]; },
+    contains(name) { return !!el._classes[name]; },
+    toggle(name, on) {
+      if (on === undefined) on = !el._classes[name];
+      if (on) el._classes[name] = true;
+      else delete el._classes[name];
+      return !!on;
+    },
+  };
+  el.setAttribute = (k, v) => { el.attributes[k] = String(v); };
+  el.getAttribute = (k) => (Object.prototype.hasOwnProperty.call(el.attributes, k) ? el.attributes[k] : null);
+  el.hasAttribute = (k) => Object.prototype.hasOwnProperty.call(el.attributes, k);
+  el.removeAttribute = (k) => { delete el.attributes[k]; };
+  el.addEventListener = (name, fn) => { (el.listeners[name] = el.listeners[name] || []).push(fn); };
+  el.appendChild = (child) => { child.parentNode = el; el.children.push(child); return child; };
+  el.removeChild = (child) => {
+    const i = el.children.indexOf(child);
+    if (i >= 0) el.children.splice(i, 1);
+    child.parentNode = null;
+    return child;
+  };
+  el.querySelector = () => null;
+  el.querySelectorAll = () => [];
+  el.closest = () => null;
+  el.contains = (node) => node === el;
+  el.focus = () => {};
+  el.getClientRects = () => [];
+  el.fire = (name, event) => {
+    const list = (el.listeners[name] || []).slice();
+    list.forEach((fn) => fn(event || {}));
+  };
+  Object.defineProperty(el, "src", {
+    get() { return el.attributes.src || ""; },
+    set(v) { el.attributes.src = String(v); },
+  });
+  return el;
+}
+
+function loadUI(opts) {
+  const o = opts || {};
+  const calls = { flyOut: 0, flyIn: 0, flyInTarget: null, flyOutTarget: null, locked: [], books: [], flipNext: 0, flipPrev: 0, destroyed: 0 };
+  const doc = {
+    _byId: {},
+    _listeners: {},
+    body: uiNode("body", "BODY"),
+    documentElement: uiNode("html", "HTML"),
+    activeElement: null,
+    getElementById(id) { return doc._byId[id] || null; },
+    createElement(tag) { return uiNode("", tag); },
+    addEventListener(name, fn) { (doc._listeners[name] = doc._listeners[name] || []).push(fn); },
+    querySelector(sel) { return sel === "#lightbox .lb-caption" ? doc._byId.lbCaption : null; },
+    contains() { return true; },
+  };
+  doc.fire = (name, event) => {
+    const list = (doc._listeners[name] || []).slice();
+    list.forEach((fn) => fn(event || {}));
+  };
+
+  const overlay = uiNode("lightbox", "DIV");
+  overlay.setAttribute("data-overlay", "");
+  overlay.setAttribute("data-overlay-no-backdrop-close", "");
+  const caption = uiNode("lbCaption", "DIV", "lb-caption paper-card");
+  const lbStage = uiNode("lbStage", "DIV", "lb-stage");
+  overlay.querySelector = (sel) => (sel === ".lb-caption" ? caption : (sel === ".lb-stage" ? lbStage : null));
+  doc._byId.lightbox = overlay;
+  doc._byId.lbCaption = caption;
+  doc._byId.lbStage = lbStage;
+  const ids = [
+    ["lbBackdropA", "IMG"], ["lbBackdropB", "IMG"], ["lbFrame", "FIGURE"], ["lbImg", "IMG"],
+    ["lbBookWrap", "DIV"], ["lbSpinner", "DIV"], ["lbTitle", "H2"], ["lbMeta", "P"], ["lbBody", "P"],
+    ["lbTags", "DIV"], ["lbCount", "SPAN"], ["lbPrev", "BUTTON"], ["lbNext", "BUTTON"],
+    ["lbZoom", "DIV"], ["lbZoomStage", "DIV"], ["lbZoomCanvas", "DIV"], ["lbZoomImg", "IMG"],
+    ["lbZoomSpinner", "DIV"], ["lbZoomClose", "BUTTON"], ["lbZoomOpen", "BUTTON"],
+  ];
+  ids.forEach(([id, tag]) => {
+    const node = uiNode(id, tag);
+    if (id === "lbBody" || id === "lbTags") node.classList.add("hidden");
+    if (id === "lbBookWrap") node.classList.add("hidden");
+    if (id === "lbZoom") node.setAttribute("aria-hidden", "true");
+    doc._byId[id] = node;
+  });
+  doc._byId.lbZoomSpinner.classList.add("hidden");
+
+  const motion = {
+    lockScroll(locked) { calls.locked.push(locked); },
+    lightboxFlyIn(trigger, target) { calls.flyIn += 1; calls.flyInTarget = target || null; },
+    lightboxFlyOut(overlayEl, target) { calls.flyOut += 1; calls.flyOutTarget = target || null; },
+  };
+
+  const sandbox = {
+    document: doc,
+    FootprintsMotion: motion,
+    matchMedia(query) {
+      return { matches: !!o.reduced && query.indexOf("prefers-reduced-motion") !== -1 };
+    },
+    setTimeout(fn, ms) { return { fn, ms }; },
+    clearTimeout() {},
+  };
+  if (o.useBook) {
+    function FakePageFlip(host, settings) {
+      if (o.throwBook) throw new Error("pageflip boom");
+      this.host = host;
+      this.settings = settings;
+      this.listeners = {};
+      this.index = settings.startPage || 0;
+      this.pages = [];
+      calls.books.push(this);
+    }
+    FakePageFlip.prototype.on = function (name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); };
+    FakePageFlip.prototype.emit = function (name, data) { (this.listeners[name] || []).slice().forEach((fn) => fn({ data, object: this })); };
+    FakePageFlip.prototype.loadFromHTML = function (pages) { this.pages = pages; this.emit("flip", this.index); };
+    FakePageFlip.prototype.flipNext = function () {
+      calls.flipNext += 1;
+      if (this.index < this.pages.length - 1) { this.index += 1; this.emit("flip", this.index); }
+    };
+    FakePageFlip.prototype.flipPrev = function () {
+      calls.flipPrev += 1;
+      if (this.index > 0) { this.index -= 1; this.emit("flip", this.index); }
+    };
+    FakePageFlip.prototype.getCurrentPageIndex = function () { return this.index; };
+    FakePageFlip.prototype.destroy = function () { calls.destroyed += 1; this.destroyed = true; };
+    sandbox.St = { PageFlip: FakePageFlip };
+  }
+  sandbox.window = sandbox;
+  vm.runInNewContext(read("js/ui.js"), sandbox);
+  const UI = sandbox.FootprintsUI;
+  const urls = o.urls || { m1: "blob:thumb-1", m2: "blob:thumb-2", m3: "blob:thumb-3" };
+  UI.initOverlays();
+  UI.initLightbox({
+    getThumbUrl(id) { return Promise.resolve(id === "missing" ? "" : (urls[id] || "")); },
+    getFullUrl(id) {
+      if (typeof o.getFullUrl === "function") return o.getFullUrl(id);
+      return Promise.resolve(id ? "blob:full-" + id : "");
+    },
+  });
+  return { UI, doc, overlay, calls, motion, nodes: doc._byId };
+}
+
+function uiItems() {
+  return [
+    { mediaId: "m1", title: "标题一", meta: "2026.12.20", record: { id: "r1", title: "标题一", content: "正文一", tags: ["t1"] } },
+    { mediaId: "m2", title: "标题二", meta: "2026.12.19", record: { id: "r2", title: "标题二", content: "正文二", tags: ["t2", "t3"] } },
+    { mediaId: "m3", title: "标题三", meta: "2026.12.18", record: { id: "r3", title: "标题三", content: "", tags: [] } },
+  ];
+}
+
+function flushUi() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+test("openLightbox renders the first photo and fades the blurred backdrop in on load", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  assert.equal(n.lbTitle.textContent, "标题一");
+  assert.equal(n.lbCount.textContent, "1 / 3");
+  assert.equal(n.lbImg.getAttribute("src"), "blob:full-m1");
+  assert.equal(n.lbBody.classList.contains("hidden"), false);
+  assert.equal(n.lbTags.children.length, 1);
+
+  assert.equal(n.lbBackdropA.getAttribute("src"), "blob:thumb-1");
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), false);
+  n.lbBackdropA.onload();
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), true);
+  assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
+});
+
+test("legacy fallback switches photos immediately via keys and buttons", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  assert.equal(n.lbTitle.textContent, "标题二");
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  await flushUi();
+  assert.equal(n.lbImg.getAttribute("src"), "blob:full-m2");
+
+  env.doc.fire("keydown", { key: "ArrowLeft", preventDefault() {} });
+  assert.equal(n.lbTitle.textContent, "标题一");
+  assert.equal(n.lbCount.textContent, "1 / 3");
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  assert.equal(n.lbTitle.textContent, "标题二");
+  n.lbPrev.fire("click", { preventDefault() {} });
+  assert.equal(n.lbTitle.textContent, "标题一");
+
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  assert.equal(n.lbTitle.textContent, "标题三");
+  assert.equal(n.lbCount.textContent, "3 / 3");
+});
+
+test("legacy frame swipe pages past the threshold and ignores short or vertical drags", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const frame = env.nodes.lbFrame;
+  const n = env.nodes;
+
+  frame.fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 300, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 1, clientX: 110, clientY: 304 });
+  assert.equal(n.lbTitle.textContent, "标题二");
+
+  frame.fire("pointerdown", { pointerId: 2, pointerType: "touch", clientX: 200, clientY: 300, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 2, clientX: 170, clientY: 302 });
+  assert.equal(n.lbTitle.textContent, "标题二");
+
+  frame.fire("pointerdown", { pointerId: 3, pointerType: "touch", clientX: 200, clientY: 300, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 3, clientX: 192, clientY: 240 });
+  assert.equal(n.lbTitle.textContent, "标题二");
+
+  frame.fire("pointerdown", { pointerId: 4, pointerType: "touch", clientX: 100, clientY: 300, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 4, clientX: 200, clientY: 302 });
+  assert.equal(n.lbTitle.textContent, "标题一");
+});
+
+test("backdrop crossfades layers, skips duplicate urls and cleans up on close", async () => {
+  const env = loadUI({ urls: { m1: "blob:thumb-1", m2: "blob:thumb-2", m3: "blob:thumb-1" } });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  n.lbBackdropA.onload();
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), true);
+
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  await flushUi();
+  assert.equal(n.lbBackdropB.getAttribute("src"), "blob:thumb-2");
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), true, "old layer stays until new image loads");
+  assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
+  n.lbBackdropB.onload();
+  assert.equal(n.lbBackdropB.classList.contains("is-on"), true);
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), false);
+
+  /* 第三张缩略图与第一张同 URL：切回已加载过的 A 层直接交叉淡入 */
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  await flushUi();
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), true);
+  assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
+
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.calls.flyOut, 1);
+  assert.equal(n.lbBackdropA.classList.contains("is-on"), false);
+  assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
+  assert.equal(n.lbBackdropA.getAttribute("src"), null);
+  assert.equal(n.lbBackdropB.getAttribute("src"), null);
+});
+
+test("book mode mounts StPageFlip with single-page settings, warms nearby pages and skips fly-in without opener", async () => {
+  const env = loadUI({ useBook: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  assert.equal(env.calls.books.length, 1);
+  assert.equal(env.calls.flyIn, 0);
+  const book = env.calls.books[0];
+  assert.equal(book.settings.startPage, 0);
+  assert.equal(book.settings.size, "stretch");
+  assert.equal(book.settings.usePortrait, true);
+  assert.equal(book.settings.mobileScrollSupport, false);
+  assert.equal(book.settings.useMouseEvents, true);
+  assert.equal(book.settings.disableFlipByClick, true, "portrait back flip goes through the mirrored-forward wrapper");
+  assert.equal(book.pages.length, 3);
+  assert.equal(book.pages[0].className, "lb-book-page");
+  const mount = book.pages[0].children[0];
+  assert.equal(mount.className.indexOf("lb-book-mount") !== -1, true);
+  const imgs = book.pages.map((p) => p.children[0].children[0]);
+  assert.equal(imgs[0].className, "lb-book-img");
+  assert.equal(n.lbFrame.classList.contains("hidden"), true);
+  assert.equal(n.lbBookWrap.classList.contains("hidden"), false);
+  assert.equal(n.lbBookWrap.children.length, 1);
+  assert.equal(n.lbBookWrap.children[0].id, "lbBook");
+  assert.equal(n.lbTitle.textContent, "标题一");
+  assert.equal(n.lbCount.textContent, "1 / 3");
+  assert.equal(n.lbBackdropA.getAttribute("src"), "blob:thumb-1");
+
+  /* 预热当前页与相邻页缩略图，原图就绪后升级 */
+  assert.equal(imgs[0].getAttribute("src"), "blob:full-m1");
+  assert.equal(imgs[1].getAttribute("src"), "blob:full-m2");
+  assert.equal(imgs[2].getAttribute("src"), null);
+});
+
+test("book mode flips via keys and buttons, updates meta and destroys cleanly on close", async () => {
+  const env = loadUI({ useBook: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const book = env.calls.books[0];
+
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  assert.equal(env.calls.flipNext, 1);
+  assert.equal(n.lbTitle.textContent, "标题二");
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  assert.equal(env.UI.currentLightboxMediaId(), "m2");
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  assert.equal(env.calls.flipNext, 2);
+  assert.equal(n.lbTitle.textContent, "标题三");
+  assert.equal(n.lbCount.textContent, "3 / 3");
+  await flushUi();
+  const lastImg = book.pages[2].children[0].children[0];
+  assert.equal(lastImg.getAttribute("src"), "blob:full-m3");
+
+  n.lbPrev.fire("click", { preventDefault() {} });
+  assert.equal(env.calls.flipPrev, 1);
+  assert.equal(n.lbTitle.textContent, "标题二");
+  assert.equal(n.lbCount.textContent, "2 / 3");
+
+  env.doc.fire("keydown", { key: "ArrowLeft", preventDefault() {} });
+  assert.equal(env.calls.flipPrev, 2);
+  assert.equal(n.lbTitle.textContent, "标题一");
+
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.calls.destroyed, 1);
+  assert.equal(book.destroyed, true);
+  assert.equal(env.calls.flyOut, 1);
+  assert.equal(env.calls.flyOutTarget, book.pages[0].children[0].children[0]);
+  assert.equal(n.lbBookWrap.classList.contains("hidden"), true);
+  assert.equal(n.lbFrame.classList.contains("hidden"), false);
+  assert.equal(n.lbBookWrap.children.length, 0);
+  assert.equal(n.lbTitle.textContent, "");
+});
+
+test("book mode falls back to the legacy image flow on reduced-motion, failure or single item", async () => {
+  const reduced = loadUI({ useBook: true, reduced: true });
+  reduced.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  assert.equal(reduced.calls.books.length, 0);
+  assert.equal(reduced.nodes.lbFrame.classList.contains("hidden"), false);
+  assert.equal(reduced.nodes.lbBookWrap.classList.contains("hidden"), true);
+  assert.equal(reduced.nodes.lbImg.getAttribute("src"), "blob:full-m1");
+  assert.equal(reduced.nodes.lbTitle.textContent, "标题一");
+
+  const broken = loadUI({ useBook: true, throwBook: true });
+  broken.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  assert.equal(broken.calls.books.length, 0);
+  assert.equal(broken.nodes.lbFrame.classList.contains("hidden"), false);
+  assert.equal(broken.nodes.lbBookWrap.classList.contains("hidden"), true);
+  assert.equal(broken.nodes.lbBookWrap.children.length, 0);
+  assert.equal(broken.nodes.lbImg.getAttribute("src"), "blob:full-m1");
+
+  const single = loadUI({ useBook: true });
+  single.UI.openLightbox([uiItems()[0]], 0);
+  await flushUi();
+  assert.equal(single.calls.books.length, 0);
+  assert.equal(single.nodes.lbFrame.classList.contains("hidden"), false);
+  assert.equal(single.nodes.lbImg.getAttribute("src"), "blob:full-m1");
+});
+
+test("book mode flies from the trigger thumbnail to the book photo and back from the current page", async () => {
+  const env = loadUI({ useBook: true });
+  const opener = uiNode("opener", "BUTTON");
+  env.UI.openLightbox(uiItems(), 0, opener);
+  await flushUi();
+  const book = env.calls.books[0];
+  const imgs = book.pages.map((p) => p.children[0].children[0]);
+  assert.equal(env.calls.flyIn, 1);
+  assert.equal(env.calls.flyInTarget, imgs[0]);
+
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  assert.equal(env.nodes.lbCount.textContent, "2 / 3");
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.calls.flyOut, 1);
+  assert.equal(env.calls.flyOutTarget, imgs[1], "fly-out must start from the current (flipped) book page");
+});
+
+test("book mode right drag triggers prev through the flipPrev wrapper", async () => {
+  const env = loadUI({ useBook: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const wrap = env.nodes.lbBookWrap;
+  wrap.fire("pointerdown", { pointerId: 7, pointerType: "touch", clientX: 100, clientY: 200, button: 0 });
+  env.doc.fire("pointermove", { pointerId: 7, clientX: 180, clientY: 202 });
+  env.doc.fire("pointerup", { pointerId: 7, clientX: 180, clientY: 202 });
+  assert.equal(env.calls.flipPrev, 1);
+});
+
+function setupZoomStage(env) {
+  const canvas = env.nodes.lbZoomCanvas;
+  canvas.clientWidth = 1000;
+  canvas.clientHeight = 800;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800 });
+  const img = env.nodes.lbZoomImg;
+  img.naturalWidth = 640;
+  img.naturalHeight = 520;
+  img.complete = true;
+}
+
+test("lightbox opts out of backdrop-click close and ships the zoom layer markup and styles", () => {
+  const html = read("index.html");
+  const css = read("css/shell.css");
+  const ui = read("js/ui.js");
+  assert.match(html, /id="lightbox"[^>]*data-overlay-no-backdrop-close/);
+  assert.match(ui, /data-overlay-no-backdrop-close/);
+  assert.match(html, /id="lbZoomOpen"[^>]*aria-label="放大查看"/);
+  assert.match(html, /id="lbZoom"[^>]*aria-hidden="true"/);
+  assert.match(html, /id="lbZoomStage"/);
+  assert.match(html, /id="lbZoomCanvas"/);
+  assert.match(html, /id="lbZoomImg"/);
+  assert.match(html, /id="lbZoomClose"/);
+  assert.match(css, /\.lb-zoom\s*\{[^}]*z-index:\s*6/);
+  assert.match(css, /\.lb-zoom\.is-open\s*\{[^}]*display:\s*block/);
+  assert.match(css, /\.lb-zoom-stage\s*\{[^}]*touch-action:\s*none/);
+  assert.match(css, /\.lb-zoom-img\s*\{[^}]*transform-origin:\s*center/);
+  assert.match(css, /\.lb-zoom-open\s*\{[^}]*right:\s*72px/);
+  const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /\.lb-zoom-img[\s\S]*?transition:\s*none\s*!important/);
+  assert.match(reduced, /\.lb-zoom-spinner::before/);
+});
+
+test("lightbox ignores blank-area clicks while Esc still closes; other overlays keep backdrop close", () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  assert.equal(env.overlay.classList.contains("open"), true);
+  env.doc.fire("click", { target: env.overlay, preventDefault() {} });
+  assert.equal(env.overlay.classList.contains("open"), true, "clicking the lightbox backdrop must not close it");
+
+  const other = uiNode("otherOverlay", "DIV");
+  other.setAttribute("data-overlay", "");
+  env.UI.openOverlay(other);
+  assert.equal(other.classList.contains("open"), true);
+  env.doc.fire("click", { target: other, preventDefault() {} });
+  assert.equal(other.classList.contains("open"), false, "missing opt-out keeps backdrop-close behavior");
+  assert.equal(env.overlay.classList.contains("open"), true);
+
+  env.doc.fire("keydown", { key: "Escape", preventDefault() {} });
+  assert.equal(env.overlay.classList.contains("open"), false);
+});
+
+test("tapping the photo opens the zoom layer; double-tap, wheel and drag zoom/pan within bounds", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  n.lbFrame.fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 300, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 1, clientX: 200, clientY: 302 });
+  await flushUi();
+  assert.equal(n.lbZoom.classList.contains("is-open"), true);
+  assert.equal(n.lbZoom.getAttribute("aria-hidden"), "false");
+  assert.equal(n.lbZoomImg.getAttribute("src"), "blob:full-m1");
+  assert.equal(n.lbStage.hasAttribute("inert"), true);
+  assert.equal(n.lbStage.getAttribute("aria-hidden"), "true");
+
+  setupZoomStage(env);
+  n.lbZoomImg.fire("load", {});
+  assert.equal(n.lbZoomImg.classList.contains("is-ready"), true);
+  assert.equal(n.lbZoomSpinner.classList.contains("hidden"), true);
+  assert.equal(n.lbZoomImg.style.width, "984.615px");
+  assert.equal(n.lbZoomImg.style.height, "800px");
+
+  const tap = (x, y, id) => {
+    n.lbZoomStage.fire("pointerdown", { pointerId: id, pointerType: "touch", clientX: x, clientY: y, button: 0 });
+    env.doc.fire("pointerup", { pointerId: id, clientX: x, clientY: y });
+  };
+  tap(500, 400, 2);
+  tap(500, 400, 3);
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(0px, 0px, 0) scale(2.5)");
+  assert.equal(n.lbZoomStage.classList.contains("is-zoomed"), true);
+
+  n.lbZoomStage.fire("pointerdown", { pointerId: 4, pointerType: "mouse", clientX: 500, clientY: 400, button: 0 });
+  env.doc.fire("pointermove", { pointerId: 4, clientX: 600, clientY: 450 });
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(100px, 50px, 0) scale(2.5)");
+  env.doc.fire("pointermove", { pointerId: 4, clientX: 5000, clientY: 5000 });
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(730.769px, 600px, 0) scale(2.5)");
+  env.doc.fire("pointerup", { pointerId: 4, clientX: 5000, clientY: 5000 });
+
+  tap(500, 400, 5);
+  tap(500, 400, 6);
+  assert.equal(n.lbZoomImg.style.transform, "");
+  assert.equal(n.lbZoomStage.classList.contains("is-zoomed"), false);
+
+  for (let i = 0; i < 12; i += 1) {
+    n.lbZoomStage.fire("wheel", { deltaY: -300, clientX: 500, clientY: 400, preventDefault() {} });
+  }
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(0px, 0px, 0) scale(4)");
+});
+
+test("zoom layer supports pinch gestures; Esc closes zoom before lightbox and close resets state", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  n.lbZoomOpen.fire("click", { preventDefault() {} });
+  await flushUi();
+  assert.equal(n.lbZoom.classList.contains("is-open"), true);
+  assert.equal(n.lbZoomImg.getAttribute("src"), "blob:full-m1");
+  setupZoomStage(env);
+  n.lbZoomImg.fire("load", {});
+
+  const stage = n.lbZoomStage;
+  stage.fire("pointerdown", { pointerId: 10, pointerType: "touch", clientX: 400, clientY: 400 });
+  stage.fire("pointerdown", { pointerId: 11, pointerType: "touch", clientX: 600, clientY: 400 });
+  env.doc.fire("pointermove", { pointerId: 10, clientX: 300, clientY: 400 });
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(-50px, 0px, 0) scale(1.5)");
+  env.doc.fire("pointermove", { pointerId: 11, clientX: 700, clientY: 400 });
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(0px, 0px, 0) scale(2)");
+  env.doc.fire("pointerup", { pointerId: 10, clientX: 300, clientY: 400 });
+  env.doc.fire("pointerup", { pointerId: 11, clientX: 700, clientY: 400 });
+  assert.equal(n.lbZoomImg.style.transform, "translate3d(0px, 0px, 0) scale(2)", "lifting pinch fingers must not toggle zoom");
+
+  env.doc.fire("keydown", { key: "Escape", preventDefault() {} });
+  assert.equal(n.lbZoom.classList.contains("is-open"), false);
+  assert.equal(n.lbZoom.getAttribute("aria-hidden"), "true");
+  assert.equal(n.lbZoomImg.getAttribute("src"), null);
+  assert.equal(n.lbStage.hasAttribute("inert"), false);
+  assert.equal(env.overlay.classList.contains("open"), true);
+
+  n.lbZoomOpen.fire("click", { preventDefault() {} });
+  await flushUi();
+  assert.equal(n.lbZoom.classList.contains("is-open"), true);
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.overlay.classList.contains("open"), false);
+  assert.equal(n.lbZoom.classList.contains("is-open"), false);
+  assert.equal(n.lbZoom.getAttribute("aria-hidden"), "true");
+  assert.equal(n.lbZoomImg.getAttribute("src"), null);
+  assert.equal(n.lbStage.hasAttribute("inert"), false);
+});
+
+test("book mode tap opens zoom for the current page photo; drags still flip without opening zoom", async () => {
+  const env = loadUI({ useBook: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const wrap = n.lbBookWrap;
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  await flushUi();
+  assert.equal(n.lbCount.textContent, "2 / 3");
+
+  wrap.fire("pointerdown", { pointerId: 20, pointerType: "touch", clientX: 100, clientY: 200, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 20, clientX: 102, clientY: 201 });
+  await flushUi();
+  assert.equal(n.lbZoom.classList.contains("is-open"), true);
+  assert.equal(n.lbZoomImg.getAttribute("src"), "blob:full-m2");
+  env.doc.fire("keydown", { key: "Escape", preventDefault() {} });
+  assert.equal(n.lbZoom.classList.contains("is-open"), false);
+
+  wrap.fire("pointerdown", { pointerId: 21, pointerType: "touch", clientX: 100, clientY: 200, button: 0 });
+  env.doc.fire("pointermove", { pointerId: 21, clientX: 180, clientY: 202 });
+  env.doc.fire("pointerup", { pointerId: 21, clientX: 180, clientY: 202 });
+  assert.equal(env.calls.flipPrev, 1);
+  assert.equal(n.lbZoom.classList.contains("is-open"), false);
+  assert.equal(n.lbCount.textContent, "1 / 3");
+});
+
+test("single-photo fallback and explicit zoom button both open the zoom layer", async () => {
+  const single = loadUI({});
+  single.UI.openLightbox([uiItems()[0]], 0);
+  await flushUi();
+  single.nodes.lbFrame.fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 50, clientY: 50, button: 0 });
+  single.doc.fire("pointerup", { pointerId: 1, clientX: 50, clientY: 50 });
+  await flushUi();
+  assert.equal(single.nodes.lbZoom.classList.contains("is-open"), true);
+  assert.equal(single.nodes.lbZoomImg.getAttribute("src"), "blob:full-m1");
+  /* 放大层内点击空白（stage）不退出观片器也不关闭放大层 */
+  single.doc.fire("click", { target: single.nodes.lbZoomStage, preventDefault() {} });
+  assert.equal(single.nodes.lbZoom.classList.contains("is-open"), true);
+  assert.equal(single.overlay.classList.contains("open"), true);
+  single.nodes.lbZoomClose.fire("click", { preventDefault() {} });
+  assert.equal(single.nodes.lbZoom.classList.contains("is-open"), false);
+  assert.equal(single.overlay.classList.contains("open"), true);
+});

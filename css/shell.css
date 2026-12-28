@@ -1395,6 +1395,73 @@ body.overlay-open {
   display: none;
 }
 
+/* ── StPageFlip 书本模式（#lbBookWrap）：单页竖屏 HTML 书页，接管翻折与手势 ──
+   容器宽度决定书页大小（书页比例 4:5，由 StPageFlip 用 padding-bottom 撑高）；
+   #lbFrame 在书本模式下隐藏，两者占同一舞台网格位。 */
+.lb-book-wrap {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  width: min(60vw, 520px, calc((100vh - 170px) * 0.8));
+  pointer-events: auto;
+  animation: lb-frame-in .38s var(--ease-spring) both;
+}
+
+/* 上一张：整本书水平镜像后执行 forward 卷页（屏幕上变成从左往右），
+   页内装裱层再镜像回来，保证照片内容正向 */
+.lb-book-wrap.is-prev-mirror .lb-book {
+  transform: scaleX(-1);
+}
+
+.lb-book-wrap.is-prev-mirror .lb-book-mount {
+  transform: scaleX(-1);
+}
+
+.lb-book-page {
+  box-sizing: border-box;
+  overflow: hidden;
+  background: linear-gradient(180deg, #FFFDF9 0%, var(--paper) 52%, var(--cream) 100%);
+  border: 2px solid var(--blush);
+  border-radius: 16px;
+  box-shadow: 0 6px 0 rgba(180, 160, 220, .28), 0 24px 52px rgba(20, 12, 48, .42);
+}
+
+.lb-book-mount {
+  position: absolute;
+  inset: 5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.lb-book-mount.is-loading::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 55%, var(--lavender) 100%);
+  background-size: 170% 170%;
+  opacity: .85;
+  animation: pola-shimmer 1.8s ease-in-out infinite alternate;
+}
+
+.lb-book-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 55%, var(--lavender) 100%);
+  box-shadow: 0 8px 20px rgba(90, 70, 140, .24);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 /* 奶白卡纸相框：内衬 #lbImg + 骨架微光 #lbSpinner */
 #lbFrame {
   position: relative;
@@ -1781,6 +1848,8 @@ body.overlay-open {
     transition: none !important;
   }
 
+  .lb-backdrop-img {
+    transition: none !important;
   }
 
   .lb-book-wrap {
