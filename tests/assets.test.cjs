@@ -112,7 +112,11 @@ function loadMotion(overrides) {
     ScrollTrigger,
     Lenis: opts.noLenis ? undefined : FakeLenis,
     matchMedia(query) {
-      return { matches: !!opts.reduced && query.indexOf("reduce") !== -1 };
+      return {
+        matches:
+          (!!opts.reduced && query.indexOf("reduce") !== -1) ||
+          (!!opts.touchOnly && query.indexOf("hover: none") !== -1),
+      };
     },
     scrollTo(a, b) {
       calls.windowScrollTo = [a, b];
@@ -231,6 +235,17 @@ test("index.html has dock pill and motion.js exposes flip helpers", () => {
   ["capturePola", "flipPola", "lightboxFlyIn", "lightboxFlyOut", "moveDockPill"].forEach((name) => {
     assert.ok(motion.includes(name), name + " missing");
   });
+});
+
+test("motion.js skips Lenis on touch-only devices (hover: none) to save mobile rAF work", () => {
+  const { M, calls, FakeLenis } = loadMotion({ touchOnly: true });
+  M.initScroll();
+  assert.equal(FakeLenis.instances.length, 0);
+  assert.equal(calls.tickerAdds.length, 0);
+  assert.doesNotThrow(() => M.lockScroll(true));
+  assert.doesNotThrow(() => M.lockScroll(false));
+  M.scrollToTop();
+  assert.deepEqual(calls.windowScrollTo, [0, 0]);
 });
 
 test("motion.js without Lenis: initScroll no-op and lockScroll degrades safely", () => {

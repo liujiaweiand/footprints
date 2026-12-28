@@ -247,6 +247,7 @@
   function showLogin(message) {
     var shell = $("appShell");
     var loginView = $("loginView");
+    if (document.body) document.body.classList.add("login-open");
     if (shell) shell.classList.add("hidden");
     if (loginView) loginView.classList.remove("hidden");
     setDreamAway(false);
@@ -259,6 +260,7 @@
   function showApp() {
     var loginView = $("loginView");
     var shell = $("appShell");
+    if (document.body) document.body.classList.remove("login-open");
     if (loginView) loginView.classList.add("hidden");
     if (shell) shell.classList.remove("hidden");
     hideAllPasswords();
@@ -1501,6 +1503,9 @@
   }
 
   function boot() {
+    if (window.FootprintsMusic && typeof window.FootprintsMusic.init === "function") {
+      window.FootprintsMusic.init();
+    }
     if (!api.available && !api.isDemo) {
       renderFatal("云端组件未能加载，请检查网络后刷新页面。");
       return;

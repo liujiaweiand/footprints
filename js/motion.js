@@ -156,6 +156,15 @@
     }
   }
 
+  /* 纯触屏设备（手机 / 平板）：没有滚轮平滑需求，不启动 Lenis 的 rAF 循环 */
+  function matchesTouchOnly() {
+    try {
+      return !!(root.matchMedia && root.matchMedia("(hover: none)").matches);
+    } catch (error) {
+      return false;
+    }
+  }
+
   function clampNumber(value, min, max) {
     if (!isFinite(value)) return 0;
     return Math.max(min, Math.min(max, value));
@@ -210,11 +219,11 @@
   }
 
   /* 平滑滚动（Lenis）生命周期：boot() 内 bindEvents() 之后调用一次，幂等。
-     reduced-motion / GSAP / ScrollTrigger / Lenis 任一缺失时不创建实例，
-     原生滚动完全不受影响；killAll() 不销毁 Lenis。 */
+     reduced-motion / 纯触屏设备（hover: none）/ GSAP / ScrollTrigger / Lenis
+     任一缺失时不创建实例，手机走原生滚动；killAll() 不销毁 Lenis。 */
   function initScroll() {
     if (lenisInstance) return;
-    if (reduced() || !hasGsap() || !root.Lenis) return;
+    if (reduced() || matchesTouchOnly() || !hasGsap() || !root.Lenis) return;
     var g = gsapRef();
     var ST = scrollRef();
     if (!g || !g.ticker || typeof g.ticker.add !== "function") return;

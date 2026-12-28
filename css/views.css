@@ -111,8 +111,10 @@
   box-shadow: 0 4px 0 var(--rose-deep), 0 12px 22px rgba(224, 106, 168, .22);
 }
 
-.view-head > .btn.primary:hover {
-  box-shadow: 0 6px 0 var(--rose-deep), 0 14px 24px rgba(224, 106, 168, .26);
+@media (hover: hover) {
+  .view-head > .btn.primary:hover {
+    box-shadow: 0 6px 0 var(--rose-deep), 0 14px 24px rgba(224, 106, 168, .26);
+  }
 }
 
 .view-head > .btn.primary:active {
@@ -141,7 +143,7 @@
   flex: 0 0 auto;
   -webkit-appearance: none;
   appearance: none;
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 13px 6px 15px;
   border: 1.5px solid var(--blush);
   font-family: var(--font-round);
@@ -161,10 +163,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.month-chip:hover {
-  transform: translateY(-2px);
-  border-color: var(--rose);
-  box-shadow: 0 4px 0 rgba(180, 160, 220, .28);
+@media (hover: hover) {
+  .month-chip:hover {
+    transform: translateY(-2px);
+    border-color: var(--rose);
+    box-shadow: 0 4px 0 rgba(180, 160, 220, .28);
+  }
 }
 
 .month-chip:active {
@@ -179,10 +183,12 @@
   box-shadow: 0 3px 0 var(--rose-deep);
 }
 
-.month-chip.active:hover {
-  transform: translateY(-2px);
-  border-color: transparent;
-  box-shadow: 0 5px 0 var(--rose-deep);
+@media (hover: hover) {
+  .month-chip.active:hover {
+    transform: translateY(-2px);
+    border-color: transparent;
+    box-shadow: 0 5px 0 var(--rose-deep);
+  }
 }
 
 .month-chip.active:active {
@@ -282,9 +288,11 @@
   box-shadow: 0 4px 0 rgba(143, 126, 232, .42), 0 12px 22px rgba(90, 70, 140, .12);
 }
 
-.gallery-more.btn.ghost:hover {
-  border-color: #fff;
-  box-shadow: 0 6px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .16);
+@media (hover: hover) {
+  .gallery-more.btn.ghost:hover {
+    border-color: #fff;
+    box-shadow: 0 6px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .16);
+  }
 }
 
 .gallery-more.btn.ghost:active {
@@ -357,7 +365,7 @@
   }
 
   .month-chip {
-    min-height: 36px;
+    min-height: 44px;
     padding: 5px 11px 5px 13px;
     font-size: 12.5px;
   }
@@ -683,9 +691,11 @@
   transform: rotate(1deg);
 }
 
-.tl-card:hover {
-  translate: 0 -5px;
-  box-shadow: 0 8px 0 rgba(180, 160, 220, .24), 0 24px 44px rgba(90, 70, 140, .17);
+@media (hover: hover) {
+  .tl-card:hover {
+    translate: 0 -5px;
+    box-shadow: 0 8px 0 rgba(180, 160, 220, .24), 0 24px 44px rgba(90, 70, 140, .17);
+  }
 }
 
 /* ── 卡片头部：类型徽章 + 日期 + 月龄 chip ──────────────────────── */
@@ -828,17 +838,22 @@
 .tl-thumb:nth-child(4n+3) { --tl-tilt: -1.2deg; }
 .tl-thumb:nth-child(4n+4) { --tl-tilt: 2deg; }
 
-.tl-thumb:hover,
 .tl-thumb:focus-visible {
   z-index: 2;
   translate: 0 -4px;
   rotate: 0deg;
   box-shadow: 0 5px 0 rgba(180, 160, 220, .26), 0 14px 22px rgba(90, 70, 140, .2);
-}
-
-.tl-thumb:focus-visible {
   outline: 3px solid var(--lavender-deep);
   outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .tl-thumb:hover {
+    z-index: 2;
+    translate: 0 -4px;
+    rotate: 0deg;
+    box-shadow: 0 5px 0 rgba(180, 160, 220, .26), 0 14px 22px rgba(90, 70, 140, .2);
+  }
 }
 
 .tl-thumb-img {
@@ -850,9 +865,14 @@
   transition: scale .32s var(--ease-out);
 }
 
-.tl-thumb:hover .tl-thumb-img,
 .tl-thumb:focus-visible .tl-thumb-img {
   scale: 1.07;
+}
+
+@media (hover: hover) {
+  .tl-thumb:hover .tl-thumb-img {
+    scale: 1.07;
+  }
 }
 
 /* ── 时间轴空状态：与相册空态同款的居中虚线贴纸卡 ───────────────── */
@@ -1405,7 +1425,7 @@
   }
 
   #view-settings .form-actions .btn {
-    min-height: 42px;
+    min-height: 44px;
     padding: 9px 20px;
   }
 }

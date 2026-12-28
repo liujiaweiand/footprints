@@ -339,6 +339,8 @@
     if (isFiniteNumber(cores) && cores > 0 && cores <= 4) return true;
     var memory = nav.deviceMemory;
     if (isFiniteNumber(memory) && memory > 0 && memory <= 2) return true;
+    var conn = nav.connection || nav.mozConnection || nav.webkitConnection;
+    if (conn && conn.saveData) return true;
     return false;
   }
 

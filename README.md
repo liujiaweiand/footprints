@@ -2,6 +2,17 @@
 
 基于原有域名检测页改造的私密宝宝成长档案。静态前端 + WorkBuddy 云端服务（PostgreSQL 数据库），默认仅登录用户可见，搜索引擎不收录。
 
+## 设备优先级：移动端优先
+
+本项目的主要使用端是手机（家长在手机上浏览、翻看与上传），所有新功能、交互与性能优化默认优先以移动端为主，桌面端作为增强：
+
+- 先按手机竖屏（360–430px 宽、触屏、无 hover）设计与验收；不出现只能 hover 才可用的功能或信息
+- 触控目标不小于 44×44px，点击区域留足间距，手势不与页面滚动 / 翻页 / 缩放冲突
+- 移动网络与中低端机性能优先：图片压缩与懒加载、按需加载资源、动画与 WebGL 保持现有降级策略
+- 兼容 iOS Safari / Android Chrome / 微信内置浏览器：音频自动播放需用户手势触发、iOS 的 `audio.volume` 只读；布局兼顾安全区 `env(safe-area-inset-*)`、动态视口与软键盘
+- 验收以手机视口为主，桌面视口回归为辅
+- 当前已落实：`viewport-fit=cover` + 安全区留白、表单 16px 防 iOS 聚焦缩放、44px 触控目标、hover 仅可悬停设备生效（防触屏粘滞）、移动端关闭固定导航与观片器底层的 `backdrop-filter` 模糊、纯触屏设备不启动 Lenis 平滑滚动、`text-size-adjust` / `touch-action: manipulation` 收敛手势
+
 ## 功能
 
 - 注册与登录：登录页可在「登录 / 注册」间切换；注册账号不限字符类型（仅去首尾空白并统一为小写，最多 64 个字符），密码 6–128 位，注册成功即自动登录并从空白绘本开始；每个账号的数据相互独立
@@ -9,6 +20,7 @@
 - 密码可见切换：登录、注册与修改密码的密码框右侧带眼睛按钮，可随时显示或隐藏输入内容
 - 首页：六章「童话长卷」—— 视差封面（Hero 拍立得 + 出生 / 陪伴天数）、时光照片墙（方图 / 竖图 / 横图混排 + 大图穿插 + 按预估高度均衡分列）、成长的脚印（里程碑小路）、成长徽章（滚动计数）、睡前故事（最新日记摘录）、结尾山丘彩虹与上传入口
 - 梦境天空：登录页与首页整卷铺一层程序化 WebGL 天空，随首页滚动进度在晨曦 → 晴昼 → 蜜暮 → 星夜 → 深星夜五段调色板间流动，带三层流动云带、闪烁上浮的星屑粒子与指针视差 / 散开；切到相册 / 时间轴 / 日记 / 设置时天空淡出回到纸底，切回首页重新同步；WebGL 不可用、上下文丢失或减弱动效时退回现有静态渐变
+- 背景音乐：登录页与登录后的应用共用一首内置 Web Audio 合成的八音盒《勃拉姆斯摇篮曲》（公版旋律自有编曲，3/4 拍、66 BPM、16 小节约 44 秒无缝循环，零音频文件 / 零外部请求）；进页面先尝试自动播放，移动端被浏览器拦截时在首次点击 / 触摸（如点「翻开绘本」登录）自动起播；登录页右上角 / 应用内左下角悬浮音符开关（46px，与上传 FAB 对称）可随时静音 / 恢复并记住选择（`localStorage` 默认开启），切后台自动暂停；无 Web Audio 时隐藏按钮且不报错
 - 电影级动效：GSAP 全插件 + Lenis 平滑滚动 —— Hero 宝宝名逐字入场与手绘下划线描画、章节标题逐字浮现、桌面端成长脚印 pin 全屏舞台（不透明纸幕、小路随滚动描画、里程碑卡片依序归位）、照片墙滚动速度微倾斜、相框内照片随卡片穿过视口推进漂移（缩放 1.12→1.04→1.12、纵向 ±4%，裁切框防露白）、拍立得 3D 倾斜与跟随指针的径向光泽、主按钮磁吸偏移与弹性回弹、观片器从缩略图飞入 / 飞回（书本模式飞向当前书页照片，关闭从当前页飞回）、StPageFlip 单页竖屏软页翻书（真实卷页折角 / 内外阴影 / 拖过页缘 / 快速左右滑动，上一张镜像为从左往右卷页）、翻页完成后说明卡与计数同步、当前照片缩略图模糊背景双图层交叉淡入、照片展片回落与缓慢呼吸缩放、相册月份筛选 FLIP 重排、Dock 指示块滑动跟随、视图切换轻微纵深；`prefers-reduced-motion: reduce` 或 GSAP / 插件 / Lenis 缺失时全部静默降级，元素直接呈现静态终态
 - 相册：照片墙按月筛选（全部 / 各月份胶囊）、分批加载（每批 60 张），拍立得同样采用方图 / 竖图 / 横图与大图混排，点击任意拍立得进入观片器
 - 观片器：← / → 键、按钮与左右滑动切换，Esc 或右上角关闭按钮关闭（点击空白区域不会误退出）；先出缩略图再载入原图，展示标题、日期 / 月龄、正文与标签；当前照片缩略图放大模糊铺底并随切页交叉淡入；默认由 **StPageFlip（MIT，单页竖屏 HTML 软页模式）** 接管翻书——真实纸页卷曲 / 折角拖动 / 内外阴影 / 页面堆叠，下一张从右往左卷页，上一张经整书水平镜像复用同一卷页引擎镜像为从左往右翻（修正 2.0.7 portrait `flipPrev` 离屏错误，同时禁用其错误 BACK 折页并补慢速右滑手势），相邻页预热缩略图与原图（缩略图先铺页、原图解码后静默替换），4:5 奶白纸页相册版式、照片居中 contain，键盘 / 两侧按钮调用 `flipNext` / `flipPrev`，触屏慢速拖过页缘、慢速右滑或快速滑动翻页，翻页完成后同步说明卡、计数与模糊背景；打开 / 关闭从触发缩略图与当前书页照片之间飞行（翻过页后从当前页起飞，飞行期间停掉书页容器入场动画）；轻点照片或右上角放大按钮进入放大查看层（滚轮 / 双指缩放 1×–4×、拖动平移、双击切换，Esc 先退出放大再退出观片器）；CDN 缺失、`prefers-reduced-motion: reduce` 或单张照片时回退到简化观片器（←/→ 与左右滑动立即切换、背景交叉淡入、展片与呼吸）；左上角垃圾桶按钮可确认后彻底删除当前照片
@@ -25,11 +37,12 @@
 - Lenis 1.3.32（jsDelivr）：桌面滚轮平滑滚动（`syncTouch: false` 不接管触摸惯性），与 ScrollTrigger 同步；浮层 / 观片器打开时停止以锁定背景滚动，关闭后恢复；缺失或减弱动效时不创建实例，原生滚动不受影响
 - StPageFlip / page-flip 2.0.7（MIT，jsDelivr 经典脚本 `page-flip.browser.js`，约 44KB）：观片器书本模式，单页竖屏 HTML 软页真实卷页（clip-path 折页 + 内外阴影）、触摸拖动 / 快速滑动 / 桌面角标悬停；容器按相框比例自适应；CDN 缺失或减弱动效时静默回退简化观片器；关闭时额外守卫其 rAF 循环使其停止
 - 原生 WebGL：`js/dream.js` 手写 WebGL2（回退 WebGL1）+ GLSL 全屏 shader 与 `gl.POINTS` 星屑，画面全程序化生成，无贴图、无网络请求、无存储
+- 背景音乐：`js/music.js` 用 Web Audio 实时合成八音盒（公版《勃拉姆斯摇篮曲》自有编曲 + 程序生成混响脉冲 + 预读调度器），GainNode 淡入淡出 / 切后台挂起 / 首次手势解锁；无音频文件、无网络请求
 - 字体（jsDelivr）：标题「霞鹜文楷」LXGW WenKai（`lxgw-wenkai-webfont@1.7.0`，分片 woff2，常规 + 粗体）、拉丁文 / 数字「Baloo 2」（`@fontsource/baloo-2@5.0.0`），正文回退系统字体
 - `@tencent-ai/workbuddy-cloud-sdk`（CDN 引入，`@dev` 通道）
 - WorkBuddy Cloud Service：PostgreSQL 数据库（账号认证、记录、照片统一走数据库 RPC）
 - 演示模式：URL 带 `?demo=1` 时改由内存假数据与 canvas 生成图驱动，无需账号或网络即可预览全部界面与上传流程（含 WebGL 天空与全部动效）
-- 测试：Node 内置 `node --test`（零 npm 依赖，共 137 项）
+- 测试：Node 内置 `node --test`（零 npm 依赖，共 172 项）
 
 ## 登录与账号
 
@@ -52,6 +65,7 @@
 ## 目录
 
 ```
+AGENTS.md                  项目协作约定（移动端优先、技术约定与测试命令）
 index.html                 页面结构：登录 / 注册页、应用外壳、浮层与观片器、内联 SVG 插画 sprite、按序脚本
 css/
   base.css                 设计令牌、排版、按钮 / 表单 / 提示条 / 焦点环与通用减少动效规则
@@ -64,12 +78,13 @@ js/
   demo.js                  ?demo=1 演示模式内存假数据源（canvas 生成示例图，自动登录，不发云端请求）
   api.js                   云端 RPC、会话读写、错误文案映射与演示开关
   media.js                 照片压缩、缩略图、上传、会话级媒体缓存（含单张清理）、懒加载与缩略图后台补传
+  music.js                 内置八音盒背景音乐（公版旋律自有编曲、Web Audio 合成 + 预读调度、自动起播 / 首次手势解锁、开关与偏好记忆；Node 可 require 的纯函数）
   dream.js                 原生 WebGL2/1 + GLSL 梦境天空（五段调色板、滚动进度、云带与星屑、指针视差、质量自适应、上下文丢失与隐藏页 rAF 暂停；Node 可 require 的纯函数）
   motion.js                GSAP 全插件 + Lenis 动效中心（平滑滚动与锁滚动、SplitText 逐字、DrawSVG 描画、里程碑 pin 舞台、照片墙速度倾斜与相框内视差、tilt / 磁吸、观片器飞行（含书页目标）与相册 FLIP、Dock pill、视图纵深、killAll 清理与降级）
   views.js                 各视图 DOM 渲染（首页六章、相册、时间轴、日记），文本一律经 textContent 写入
   ui.js                    浮层栈（开闭 / Esc / 焦点圈闭与归还）、观片器（StPageFlip 书本模式 / 背景交叉淡入 / 图片预热就绪 / 旧观片器降级 / 轴锁滑动）、Toast 与当前照片读取
   app.js                   启动、登录 / 注册、登录态、视图切换、快捷上传与编辑器提交、删除照片、拖拽、设置页逻辑
-tests/                     node --test 单元 / 契约测试（15 个文件共 137 项：api / assets / basics / data-select / dates / dream / flip-transitions / layout / lightbox-stage / media / split-draw / stage-skew / thumbId / tilt-magnetic / wall-collage）
+tests/                     node --test 单元 / 契约测试（17 个文件共 172 项：api / assets / basics / data-select / dates / dream / flip-transitions / layout / lightbox-stage / media / mobile-first / music / split-draw / stage-skew / thumbId / tilt-magnetic / wall-collage）
 sql/2026-12-23-session-ttl-1y.sql  云端数据库更新脚本：登录 / 注册签发与续期改为一年（365 天）
 sql/2026-12-23-password-min-6.sql  云端数据库更新脚本：注册与改密密码最短放宽到 6 位
 sql/2026-12-23-delete-media.sql  云端数据库更新脚本：新增 app_delete_media 删除照片 RPC
@@ -91,7 +106,7 @@ npx serve -l 4173 .
 - 正常入口 `http://localhost:4173/`：显示登录 / 注册页，使用 `cloud-config.js` 中的云端配置走真实 RPC（数据库 RPC 不限制来源 Origin，本地即可登录并读写云端数据）。
 - 演示模式 `http://localhost:4173/?demo=1`：自动进入应用，用内存假数据（宝宝「团团」、14 条记录、16 张 canvas 生成的照片）驱动全部视图与上传 / 编辑 / 设置流程；不发任何云端请求，也不读写这台设备上真实保存的会话，刷新即重置。WebGL 天空、GSAP 动效与 Lenis 平滑滚动均与线上一致，可在此预览梦境天空五段时段、里程碑 pin 舞台、观片器 FLIP 与相册 FLIP。
 - 空数据 `http://localhost:4173/?demo=1&empty=1`：无宝宝资料、零记录，用于检查每个视图的空状态与 0 数据表现（天空照常流动，不创建 pin、不触发 FLIP）。
-- 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；零 npm 依赖，15 个测试文件共 137 项，覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` / `js/dream.js` 纯逻辑，以及 `index.html` 与 `css/motion.css` 的静态契约、`js/motion.js` 各动效的生命周期与降级行为、观片器背景交叉淡入 / StPageFlip 书本模式挂载、镜像上一张、开合飞行、简化回退与降级）。
+- 单元测试：`node --test`（Node ≥ 22，在仓库根目录运行；零 npm 依赖，17 个测试文件共 172 项，覆盖 `lib.js` / `api.js` / `demo.js` / `media.js` / `js/dream.js` / `js/music.js` 纯逻辑，以及 `index.html` 与 `css/motion.css` 的静态契约、移动端优先契约（`viewport-fit` / 安全区 / 16px 表单 / 44px 触控目标 / hover 守卫 / 移动端模糊收敛）、背景音乐状态机（自动起播被拦、首次手势解锁、静音偏好记忆、切后台挂起与恢复、循环调度）、`js/motion.js` 各动效的生命周期与降级行为、观片器背景交叉淡入 / StPageFlip 书本模式挂载、镜像上一张、开合飞行、简化回退与降级）。
 - 降级验收提示：系统「减弱动态效果」或 DevTools 模拟 `prefers-reduced-motion: reduce` 时，页面应无 WebGL 画布、无 GSAP 分片 / pin / FLIP、无 Lenis，所有内容直接以终态可见；屏蔽 `cdn.jsdelivr.net` 的 GSAP / Lenis 后，原生 WebGL 天空与全部静态交互仍可用。
 
 ## 数据表

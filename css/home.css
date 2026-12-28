@@ -401,8 +401,10 @@
   box-shadow: 0 5px 0 var(--rose-deep), 0 14px 26px rgba(224, 106, 168, .28);
 }
 
-.hero-cta .btn.primary:hover {
-  box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+@media (hover: hover) {
+  .hero-cta .btn.primary:hover {
+    box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+  }
 }
 
 .hero-cta .btn.primary:active {
@@ -417,9 +419,11 @@
   box-shadow: 0 5px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .14);
 }
 
-.hero-cta .btn.ghost:hover {
-  border-color: #fff;
-  box-shadow: 0 7px 0 rgba(143, 126, 232, .42), 0 16px 26px rgba(90, 70, 140, .16);
+@media (hover: hover) {
+  .hero-cta .btn.ghost:hover {
+    border-color: #fff;
+    box-shadow: 0 7px 0 rgba(143, 126, 232, .42), 0 16px 26px rgba(90, 70, 140, .16);
+  }
 }
 
 .hero-cta .btn.ghost:active {
@@ -507,10 +511,16 @@
 }
 
 /* 悬停/聚焦：按钮整体抬起、微微后仰摆正，带一点 3D 纸片质感；
-   位移留在按钮上，不与 figure 上的 GSAP inline transform 抢占 */
-.pola-btn:hover,
+   位移留在按钮上，不与 figure 上的 GSAP inline transform 抢占。
+   悬停仅在可悬停指针设备生效，避免触屏点按后残留抬起状态 */
 .pola-btn:focus-visible {
   transform: perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt, 0deg) * -1)) rotateX(4deg);
+}
+
+@media (hover: hover) {
+  .pola-btn:hover {
+    transform: perspective(700px) translateY(-8px) scale(1.05) rotate(calc(var(--tilt, 0deg) * -1)) rotateX(4deg);
+  }
 }
 
 .pola-btn:focus-visible {
@@ -575,15 +585,26 @@
   transition: opacity .24s ease;
 }
 
-.pola-btn:hover .pola,
 .pola-btn:focus-visible .pola {
   box-shadow: 0 6px 0 rgba(180, 160, 220, .30), 0 26px 42px rgba(90, 70, 140, .30);
 }
 
-.pola-btn:hover .pola::after,
+@media (hover: hover) {
+  .pola-btn:hover .pola {
+    box-shadow: 0 6px 0 rgba(180, 160, 220, .30), 0 26px 42px rgba(90, 70, 140, .30);
+  }
+}
+
 .pola-btn:focus-visible .pola::after {
   opacity: 1;
   animation: pola-gloss .85s ease-out forwards;
+}
+
+@media (hover: hover) {
+  .pola-btn:hover .pola::after {
+    opacity: 1;
+    animation: pola-gloss .85s ease-out forwards;
+  }
 }
 
 @keyframes pola-gloss {
@@ -613,11 +634,18 @@
   transition: transform .34s var(--ease-spring), rotate .34s var(--ease-spring), opacity .3s ease;
 }
 
-.pola-btn:hover .pola-tape,
 .pola-btn:focus-visible .pola-tape {
   transform: translateY(-4px) scale(1.04);
   rotate: -8deg;
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .pola-btn:hover .pola-tape {
+    transform: translateY(-4px) scale(1.04);
+    rotate: -8deg;
+    opacity: 1;
+  }
 }
 
 /* 照片区域：比例由 .pola[data-shape] 经 --pola-ratio 提供（默认 1:1）。
@@ -1089,9 +1117,11 @@
   box-shadow: 0 4px 0 rgba(143, 126, 232, .42), 0 12px 22px rgba(90, 70, 140, .12);
 }
 
-.section-head > .btn.ghost:hover {
-  border-color: #fff;
-  box-shadow: 0 6px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .16);
+@media (hover: hover) {
+  .section-head > .btn.ghost:hover {
+    border-color: #fff;
+    box-shadow: 0 6px 0 rgba(143, 126, 232, .42), 0 14px 24px rgba(90, 70, 140, .16);
+  }
 }
 
 .section-head > .btn.ghost:active {
@@ -1234,7 +1264,7 @@
   }
 
   .section-head > .btn.ghost {
-    min-height: 42px;
+    min-height: 44px;
     padding: 8px 18px;
     font-size: 13.5px;
   }
@@ -1377,9 +1407,11 @@
     linear-gradient(180deg, #FFFEFB 0%, var(--paper) 48%, var(--cream) 100%);
 }
 
-.mile-card:hover {
-  translate: 0 -5px;
-  box-shadow: 0 8px 0 rgba(180, 160, 220, .26), 0 26px 46px rgba(90, 70, 140, .18);
+@media (hover: hover) {
+  .mile-card:hover {
+    translate: 0 -5px;
+    box-shadow: 0 8px 0 rgba(180, 160, 220, .26), 0 26px 46px rgba(90, 70, 140, .18);
+  }
 }
 
 /* 贴纸头：星形徽章 + 月龄 chip + 右对齐日期 */
@@ -1520,8 +1552,10 @@
   box-shadow: 0 5px 0 var(--rose-deep), 0 14px 26px rgba(224, 106, 168, .26);
 }
 
-.mile-next .btn.primary:hover {
-  box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+@media (hover: hover) {
+  .mile-next .btn.primary:hover {
+    box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+  }
 }
 
 .mile-next .btn.primary:active {
@@ -1977,8 +2011,10 @@
   box-shadow: 0 5px 0 var(--rose-deep), 0 14px 26px rgba(224, 106, 168, .26);
 }
 
-.diary-actions .btn.primary:hover {
-  box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+@media (hover: hover) {
+  .diary-actions .btn.primary:hover {
+    box-shadow: 0 7px 0 var(--rose-deep), 0 16px 28px rgba(224, 106, 168, .3);
+  }
 }
 
 .diary-actions .btn.primary:active {
@@ -2082,8 +2118,10 @@
   box-shadow: 0 5px 0 var(--rose-deep), 0 16px 30px rgba(224, 106, 168, .3);
 }
 
-.ending-cta .btn.primary:hover {
-  box-shadow: 0 7px 0 var(--rose-deep), 0 18px 32px rgba(224, 106, 168, .34);
+@media (hover: hover) {
+  .ending-cta .btn.primary:hover {
+    box-shadow: 0 7px 0 var(--rose-deep), 0 18px 32px rgba(224, 106, 168, .34);
+  }
 }
 
 .ending-cta .btn.primary:active {
