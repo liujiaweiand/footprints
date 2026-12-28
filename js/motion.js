@@ -889,6 +889,8 @@
     if (root.matchMedia && !matchesFineDesktop()) return;
     var wallGrid = rootEl.querySelector(".wall-grid");
     if (!wallGrid) return;
+    /* WebGL 长廊接管时的隐藏降级网格不挂速度倾斜（避免零尺寸触发器） */
+    if (typeof wallGrid.closest === "function" && wallGrid.closest("[data-wall3d]")) return;
     var els = rootEl.querySelectorAll(".wall-col .pola");
     if (!els || !els.length) return;
 
@@ -951,6 +953,7 @@
       if (!img || img.nodeType !== 1 || typeof img.closest !== "function") return;
       var card = img.closest(".pola-btn");
       if (!card) return;
+      if (typeof card.closest === "function" && card.closest("[data-wall3d]")) return;
       try {
         var tl = g.timeline({
           scrollTrigger: {

@@ -99,7 +99,7 @@
 
   var MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
   var UNDATED_LABEL = "未注明日期";
-  var HOME_PHOTO_LIMIT = 12;
+  var HOME_PHOTO_LIMIT = 30;
   var HOME_MILESTONE_LIMIT = 6;
   var HOME_DIARY_LIMIT = 2;
 
@@ -265,6 +265,128 @@
     return columns;
   }
 
+  /* ── WebGL 照片墙场景布局（纯函数，首页最多 30 张）：
+     1–7 张：紧凑漂浮簇（全部落在入口英雄位，镜头轻微推进）；
+     8–30 张：5 张入口簇 + 左右成对的长廊（每对错开 2 纵深、每对间隔 5.4）
+     + 1 张终点主图；返回与 home.photos 对齐的卡片（含 wallCardMeta 的形状与
+     大图标记）、相机路径点、路径长度与建议滚动高度（100vh 舞台 + 行程）。
+     卡片 pos 为 Three.js 世界坐标（z 负方向为前进方向）。 ── */
+  var WALL3D_HERO_SLOTS = [
+    { pos: [-1.32, 0.5, -0.3], size: 1.0, rotZ: 0.09, yaw: 0.22, tape: "rose" },
+    { pos: [1.36, 0.4, -1.0], size: 0.98, rotZ: -0.09, yaw: -0.22, tape: "butter" },
+    { pos: [0.08, 1.9, -2.2], size: 0.7, rotZ: 0.035, yaw: 0.02, tape: "mint" },
+    { pos: [-1.72, -1.05, -3.0], size: 0.96, rotZ: -0.07, yaw: 0.26, tape: null },
+    { pos: [1.62, -1.15, -4.2], size: 0.98, rotZ: 0.10, yaw: -0.26, tape: "sky" }
+  ];
+  var WALL3D_HERO_EXTRA = [
+    { pos: [-2.3, 0.4, -5.4], size: 0.84, rotZ: 0.05, yaw: 0.32, tape: "lavender" },
+    { pos: [2.25, 0.15, -5.8], size: 0.84, rotZ: -0.06, yaw: -0.32, tape: null }
+  ];
+  var WALL3D_CORRIDOR_Y = [[0.85, -0.55], [-0.85, 1.0], [0.75, -0.85], [-0.75, 0.8]];
+  var WALL3D_LOOK_TRAVEL = 0.94;
+
+  function wall3dPath(endZ) {
+    var pts = [[0, 0.25, 9], [0.1, 0.15, 4.5], [-0.2, 0.05, 0], [-0.05, -0.1, -5]];
+    var span = -5 - endZ;
+    if (isFinite(span) && span > 0.5) {
+      var steps = Math.max(2, Math.ceil(span / 5.5));
+      for (var k = 1; k < steps; k += 1) {
+        var z = -5 - (span * k) / steps;
+        pts.push([
+          Number((0.3 * Math.sin(k * 1.25 + 0.4)).toFixed(3)),
+          Number((0.34 * Math.sin(k * 1.15 + 0.3)).toFixed(3)),
+          Number(z.toFixed(2))
+        ]);
+      }
+      pts.push([0, 0.32, Number(endZ.toFixed(2))]);
+    }
+    return pts;
+  }
+
+  function wall3dLayout(count) {
+    var n = Number(count);
+    n = isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    if (n <= 0) {
+      return { mode: "empty", count: 0, cards: [], path: [], length: 0, heightVh: 160, finaleZ: null };
+    }
+
+    function makeCard(index, role, slot) {
+      var meta = wallCardMeta(index);
+      return {
+        index: index,
+        role: role,
+        shape: meta.shape,
+        feature: meta.feature,
+        pos: slot.pos.slice(),
+        size: slot.size,
+        rotZ: slot.rotZ,
+        yaw: slot.yaw,
+        tape: slot.tape || null
+      };
+    }
+
+    var cards = [];
+    var path;
+    var finaleZ = null;
+    var mode;
+
+    if (n <= 7) {
+      mode = "compact";
+      for (var i = 0; i < n; i += 1) {
+        var slot = i < WALL3D_HERO_SLOTS.length
+          ? WALL3D_HERO_SLOTS[i]
+          : WALL3D_HERO_EXTRA[i - WALL3D_HERO_SLOTS.length];
+        cards.push(makeCard(i, "hero", slot));
+      }
+      path = [[0, 0.25, 9], [0.12, 0.2, 8.55], [-0.08, 0.22, 8.1]];
+    } else {
+      mode = "journey";
+      for (var h = 0; h < WALL3D_HERO_SLOTS.length; h += 1) {
+        cards.push(makeCard(h, "hero", WALL3D_HERO_SLOTS[h]));
+      }
+      var corridorCount = n - 6;
+      var lastCorridorZ = -9.5;
+      for (var j = 0; j < corridorCount; j += 1) {
+        var pair = Math.floor(j / 2);
+        var right = j % 2 === 1;
+        var z = -9.5 - pair * 5.4 - (right ? 2 : 0);
+        var ys = WALL3D_CORRIDOR_Y[pair % WALL3D_CORRIDOR_Y.length];
+        cards.push(makeCard(5 + j, "corridor", {
+          pos: [right ? 1.95 : -2.0, right ? ys[1] : ys[0], z],
+          size: right ? 1.02 : 1.0,
+          rotZ: right ? -0.07 : 0.07,
+          yaw: right ? -0.28 : 0.28,
+          tape: right ? (pair % 2 === 0 ? null : "butter") : (pair % 2 === 0 ? "lavender" : "mint")
+        }));
+        lastCorridorZ = z;
+      }
+      finaleZ = lastCorridorZ - 10;
+      cards.push(makeCard(n - 1, "finale", {
+        pos: [0, 1.25, finaleZ], size: 1.45, rotZ: -0.035, yaw: 0, tape: null
+      }));
+      path = wall3dPath(finaleZ + 6);
+    }
+
+    var length = 0;
+    for (var k = 1; k < path.length; k += 1) {
+      var dx = path[k][0] - path[k - 1][0];
+      var dy = path[k][1] - path[k - 1][1];
+      var dz = path[k][2] - path[k - 1][2];
+      length += Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+    var scrollDelta = Math.max(70, Math.min(620, Math.round(length * 9)));
+    return {
+      mode: mode,
+      count: n,
+      cards: cards,
+      path: path,
+      length: Number(length.toFixed(3)),
+      heightVh: 100 + scrollDelta,
+      finaleZ: finaleZ,
+      lookTravel: WALL3D_LOOK_TRAVEL
+    };
+  }
+
   var api = {
     formatDate: formatDate,
     monthAge: monthAge,
@@ -283,7 +405,8 @@
     filterPhotosByMonth: filterPhotosByMonth,
     wallColumns: wallColumns,
     wallCardMeta: wallCardMeta,
-    masonryColumns: masonryColumns
+    masonryColumns: masonryColumns,
+    wall3dLayout: wall3dLayout
   };
 
   return api;

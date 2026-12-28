@@ -348,8 +348,11 @@
      wallCardMeta 的预估高度用 masonryColumns 贪心均衡分列（空列不渲染）。
      每列 .wall-col 承载 data-parallax（GSAP 只写 y）与 data-reveal-group
      （子元素 .pola-btn 错落揭示）；拍立得本身不叠 data-float（R7）。
-     data-col-count = 实际渲染列数，供 CSS 收拢稀疏版式。 */
-  function buildWallGrid(photos) {
+     data-col-count = 实际渲染列数，供 CSS 收拢稀疏版式。
+     options.motion=false（WebGL 模式的隐藏降级墙）时不挂视差 / 揭示标记。 */
+  function buildWallGrid(photos, options) {
+    var opts = options || {};
+    var motion = opts.motion !== false;
     var L = root.FootprintsLib;
     var narrow = root.matchMedia ? root.matchMedia("(max-width: 720px)") : null;
     var cols = narrow && narrow.matches ? 2 : 4;
@@ -366,8 +369,10 @@
       if (!items.length) return;
       rendered += 1;
       var column = el("div", "wall-col");
-      column.setAttribute("data-parallax", String(distances[colIndex % distances.length]));
-      column.setAttribute("data-reveal-group", "sticker");
+      if (motion) {
+        column.setAttribute("data-parallax", String(distances[colIndex % distances.length]));
+        column.setAttribute("data-reveal-group", "sticker");
+      }
       items.forEach(function (card, rowIndex) {
         column.appendChild(polaroid(card.photo, {
           list: "wall",
@@ -384,8 +389,101 @@
     return grid;
   }
 
+  /* ── WebGL 照片墙舞台：全幅 sticky 视口（canvas + 加载层 + 进度 / 提示 +
+     终点引导），真实绘制与交互由 js/wall3d.js 接管；降级 DOM 拼贴墙与
+     读屏按钮列表仍留在同一章节内，WebGL 失败 / 减弱动效时直接展示。 ── */
+  function buildWall3DStage() {
+    var wrap = el("div", "wall3d");
+    wrap.setAttribute("data-wall3d-root", "");
+
+    var viewport = el("div", "wall3d-viewport");
+    viewport.setAttribute("data-wall3d-viewport", "");
+
+    var canvas = el("canvas", "wall3d-canvas");
+    canvas.id = "wall3dCanvas";
+    canvas.setAttribute("aria-hidden", "true");
+    viewport.appendChild(canvas);
+
+    var vignette = el("div", "wall3d-vignette");
+    vignette.setAttribute("aria-hidden", "true");
+    viewport.appendChild(vignette);
+    var grain = el("div", "wall3d-grain");
+    grain.setAttribute("aria-hidden", "true");
+    viewport.appendChild(grain);
+
+    var loader = el("div", "wall3d-loader");
+    loader.setAttribute("data-wall3d-loader", "");
+    loader.setAttribute("role", "status");
+    var loaderCard = el("div", "wall3d-loader-card");
+    var spark = el("span", "wall3d-loader-spark");
+    spark.setAttribute("aria-hidden", "true");
+    loaderCard.appendChild(spark);
+    var loaderText = el("p", "wall3d-loader-text", "正在布置照片墙…");
+    loaderText.setAttribute("data-wall3d-loader-text", "");
+    loaderCard.appendChild(loaderText);
+    loader.appendChild(loaderCard);
+    viewport.appendChild(loader);
+
+    var hud = el("div", "wall3d-hud");
+    var progress = el("div", "wall3d-progress");
+    progress.setAttribute("aria-hidden", "true");
+    var fill = el("span", "");
+    fill.setAttribute("data-wall3d-progress", "");
+    progress.appendChild(fill);
+    hud.appendChild(progress);
+    var hint = el("p", "wall3d-hint");
+    hint.setAttribute("data-wall3d-hint", "");
+    var arrow = el("span", "wall3d-hint-arrow");
+    arrow.setAttribute("aria-hidden", "true");
+    hint.appendChild(arrow);
+    hint.appendChild(el("span", "", "向下滑动 · 左右轻扫看视差"));
+    hud.appendChild(hint);
+    viewport.appendChild(hud);
+
+    var finale = el("div", "wall3d-finale");
+    finale.setAttribute("data-wall3d-finale", "");
+    finale.setAttribute("aria-hidden", "true");
+    finale.appendChild(el("p", "wall3d-finale-eyebrow", "PHOTO WALL"));
+    finale.appendChild(el("p", "wall3d-finale-text", "轻点照片，翻开它的故事"));
+    var more = el("button", "btn wall3d-more", "翻开相册");
+    more.type = "button";
+    more.setAttribute("data-action", "switch-view");
+    more.setAttribute("data-view", "gallery");
+    finale.appendChild(more);
+    viewport.appendChild(finale);
+
+    wrap.appendChild(viewport);
+    return wrap;
+  }
+
+  function buildWallA11y(photos) {
+    var L = root.FootprintsLib;
+    var list = el("ul", "wall3d-a11y");
+    list.setAttribute("aria-label", "照片墙照片列表");
+    photos.forEach(function (photo, index) {
+      var item = photo || {};
+      var record = item.record || {};
+      var mediaId = item.mediaId ? String(item.mediaId) : "";
+      var li = el("li", "");
+      var btn = el("button", "wall3d-a11y-btn");
+      btn.type = "button";
+      btn.setAttribute("data-action", "open-lightbox");
+      btn.setAttribute("data-list", "wall");
+      btn.setAttribute("data-media-id", mediaId);
+      btn.setAttribute("data-record-id", record.id ? String(record.id) : "");
+      btn.setAttribute("data-wall3d-index", String(index));
+      var title = record.title ? String(record.title) : "成长照片";
+      var dateText = L && typeof L.formatDate === "function" ? L.formatDate(record.happened_on) : String(record.happened_on || "");
+      btn.textContent = "打开照片：" + title + (dateText && dateText !== "—" ? "（" + dateText + "）" : "");
+      li.appendChild(btn);
+      list.appendChild(li);
+    });
+    return list;
+  }
+
   /* ── 时光照片墙章节 #chapter-wall ─────────────────────────────── */
-  function buildWall(home) {
+  function buildWall(home, options) {
+    var opts = options || {};
     var photos = home && Array.isArray(home.photos) ? home.photos : [];
     var section = el("section", "home-section");
     section.id = "chapter-wall";
@@ -409,7 +507,16 @@
     section.appendChild(head);
 
     if (photos.length) {
-      section.appendChild(buildWallGrid(photos));
+      if (opts.wall3d) {
+        section.setAttribute("data-wall3d", "1");
+        section.appendChild(buildWall3DStage());
+        var fallback = el("div", "wall-fallback");
+        fallback.appendChild(buildWallGrid(photos, { motion: false }));
+        section.appendChild(fallback);
+        section.appendChild(buildWallA11y(photos));
+      } else {
+        section.appendChild(buildWallGrid(photos));
+      }
       return section;
     }
 
@@ -1219,7 +1326,7 @@
     rootEl.textContent = "";
 
     rootEl.appendChild(buildHero(data.profile, data.home));
-    rootEl.appendChild(buildWall(data.home));
+    rootEl.appendChild(buildWall(data.home, { wall3d: !!data.wall3d }));
     /* 里程碑章节挂载后再按实测布局生成小路几何 */
     var milestonesEl = buildMilestones(data.profile, data.home);
     rootEl.appendChild(milestonesEl);

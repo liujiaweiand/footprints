@@ -74,11 +74,18 @@ test("pickHomeData limits and orders photos, milestones, diaries", () => {
   const ms = Array.from({ length: 8 }, (_, i) => rec("s" + i, "2026-0" + (i + 1) + "-05", "milestone"));
   const ds = Array.from({ length: 4 }, (_, i) => rec("d" + i, "2026-0" + (i + 1) + "-01", "diary"));
   const data = lib.pickHomeData([...photoRecs, ...ms, ...ds]);
-  assert.equal(data.photos.length, 12);
+  assert.equal(data.photos.length, 16);
   assert.equal(data.photos[0].mediaId, "m7a");
   assert.deepEqual(data.milestones.map((r) => r.id), ["s7", "s6", "s5", "s4", "s3", "s2"]);
   assert.deepEqual(data.diaries.map((r) => r.id), ["d3", "d2"]);
   assert.equal(data.stats.photos, 16);
+
+  /* 首页照片墙最多 30 张：超出部分截断，最旧的留在相册页 */
+  const manyRecs = Array.from({ length: 20 }, (_, i) => rec("q" + i, "2026-" + String((i % 12) + 1).padStart(2, "0") + "-10", "photo", ["q" + i + "a", "q" + i + "b"]));
+  const capped = lib.pickHomeData(manyRecs);
+  assert.equal(capped.photos.length, 30);
+  assert.equal(capped.stats.photos, 40);
+  assert.equal(capped.photos[0].record.id, "q11");
 });
 
 test("pickHomeData on empty input returns zeroed shape", () => {

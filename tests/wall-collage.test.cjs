@@ -247,3 +247,11 @@ test("wallDrift is wired into wireMotion and exported on FootprintsMotion", () =
   assert.match(app, /M\.wallDrift\(root\)/);
   assert.ok(app.indexOf("M.wallSkew(root)") < app.indexOf("M.wallDrift(root)"));
 });
+
+test("wallDrift skips cards inside the hidden DOM fallback of the WebGL wall", () => {
+  const { M, calls } = loadMotionForWall({});
+  const card = { nodeType: 1, closest(sel) { return sel === "[data-wall3d]" ? {} : null; } };
+  const img = { nodeType: 1, closest(sel) { return sel === ".pola-btn" ? card : null; } };
+  M.wallDrift({ querySelectorAll() { return [img]; } });
+  assert.equal(calls.timelines.length, 0);
+});

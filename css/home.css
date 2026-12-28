@@ -2341,6 +2341,335 @@
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   首页照片墙 · WebGL 景深长廊（#chapter-wall[data-wall3d="1"]）
+   .home-section 放开限宽、章节头单独居中；.wall3d 撑出滚动行程，
+   .wall3d-viewport sticky 贴顶满屏，canvas 由 js/wall3d.js 绘制。
+   降级 DOM 拼贴墙 .wall-fallback 与读屏按钮 .wall3d-a11y 同章节共存。
+   ═══════════════════════════════════════════════════════════════ */
+#chapter-wall[data-wall3d="1"] {
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+}
+
+#chapter-wall[data-wall3d="1"] > .section-head {
+  width: 100%;
+  max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(16px, 4vw, 48px);
+  padding-right: clamp(16px, 4vw, 48px);
+}
+
+#chapter-wall[data-wall3d="1"] .wall-fallback,
+#chapter-wall:not([data-wall3d="1"]) .wall3d {
+  display: none;
+}
+
+.wall3d {
+  position: relative;
+  width: 100%;
+  height: 460vh;
+}
+
+.wall3d-viewport {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #FFE9D6;
+  touch-action: pan-y;
+  isolation: isolate;
+}
+
+.wall3d-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wall3d-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 118% 88% at 50% 42%, rgba(255, 255, 255, 0) 46%, rgba(52, 34, 86, .22) 100%),
+    linear-gradient(180deg, rgba(255, 250, 240, .16) 0%, rgba(255, 250, 240, 0) 20%, rgba(30, 20, 60, 0) 78%, rgba(30, 20, 60, .18) 100%);
+}
+
+.wall3d-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: .06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* 加载层：照片贴图与舞台就绪前遮住画布，淡出由 JS 加 .is-hidden */
+.wall3d-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(162deg, #FFE9D6 0%, #FFE3F0 52%, #FFF6E0 100%);
+  transition: opacity .6s ease, visibility .6s ease;
+}
+
+.wall3d-loader.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.wall3d-loader-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  padding: 0 24px;
+  transform: translateY(-4vh);
+}
+
+.wall3d-loader-spark {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #FFFDF8 0%, #FFE9A8 42%, rgba(255, 209, 140, 0) 72%);
+  box-shadow: 0 0 34px 8px rgba(255, 224, 160, .6), 0 0 90px 30px rgba(255, 190, 210, .45);
+  animation: wall3d-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes wall3d-pulse {
+  0%,
+  100% {
+    transform: scale(.88);
+    opacity: .75;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+.wall3d-loader-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: .14em;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+/* 底部进度 + 滑动提示：抬到 Dock 之上 */
+.wall3d-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(88px, 12vh, 108px));
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  text-align: center;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.wall3d-progress {
+  width: min(56vw, 220px);
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(67, 54, 92, .18);
+  overflow: hidden;
+}
+
+.wall3d-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--rose), var(--butter));
+  box-shadow: 0 0 8px rgba(255, 157, 190, .7);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+
+.wall3d-hint {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 252, 247, .78);
+  border: 1px solid rgba(255, 255, 255, .7);
+  box-shadow: 0 6px 20px rgba(90, 60, 120, .10);
+  font-size: 11.5px;
+  letter-spacing: .12em;
+  color: var(--ink-soft);
+  transition: opacity .4s ease;
+}
+
+.wall3d-hint-arrow {
+  width: 7px;
+  height: 7px;
+  border-left: 1.6px solid var(--ink-soft);
+  border-top: 1.6px solid var(--ink-soft);
+  transform: rotate(45deg);
+  animation: wall3d-hint-float 1.6s ease-in-out infinite;
+}
+
+@keyframes wall3d-hint-float {
+  0%,
+  100% {
+    transform: translateY(2px) rotate(45deg);
+    opacity: .5;
+  }
+  50% {
+    transform: translateY(-2px) rotate(45deg);
+    opacity: 1;
+  }
+}
+
+/* 终点引导：轻点照片翻开故事 + 翻开相册 */
+.wall3d-finale {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(96px, 13vh, 120px));
+  z-index: 6;
+  padding: 0 24px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .4s ease, visibility .4s ease;
+}
+
+.wall3d-finale.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+
+.wall3d-finale-eyebrow {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .34em;
+  text-indent: .34em;
+  color: rgba(255, 243, 214, .72);
+  text-shadow: 0 1px 12px rgba(24, 14, 60, .5);
+}
+
+.wall3d-finale-text {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(17px, 4.6vw, 22px);
+  letter-spacing: .08em;
+  color: #FFF6E4;
+  text-shadow: 0 2px 18px rgba(24, 14, 60, .55);
+}
+
+.wall3d-more {
+  pointer-events: auto;
+  margin-top: 16px;
+  min-height: 44px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 247, 234, .55);
+  background: rgba(255, 251, 245, .16);
+  color: #FFF6E4;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  letter-spacing: .08em;
+  box-shadow: 0 8px 24px rgba(20, 12, 52, .28);
+  cursor: pointer;
+  transition: background .25s ease, border-color .25s ease;
+}
+
+@media (hover: hover) {
+  .wall3d-more:hover {
+    background: rgba(255, 251, 245, .26);
+    border-color: rgba(255, 247, 234, .78);
+  }
+}
+
+.wall3d-more:focus-visible {
+  outline: 3px solid var(--butter);
+  outline-offset: 3px;
+}
+
+/* 读屏 / 键盘替代：视觉隐藏的真实按钮列表，复用 [data-action="open-lightbox"] 委托 */
+.wall3d-a11y {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  list-style: none;
+}
+
+.wall3d-a11y-btn {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* 3D → 观片器飞入的临时触发元件（由 app.js 挂到 body，仅提供矩形与 src） */
+.wall3d-flight-trigger {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+@media (max-width: 720px) {
+  #chapter-wall[data-wall3d="1"] > .section-head {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .wall3d-hint {
+    font-size: 11px;
+    letter-spacing: .1em;
+  }
+
+  .wall3d-finale-text {
+    letter-spacing: .06em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wall3d-loader-spark,
+  .wall3d-hint-arrow {
+    animation: none;
+  }
+}
+
 /* ── 减少动效：徽章不摇摆、彩虹不漂浮、贴纸/卡片/按钮无过渡 ───── */
 @media (prefers-reduced-motion: reduce) {
   .ending-rainbow {

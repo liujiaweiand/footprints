@@ -75,6 +75,10 @@
   });
 
   var ai = window.FootprintsAi ? window.FootprintsAi.create({ api: api, lib: L }) : null;
+  var wall3d = null;
+  var wall3dDisabled = false;
+  var wallFlightTrigger = null;
+  var wallFlightFocusBtn = null;
   var polish = { controller: null, requestId: 0, text: "", done: false, streaming: false };
   var story = {
     controller: null, requestId: 0, raw: "", title: "", body: "",
@@ -304,6 +308,7 @@
       }
     }
     if (M && typeof M.killAll === "function") M.killAll();
+    if (view !== "home") destroyWall3d();
     /* Dock 指示块滑动：放在 killAll 之后（否则刚启动的滑动 tween 会被立刻杀掉），
        仍在各视图提前 return 之前；viewEnter 只动 .view 根元素，不与 pill 冲突。
        随后的 render*View 内部 killAll 也不会打断它（killAll 保留 dockPillTween）。 */
@@ -340,6 +345,8 @@
   }
 
   function resetSession() {
+    destroyWall3d();
+    wall3dDisabled = false;
     state.session = null;
     state.records = [];
     state.profile = null;
@@ -860,6 +867,75 @@
     UI.openLightbox(items, idx, trigger);
   }
 
+  /* ── WebGL 照片墙：实例生命周期与观片器衔接 ─────────────────── */
+  function cleanupWallFlightTrigger() {
+    if (wallFlightTrigger && wallFlightTrigger.parentNode) {
+      wallFlightTrigger.parentNode.removeChild(wallFlightTrigger);
+    }
+    wallFlightTrigger = null;
+    var focusBtn = wallFlightFocusBtn;
+    wallFlightFocusBtn = null;
+    if (focusBtn && typeof focusBtn.focus === "function") {
+      try { focusBtn.focus({ preventScroll: true }); } catch (error) {
+        try { focusBtn.focus(); } catch (e2) { /* 忽略 */ }
+      }
+    }
+  }
+
+  function destroyWall3d() {
+    if (wall3d && typeof wall3d.destroy === "function") {
+      try { wall3d.destroy(); } catch (error) { /* 忽略 */ }
+    }
+    wall3d = null;
+    cleanupWallFlightTrigger();
+  }
+
+  /* 点击 3D 卡片：用卡片投影矩形造一个临时飞行起点（img 即缩略图），
+     复用既有观片器飞入 / 飞回；关闭后移除并焦点回到读屏按钮 */
+  function openWallPhoto(info) {
+    if (!info) return;
+    var items = resolveLightboxItems("wall", "");
+    if (!items.length) return;
+    var mediaId = info.mediaId ? String(info.mediaId) : "";
+    var index = typeof info.index === "number" ? Math.floor(info.index) : -1;
+    var idx = -1;
+    if (index >= 0 && index < items.length && (!mediaId || items[index].mediaId === mediaId)) {
+      idx = index;
+    } else if (mediaId) {
+      for (var i = 0; i < items.length; i += 1) {
+        if (items[i].mediaId === mediaId) { idx = i; break; }
+      }
+    }
+    if (idx === -1 && index >= 0 && index < items.length) idx = index;
+    if (idx === -1) return;
+
+    cleanupWallFlightTrigger();
+    var trigger = null;
+    var rect = info.rect;
+    if (rect && info.thumbUrl && isFinite(rect.left) && isFinite(rect.top) && rect.width > 2 && rect.height > 2) {
+      trigger = document.createElement("div");
+      trigger.className = "wall3d-flight-trigger";
+      trigger.setAttribute("aria-hidden", "true");
+      var img = document.createElement("img");
+      img.src = info.thumbUrl;
+      img.alt = "";
+      img.setAttribute("draggable", "false");
+      img.style.position = "fixed";
+      img.style.left = rect.left + "px";
+      img.style.top = rect.top + "px";
+      img.style.width = rect.width + "px";
+      img.style.height = rect.height + "px";
+      img.style.objectFit = "cover";
+      trigger.appendChild(img);
+      document.body.appendChild(trigger);
+      wallFlightTrigger = trigger;
+      var section = $("chapter-wall");
+      var focusBtn = section ? section.querySelector('[data-wall3d-index="' + index + '"]') : null;
+      wallFlightFocusBtn = focusBtn || null;
+    }
+    UI.openLightbox(items, idx, trigger || undefined);
+  }
+
   /* ── 数据加载与渲染 ─────────────────────────────────────────── */
   /* 每次渲染后接入声明式动效（首屏编排 / data-reveal 风格 / 视差 / …） */
   function wireMotion(root) {
@@ -904,15 +980,40 @@
   }
 
   function renderHomeView() {
+    destroyWall3d();
     if (M && typeof M.killAll === "function") M.killAll();
     var homeRoot = $("view-home");
     if (!homeRoot) return;
+    var home = L.pickHomeData(state.records);
+    var useWall3d = !wall3dDisabled && !!window.FootprintsWall3D
+      && typeof window.FootprintsWall3D.supported === "function"
+      && window.FootprintsWall3D.supported();
     V.renderHome(homeRoot, {
       profile: state.profile,
-      home: L.pickHomeData(state.records)
+      home: home,
+      wall3d: useWall3d
     });
     media.mountLazy(homeRoot);
     wireMotion(homeRoot);
+    if (useWall3d) {
+      var wallSection = homeRoot.querySelector("#chapter-wall");
+      if (wallSection && wallSection.getAttribute("data-wall3d") === "1") {
+        wall3d = window.FootprintsWall3D.create({
+          section: wallSection,
+          photos: home.photos,
+          formatDate: L.formatDate,
+          getThumbUrl: media.mediaUrlFor,
+          onOpenPhoto: openWallPhoto,
+          onFallback: function () {
+            wall3dDisabled = true;
+            if (state.view === "home") renderHomeView();
+          }
+        });
+        if (!wall3d) {
+          wallSection.removeAttribute("data-wall3d");
+        }
+      }
+    }
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
@@ -1676,6 +1777,7 @@
 
     UI.onOverlayClose("editorBackdrop", function () { resetPolish(); });
     UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
+    UI.onOverlayClose("lightbox", function () { cleanupWallFlightTrigger(); });
 
     /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut） */
     var saveProfileBtn = $("saveProfile");
