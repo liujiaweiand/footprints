@@ -27,6 +27,27 @@
 
   function $(id) { return document.getElementById(id); }
 
+  function syncControl(el) {
+    if (!el) return;
+    var controls = window.FootprintsControls;
+    if (controls && typeof controls.sync === "function") controls.sync(el);
+  }
+
+  function closeControlPopups() {
+    var controls = window.FootprintsControls;
+    if (controls && typeof controls.closeAll === "function") controls.closeAll();
+  }
+
+  function focusControl(el) {
+    if (!el) return;
+    var controls = window.FootprintsControls;
+    if (controls && typeof controls.focus === "function") {
+      controls.focus(el);
+      return;
+    }
+    try { el.focus(); } catch (error) { /* 忽略 */ }
+  }
+
   /* 梦境天空层：脚本未加载 / 未初始化时静默跳过 */
   function dreamSetProgress(p) {
     var dream = window.FootprintsDream;
@@ -109,7 +130,10 @@
     var nameEl = $("babyName");
     var birthEl = $("birthDate");
     if (nameEl) nameEl.value = state.profile && state.profile.baby_name ? state.profile.baby_name : "";
-    if (birthEl) birthEl.value = state.profile && state.profile.birth_date ? state.profile.birth_date : "";
+    if (birthEl) {
+      birthEl.value = state.profile && state.profile.birth_date ? state.profile.birth_date : "";
+      syncControl(birthEl);
+    }
   }
 
   function svgUse(symbolId, className, viewBox) {
@@ -503,7 +527,10 @@
     var dateEl = $("quickDate");
     var captionEl = $("quickCaption");
     var filesEl = $("quickFiles");
-    if (dateEl) dateEl.value = todayLocal();
+    if (dateEl) {
+      dateEl.value = todayLocal();
+      syncControl(dateEl);
+    }
     if (captionEl) captionEl.value = "";
     if (filesEl) filesEl.value = "";
     setQuickUploading(false);
@@ -523,11 +550,18 @@
   }
 
   function openEditor(kind, opener) {
+    closeControlPopups();
     var kindEl = $("entryKind");
-    if (kindEl) kindEl.value = kind === "milestone" ? "milestone" : "diary";
+    if (kindEl) {
+      kindEl.value = kind === "milestone" ? "milestone" : "diary";
+      syncControl(kindEl);
+    }
     var dateEl = $("entryDate");
-    if (dateEl) dateEl.value = todayLocal();
-    ["entryTitle", "entryContent", "entryTags", "entryFiles"].forEach(function (id) {
+    if (dateEl) {
+      dateEl.value = todayLocal();
+      syncControl(dateEl);
+    }
+    ["entryTitle", "entryContent", "entryFiles"].forEach(function (id) {
       var node = $(id);
       if (node) node.value = "";
     });
@@ -1220,7 +1254,7 @@
     var date = dateEl ? dateEl.value : "";
     if (!date) {
       notice($("quickNotice"), "请选择日期。", "error");
-      if (dateEl) dateEl.focus();
+      focusControl(dateEl);
       return;
     }
     if (!state.quickFiles.length) {
@@ -1313,7 +1347,7 @@
 
     if (!date) {
       notice($("editorNotice"), "请选择日期。", "error");
-      if (dateEl) dateEl.focus();
+      focusControl(dateEl);
       return;
     }
     if (!title) {
@@ -1775,7 +1809,8 @@
       });
     }
 
-    UI.onOverlayClose("editorBackdrop", function () { resetPolish(); });
+    UI.onOverlayClose("editorBackdrop", function () { resetPolish(); closeControlPopups(); });
+    UI.onOverlayClose("quickUpload", function () { closeControlPopups(); });
     UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
     UI.onOverlayClose("lightbox", function () { cleanupWallFlightTrigger(); });
 
@@ -1930,6 +1965,7 @@
       return;
     }
     if (window.FootprintsDream && typeof window.FootprintsDream.init === "function") window.FootprintsDream.init();
+    if (window.FootprintsControls && typeof window.FootprintsControls.init === "function") window.FootprintsControls.init();
     bindEvents();
     if (M && typeof M.initScroll === "function") M.initScroll();
     bindLoginMagnetic();
