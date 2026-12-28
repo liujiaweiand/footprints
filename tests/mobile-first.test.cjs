@@ -57,7 +57,7 @@ test("local asset cache versions stay in sync after bumping", () => {
   const versions = Array.from(html.matchAll(/\?v=([0-9a-z]+)/g)).map((m) => m[1]);
   assert.ok(versions.length >= 15);
   assert.equal(new Set(versions).size, 1);
-  assert.equal(versions[0], "20261228q");
+  assert.equal(versions[0], "20261228s");
 });
 
 test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", () => {
