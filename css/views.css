@@ -231,38 +231,95 @@
   color: #fff;
 }
 
-/* ── 相册照片墙：桌面 4 列 / ≤1080px 3 列 / ≤720px 2 列 ─────────
-   断点与 js/views.js 的 galleryColCount() 保持一致 */
+/* ── 相册照片墙：错落手账拼贴墙（不等宽列 / 挑选大图 / 彩纸胶带 / 手账纸衬底）
+   断点与 js/views.js 的 galleryColCount() 保持一致：桌面 4 列 / ≤1080px 3 列 /
+   ≤720px 2 列。列宽不等宽 + 每列不同下沉高度；列内卡片按 4 张循环微调宽度
+   与左右偏移，每 7 张的大图横向放大并叠奶黄胶带与折角小胶带。卡片仅改
+   width / margin，不改变列与文档流结构，月份筛选 FLIP 继续直接复用。 */
 .gallery-wall {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1.06fr 0.93fr 1.05fr 0.94fr;
   align-items: start;
-  column-gap: 20px;
+  column-gap: 22px;
   /* 第一排拍立得的纸胶带向上探出约 10px，顶部留出空间 */
-  padding-top: 12px;
+  padding-top: 16px;
+}
+
+/* 手账纸衬底：奶油纸 + 粉彩柔光 + 淡点阵，让错落的相框像贴在一页手账上 */
+.gallery-wall::before,
+.gallery-wall::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 34px;
+}
+
+.gallery-wall::before {
+  inset: -16px -14px -22px;
+  background:
+    radial-gradient(58% 42% at 10% 2%, rgba(255, 224, 236, .62), transparent 72%),
+    radial-gradient(52% 40% at 92% 8%, rgba(189, 230, 255, .58), transparent 72%),
+    radial-gradient(54% 40% at 48% 102%, rgba(195, 185, 255, .34), transparent 72%),
+    linear-gradient(180deg, rgba(255, 251, 245, .66), rgba(255, 247, 238, .46));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .62), 0 22px 48px rgba(90, 70, 140, .09);
+}
+
+.gallery-wall::after {
+  inset: 0 -14px -6px;
+  background-image: radial-gradient(rgba(108, 90, 168, .16) 1px, transparent 1.3px);
+  background-size: 20px 20px;
+  opacity: .55;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .85), rgba(0, 0, 0, .15) 70%, transparent);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .85), rgba(0, 0, 0, .15) 70%, transparent);
 }
 
 @media (max-width: 1080px) {
   .gallery-wall {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1.05fr 0.94fr 1.05fr;
+    column-gap: 18px;
   }
 }
 
 @media (max-width: 720px) {
   .gallery-wall {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 14px;
+    grid-template-columns: 1.04fr 0.96fr;
+    column-gap: 16px;
+    padding-top: 14px;
+  }
+
+  .gallery-wall::before {
+    inset: -12px -10px -16px;
+    border-radius: 24px;
+  }
+
+  .gallery-wall::after {
+    inset: 0 -10px -4px;
   }
 }
 
-/* 列：纵向堆叠 + 手贴错落留白。相册列同时带 .wall-col 语义别名，
-   但间距/悬停全部由这里的 .gallery-col 规则接管（本文件在 home.css 之后加载）。
-   注意：JS 按列数 4/3/2 用 galleryColCount() 决定分几列，CSS 只负责网格轨道。 */
+/* 列：纵向堆叠 + 每列不同下沉高度，顶部边缘像手贴时自然错开。
+   相册列同时带 .wall-col 语义别名，间距 / 悬停全部由这里的 .gallery-col 规则
+   接管（本文件在 home.css 之后加载）。 */
 .gallery-col {
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.gallery-col:nth-child(2) {
+  margin-top: 54px;
+}
+
+.gallery-col:nth-child(3) {
+  margin-top: 20px;
+}
+
+.gallery-col:nth-child(4) {
+  margin-top: 74px;
 }
 
 .gallery-col:focus-within {
@@ -275,22 +332,124 @@
   }
 }
 
-/* 错落：偶数列整体下沉，第 3 列略微下沉 */
-.gallery-col:nth-child(even) {
-  margin-top: 38px;
+@media (max-width: 1080px) {
+  .gallery-col:nth-child(2) {
+    margin-top: 50px;
+  }
+
+  .gallery-col:nth-child(3) {
+    margin-top: 22px;
+  }
 }
 
-.gallery-col:nth-child(4n+3) {
-  margin-top: 20px;
-}
-
-/* 列内拍立得间距交替错开（偶数张更疏） */
+/* 列内拍立得间距按 4 张循环忽松忽紧（第 2 张最疏、第 3 张更紧） */
 .gallery-col .pola-btn + .pola-btn {
-  margin-top: clamp(20px, 2.6vw, 32px);
+  margin-top: clamp(22px, 2.6vw, 34px);
 }
 
-.gallery-col .pola-btn:nth-child(even) {
-  margin-top: clamp(30px, 4vw, 46px);
+.gallery-col .pola-btn:nth-child(4n+2) {
+  margin-top: clamp(32px, 4.2vw, 54px);
+}
+
+.gallery-col .pola-btn:nth-child(4n+3) {
+  margin-top: clamp(14px, 1.8vw, 22px);
+}
+
+/* 4 张一循环的宽窄 / 左右错位（总占位仍为 100%，只让卡片像没对齐一样错开） */
+.gallery-col .pola-btn:nth-child(4n+1) {
+  width: 92%;
+  margin-left: 5%;
+  margin-right: 3%;
+}
+
+.gallery-col .pola-btn:nth-child(4n+2) {
+  width: 102%;
+  margin-left: -2%;
+  margin-right: 0;
+}
+
+.gallery-col .pola-btn:nth-child(4n+3) {
+  width: 98%;
+  margin-left: -2%;
+  margin-right: 4%;
+}
+
+.gallery-col .pola-btn:nth-child(4n+4) {
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* 大图（每 7 张 1 张）：跨进列间隙压住邻列边缘，叠奶黄胶带与折角小胶带 */
+.gallery-col .pola-btn[data-feature] {
+  position: relative;
+  z-index: 2;
+  /* 向两侧各探出 10px 压进列间隙（桌面 22px / 平板 18px），不越过邻列卡片 */
+  width: calc(100% + 20px);
+  margin-left: -10px;
+  margin-right: -10px;
+}
+
+/* 相册卡片：略厚的白边与纸张投影，更像手贴拍立得 */
+.gallery-col .pola {
+  padding: 9px 9px 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFCF6 100%);
+  box-shadow: 0 3px 0 rgba(180, 160, 220, .24), 0 18px 34px rgba(90, 70, 140, .20);
+}
+
+.gallery-col .pola-btn[data-feature] .pola {
+  padding: 11px 11px 0;
+  box-shadow: 0 0 0 4px rgba(255, 251, 245, .55), 0 4px 0 rgba(180, 160, 220, .26), 0 26px 46px rgba(90, 70, 140, .26);
+}
+
+.gallery-col .pola-btn[data-feature] .pola::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  right: 12%;
+  z-index: 3;
+  width: 44px;
+  height: 18px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, rgba(255, 207, 112, .92) 0 5px, rgba(255, 236, 196, .95) 5px 10px);
+  box-shadow: 0 2px 5px rgba(90, 70, 140, .18);
+  rotate: 32deg;
+  pointer-events: none;
+}
+
+/* 纸胶带按位置换色、换角度、换宽度：粉 / 天蓝 / 薄荷 / 薰衣草循环 */
+.gallery-col .pola-btn:nth-child(3n+2) .pola-tape {
+  left: 46%;
+  width: 38%;
+  margin-left: -19%;
+  rotate: 3deg;
+  background: repeating-linear-gradient(135deg, rgba(154, 216, 255, .9) 0 6px, rgba(214, 241, 255, .94) 6px 12px);
+}
+
+.gallery-col .pola-btn:nth-child(3n+3) .pola-tape {
+  left: 55%;
+  width: 42%;
+  margin-left: -21%;
+  rotate: -5.5deg;
+  background: repeating-linear-gradient(135deg, rgba(169, 239, 214, .92) 0 6px, rgba(224, 250, 240, .95) 6px 12px);
+}
+
+.gallery-col .pola-btn:nth-child(4n+1) .pola-tape {
+  left: 44%;
+  width: 34%;
+  margin-left: -17%;
+  rotate: 2deg;
+  background: repeating-linear-gradient(135deg, rgba(195, 185, 255, .92) 0 6px, rgba(233, 228, 255, .95) 6px 12px);
+}
+
+.gallery-col .pola-btn[data-feature] .pola-tape {
+  width: 52%;
+  max-width: 112px;
+  height: 22px;
+  margin-left: -26%;
+  rotate: -5deg;
+  background: repeating-linear-gradient(135deg, rgba(255, 207, 112, .92) 0 6px, rgba(255, 236, 196, .96) 6px 12px);
 }
 
 .gallery-col .pola-btn:focus-visible {
@@ -299,7 +458,7 @@
 
 @media (hover: hover) {
   .gallery-col .pola-btn:hover {
-    z-index: 2;
+    z-index: 4;
   }
 }
 
@@ -407,20 +566,32 @@
     font-size: 12.5px;
   }
 
-  .gallery-col:nth-child(even) {
-    margin-top: 30px;
-  }
-
-  .gallery-col:nth-child(4n+3) {
-    margin-top: 14px;
+  .gallery-col:nth-child(2) {
+    margin-top: 42px;
   }
 
   .gallery-col .pola-btn + .pola-btn {
     margin-top: 20px;
   }
 
-  .gallery-col .pola-btn:nth-child(even) {
-    margin-top: 28px;
+  .gallery-col .pola-btn:nth-child(4n+2) {
+    margin-top: 30px;
+  }
+
+  .gallery-col .pola-btn:nth-child(4n+3) {
+    margin-top: 14px;
+  }
+
+  .gallery-col .pola-btn[data-feature] {
+    width: calc(100% + 12px);
+    margin-left: -6px;
+    margin-right: -6px;
+  }
+
+  .gallery-col .pola-btn[data-feature] .pola-tape {
+    width: 54%;
+    max-width: 96px;
+    margin-left: -27%;
   }
 
   /* home.css 在 ≤720px 为 Hero 扇形样片缩小了全站 .pola 图注；相册墙

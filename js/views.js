@@ -53,6 +53,8 @@
   ];
   /* 照片墙：倾斜角（符号交替，|tilt| ≤ 4）、各列视差振幅（±40–90 交替） */
   var WALL_TILTS = [-4, 3, -2.5, 4, -3, 2.5];
+  /* 相册手账墙：更活泼的倾斜角序列，大图只保留约一半倾斜免得太斜 */
+  var GALLERY_TILTS = [-3.8, 2.6, -2.2, 3.4, -2.8, 1.8, -3.4, 2.2, -1.8, 3.0];
   var WALL_PARALLAX_DESKTOP = [60, -70, 80, -50];
   var WALL_PARALLAX_MOBILE = [50, -60];
   /* 里程碑小路：测量失败（容器不可见 / 零尺寸）时的降级 S 形路径 */
@@ -859,10 +861,11 @@
     return bar;
   }
 
-  /* 相册墙：按 wallCardMeta 预估高度用 masonryColumns 贪心均衡分列，空列不渲染；
+  /* 相册手账墙：按 wallCardMeta 预估高度用 masonryColumns 贪心均衡分列，空列不渲染；
      每列 .gallery-col（附带 .wall-col 语义别名，样式由 css/views.css 的
-     .gallery-col 规则接管）直接子元素 = 拍立得按钮，由 data-reveal-group
-     统一错落揭示（不叠 [data-reveal]）。 */
+     .gallery-col 规则接管）直接子元素 = 拍立得按钮；列内 4 张一循环做宽窄 /
+     左右错位，倾斜角取自 GALLERY_TILTS，data-reveal-group="sticker" 让卡片像
+     贴纸一样弹落入场（不叠 [data-reveal]）。 */
   function buildGalleryWall(photos, cols) {
     var L = root.FootprintsLib;
     var cards = photos.map(function (photo, index) {
@@ -877,11 +880,13 @@
       if (!items.length) return;
       rendered += 1;
       var column = el("div", "gallery-col wall-col");
-      column.setAttribute("data-reveal-group", "");
+      column.setAttribute("data-reveal-group", "sticker");
       items.forEach(function (card, rowIndex) {
+        var baseTilt = GALLERY_TILTS[(colIndex * 2 + rowIndex * 3) % GALLERY_TILTS.length];
+        var tilt = card.meta.feature ? baseTilt * 0.45 : baseTilt;
         column.appendChild(polaroid(card.photo, {
           list: "gallery",
-          tilt: WALL_TILTS[(colIndex + rowIndex) % WALL_TILTS.length],
+          tilt: Number(tilt.toFixed(2)),
           shape: card.meta.shape,
           feature: card.meta.feature,
           float: false
