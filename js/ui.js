@@ -32,6 +32,29 @@
   /* 当前打开的浮层栈：[{ el, opener }]，数组末尾为最上层 */
   var overlayStack = [];
   var overlaysBound = false;
+  /* 浮层关闭回调：id -> 处理函数数组，closeOverlay 时逐个调用 */
+  var overlayCloseHandlers = Object.create(null);
+
+  function onOverlayClose(id, handler) {
+    if (typeof id !== "string" || !id || typeof handler !== "function") return;
+    var list = overlayCloseHandlers[id];
+    if (!list) {
+      list = [];
+      overlayCloseHandlers[id] = list;
+    }
+    if (list.indexOf(handler) === -1) list.push(handler);
+  }
+
+  function runOverlayCloseHandlers(overlayEl) {
+    var id = overlayEl && overlayEl.id;
+    if (!id) return;
+    var list = overlayCloseHandlers[id];
+    if (!list || !list.length) return;
+    var snapshot = list.slice();
+    for (var i = 0; i < snapshot.length; i += 1) {
+      try { snapshot[i](overlayEl); } catch (error) { /* 忽略单个回调异常 */ }
+    }
+  }
 
   function getDoc() {
     return root.document || null;
@@ -189,6 +212,7 @@
     entry.el.classList.remove("open");
     entry.el.setAttribute("aria-hidden", "true");
     onLightboxClosed(entry.el);
+    runOverlayCloseHandlers(entry.el);
 
     if (!overlayStack.length) {
       if (doc.body) doc.body.classList.remove("overlay-open");
@@ -1690,6 +1714,7 @@
   root.FootprintsUI.toast = toast;
   root.FootprintsUI.openOverlay = openOverlay;
   root.FootprintsUI.closeOverlay = closeOverlay;
+  root.FootprintsUI.onOverlayClose = onOverlayClose;
   root.FootprintsUI.initOverlays = initOverlays;
   root.FootprintsUI.showDragOverlay = showDragOverlay;
   root.FootprintsUI.initLightbox = initLightbox;
