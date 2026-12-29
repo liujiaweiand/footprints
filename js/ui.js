@@ -331,6 +331,7 @@
   var LB_BACKDROP_FADE_MS = 600;
   var LB_BOOK_CROSSFADE_MS = 280;
   var LB_BOOK_SWIPE_MIN = 36;
+  var LB_BOOK_SIMPLE_MS = 520;
 
   var lb = {
     bound: false,
@@ -685,14 +686,29 @@
      外部 page-flip 脚本可用、非 reduced-motion 且照片 ≥ 2 张时启用：用 StPageFlip
      单页竖屏 HTML 模式接管书页翻折 / 拖动 / 角标手势；说明卡、模糊背景、计数与
      删除逻辑仍由本模块同步。缩略图先铺页，原图预热解码后静默替换。 ── */
-  function lbUseBookMode() {
-    if (!root.St || typeof root.St.PageFlip !== "function") return false;
+  /* 安卓 / 微信内置浏览器（XWeb）：StPageFlip 软页翻页依赖逐帧 clip-path 多边形，
+     在 XWeb 上会出现整页消失 / 错位闪跳，改用仅 transform + opacity 的轻量翻页 */
+  function lbUseSimpleBook() {
+    if (lb.items.length < 2) return false;
     if (typeof root.matchMedia === "function") {
       try {
         if (root.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
       } catch (error) { /* 忽略 */ }
     }
-    return lb.items.length >= 2;
+    var ua = (root.navigator && root.navigator.userAgent) || "";
+    return /Android/i.test(ua);
+  }
+
+  function lbUseBookMode() {
+    if (typeof root.matchMedia === "function") {
+      try {
+        if (root.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      } catch (error) { /* 忽略 */ }
+    }
+    if (lb.items.length < 2) return false;
+    if (lbUseSimpleBook()) return true;
+    if (!root.St || typeof root.St.PageFlip !== "function") return false;
+    return true;
   }
 
   /* StPageFlip 的 render.start() 启动的 rAF 循环不会被 destroy() 停止：在
@@ -933,6 +949,10 @@
     lb.book = null;
     if (!state) return;
     state.alive = false;
+    if (state.simpleTimer) {
+      try { if (typeof root.clearTimeout === "function") root.clearTimeout(state.simpleTimer); } catch (error) { /* 忽略 */ }
+      state.simpleTimer = null;
+    }
     if (Array.isArray(state.entries)) {
       for (var e = 0; e < state.entries.length; e += 1) {
         var entry = state.entries[e];
@@ -1149,8 +1169,10 @@
     lb.index = page;
     lbRenderMeta(page);
     lbWarmBookImages(state, page);
-    lbWarmBookCopy(state, page);
-    lbDeferWarmBookCopy(state, page);
+    if (!state.simple) {
+      lbWarmBookCopy(state, page);
+      lbDeferWarmBookCopy(state, page);
+    }
   }
 
   /* 当前展示书页的照片元素：开合飞行与飞出起飞源都指向它 */
@@ -1161,46 +1183,32 @@
     return entry && entry.img ? entry.img : null;
   }
 
-  function lbOpenBook(index) {
-    var doc = getDoc();
-    if (!doc) return false;
-    var wrap = doc.getElementById("lbBookWrap");
-    var frame = doc.getElementById("lbFrame");
-    if (!wrap || !root.St || typeof root.St.PageFlip !== "function") return false;
-    lbDestroyBook();
-    if (frame) frame.classList.add("hidden");
-    wrap.classList.remove("hidden");
-    var host = doc.createElement("div");
-    host.id = "lbBook";
-    host.className = "lb-book";
-    wrap.appendChild(host);
-    var pages = [];
-    var entries = [];
-    for (var i = 0; i < lb.items.length; i += 1) {
-      var item = lb.items[i] || {};
-      var record = item.record || {};
-      var pageEl = doc.createElement("div");
-      pageEl.className = "lb-book-page";
-      pageEl.setAttribute("data-density", "soft");
-      var mount = doc.createElement("div");
-      mount.className = "lb-book-mount is-loading";
-      var img = doc.createElement("img");
-      img.className = "lb-book-img";
-      img.alt = item.title || record.title || "成长照片";
-      img.setAttribute("draggable", "false");
-      img.setAttribute("decoding", "sync");
-      var overlay = doc.createElement("img");
-      overlay.className = "lb-book-img";
-      overlay.alt = "";
-      overlay.setAttribute("aria-hidden", "true");
-      overlay.setAttribute("draggable", "false");
-      overlay.setAttribute("decoding", "sync");
-      mount.appendChild(img);
-      mount.appendChild(overlay);
-      pageEl.appendChild(mount);
-      pages.push(pageEl);
-      entries.push({
-        mediaId: item.mediaId ? String(item.mediaId) : "",
+  function lbCreateBookPage(doc, item) {
+    var data = item || {};
+    var record = data.record || {};
+    var pageEl = doc.createElement("div");
+    pageEl.className = "lb-book-page";
+    pageEl.setAttribute("data-density", "soft");
+    var mount = doc.createElement("div");
+    mount.className = "lb-book-mount is-loading";
+    var img = doc.createElement("img");
+    img.className = "lb-book-img";
+    img.alt = data.title || record.title || "成长照片";
+    img.setAttribute("draggable", "false");
+    img.setAttribute("decoding", "sync");
+    var overlay = doc.createElement("img");
+    overlay.className = "lb-book-img";
+    overlay.alt = "";
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.setAttribute("draggable", "false");
+    overlay.setAttribute("decoding", "sync");
+    mount.appendChild(img);
+    mount.appendChild(overlay);
+    pageEl.appendChild(mount);
+    return {
+      pageEl: pageEl,
+      entry: {
+        mediaId: data.mediaId ? String(data.mediaId) : "",
         img: img,
         base: img,
         overlay: overlay,
@@ -1212,7 +1220,115 @@
         thumbUrl: "",
         fullUrl: "",
         crossfadeTimer: null
-      });
+      }
+    };
+  }
+
+  function lbFinishSimpleFlip(state, target) {
+    state.simpleTimer = null;
+    state.simpleBusy = false;
+    if (!state.alive || lb.book !== state) return;
+    var pages = state.pages || [];
+    for (var i = 0; i < pages.length; i += 1) {
+      pages[i].classList.remove("is-active");
+      pages[i].classList.remove("is-flip-next");
+      pages[i].classList.remove("is-flip-prev");
+    }
+    if (pages[target]) pages[target].classList.add("is-active");
+    lbOnBookFlip(target);
+  }
+
+  function lbSimpleFlip(state, delta) {
+    if (!state || !state.alive || lb.book !== state || !state.simple) return false;
+    var n = lb.items.length;
+    var pages = state.pages || [];
+    if (n < 2 || pages.length !== n) return false;
+    if (state.simpleBusy) return true;
+    var current = lb.index;
+    var target = current + (delta > 0 ? 1 : -1);
+    if (target < 0 || target >= n) return true;
+    var currentEl = pages[current];
+    var targetEl = pages[target];
+    if (!currentEl || !targetEl) return false;
+    state.simpleBusy = true;
+    if (delta > 0) {
+      targetEl.classList.add("is-active");
+      currentEl.classList.add("is-flip-next");
+    } else {
+      targetEl.classList.add("is-flip-prev");
+    }
+    if (typeof root.setTimeout === "function") {
+      state.simpleTimer = root.setTimeout(function () {
+        lbFinishSimpleFlip(state, target);
+      }, LB_BOOK_SIMPLE_MS);
+    } else {
+      lbFinishSimpleFlip(state, target);
+    }
+    return true;
+  }
+
+  function lbOpenSimpleBook(index) {
+    var doc = getDoc();
+    if (!doc) return false;
+    var wrap = doc.getElementById("lbBookWrap");
+    var frame = doc.getElementById("lbFrame");
+    if (!wrap) return false;
+    lbDestroyBook();
+    if (frame) frame.classList.add("hidden");
+    wrap.classList.remove("hidden");
+    var host = doc.createElement("div");
+    host.id = "lbBook";
+    host.className = "lb-book lb-book-simple";
+    wrap.appendChild(host);
+    var pages = [];
+    var entries = [];
+    for (var i = 0; i < lb.items.length; i += 1) {
+      var made = lbCreateBookPage(doc, lb.items[i] || {});
+      pages.push(made.pageEl);
+      entries.push(made.entry);
+      host.appendChild(made.pageEl);
+    }
+    var start = ((Math.floor(index) % pages.length) + pages.length) % pages.length;
+    if (pages[start]) pages[start].classList.add("is-active");
+    var state = {
+      alive: true,
+      host: host,
+      wrap: wrap,
+      frame: frame,
+      entries: entries,
+      pages: pages,
+      book: null,
+      simple: true,
+      simpleBusy: false,
+      simpleTimer: null,
+      lastFlipPage: start
+    };
+    lb.book = state;
+    lbOnBookFlip(start);
+    return true;
+  }
+
+  function lbOpenBook(index) {
+    var doc = getDoc();
+    if (!doc) return false;
+    var wrap = doc.getElementById("lbBookWrap");
+    var frame = doc.getElementById("lbFrame");
+    if (!wrap) return false;
+    if (lbUseSimpleBook()) return lbOpenSimpleBook(index);
+    if (!root.St || typeof root.St.PageFlip !== "function") return false;
+    lbDestroyBook();
+    if (frame) frame.classList.add("hidden");
+    wrap.classList.remove("hidden");
+    var host = doc.createElement("div");
+    host.id = "lbBook";
+    host.className = "lb-book";
+    wrap.appendChild(host);
+    var pages = [];
+    var entries = [];
+    for (var i = 0; i < lb.items.length; i += 1) {
+      var made = lbCreateBookPage(doc, lb.items[i] || {});
+      pages.push(made.pageEl);
+      entries.push(made.entry);
     }
     var state = { alive: true, host: host, wrap: wrap, frame: frame, entries: entries, book: null, lastFlipPage: -1 };
     lb.book = state;
@@ -1281,6 +1397,10 @@
   function lbStep(delta) {
     var n = lb.items.length;
     if (!lb.isOpen || n < 2 || lbZoomState.open) return;
+    if (lb.book && lb.book.alive && lb.book.simple) {
+      lbSimpleFlip(lb.book, delta);
+      return;
+    }
     if (lb.book && lb.book.alive && lb.book.book) {
       var book = lb.book.book;
       if (delta > 0 && typeof book.flipNext === "function") book.flipNext();
@@ -1359,6 +1479,7 @@
       if (start.axis || Math.abs(dx) > LB_TAP_SLOP || Math.abs(dy) > LB_TAP_SLOP) return;
       var state = lb.book;
       if (!state || !state.alive || state.prevFlip) return;
+      if (state.simple && state.simpleBusy) return;
       var book = state.book;
       if (book && typeof book.getState === "function") {
         try {

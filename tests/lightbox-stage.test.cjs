@@ -58,6 +58,9 @@ test("StPageFlip book mode wires script, container and page styles", () => {
   assert.match(css, /\.lb-book-wrap\s*\{[^}]*touch-action:\s*none/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book\s*\{[^}]*scaleX\(-1\)/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book-mount\s*\{[^}]*scaleX\(-1\)/);
+  assert.match(css, /\.lb-book-simple\s*\{[^}]*perspective:/);
+  assert.match(css, /\.lb-book-simple\s+\.lb-book-page\.is-flip-next\s*\{[^}]*animation:/);
+  assert.match(css, /@keyframes lb-simple-turn-next/);
   assert.match(css, /@media \(max-width: 860px\)\s*\{[\s\S]*\.lb-book-wrap\s*\{[^}]*width:/);
   const motionCss = read("css/motion.css");
   assert.match(motionCss, /body\.lb-flying\s+\.lb-book-wrap\s*\{[^}]*animation:\s*none/);
@@ -191,6 +194,7 @@ function loadUI(opts) {
     document: doc,
     FootprintsMotion: motion,
     PointerEvent: function PointerEvent() {},
+    navigator: { userAgent: o.android ? "Mozilla/5.0 (Linux; Android 14; ALI-AN00) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36 XWEB/1300 MicroMessenger/8.0" : "" },
     matchMedia(query) {
       return { matches: !!o.reduced && query.indexOf("prefers-reduced-motion") !== -1 };
     },
@@ -554,6 +558,51 @@ test("book mode flips via keys and buttons, updates meta and destroys cleanly on
   assert.equal(n.lbFrame.classList.contains("hidden"), false);
   assert.equal(n.lbBookWrap.children.length, 0);
   assert.equal(n.lbTitle.textContent, "");
+});
+
+test("Android uses the lightweight transform-only book flip instead of StPageFlip", async () => {
+  const env = loadUI({ android: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const host = n.lbBookWrap.children[0];
+  assert.equal(host.className, "lb-book lb-book-simple");
+  assert.equal(env.calls.books.length, 0, "StPageFlip must not be constructed on Android");
+  const pages = host.children;
+  assert.equal(pages.length, 3);
+  assert.equal(pages[0].classList.contains("is-active"), true);
+  assert.equal(pages[1].classList.contains("is-active"), false);
+  const imgs = pages.map((page) => page.children[0].children[0]);
+  assert.equal(imgs[0].getAttribute("src"), "blob:full-m1");
+  assert.equal(imgs[1].getAttribute("src"), "blob:full-m2");
+  assert.equal(imgs[2].getAttribute("src"), "blob:thumb-3");
+
+  /* 下一张：目标页先铺在底层，当前页做 fold 动画，结束后才更新计数与说明 */
+  n.lbNext.fire("click", { preventDefault() {} });
+  assert.equal(pages[1].classList.contains("is-active"), true);
+  assert.equal(pages[0].classList.contains("is-flip-next"), true);
+  assert.equal(n.lbCount.textContent, "1 / 3");
+  n.lbNext.fire("click", { preventDefault() {} });
+  assert.equal(pages[2].classList.contains("is-flip-next"), false, "flip is ignored while busy");
+  runTimers(env.calls, 520);
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  assert.equal(n.lbTitle.textContent, "标题二");
+  assert.equal(pages[0].classList.contains("is-active"), false);
+  assert.equal(pages[0].classList.contains("is-flip-next"), false);
+  assert.equal(pages[1].classList.contains("is-active"), true);
+
+  /* 上一张：上一页从左侧书脊 unfold 覆盖当前页 */
+  n.lbPrev.fire("click", { preventDefault() {} });
+  assert.equal(pages[0].classList.contains("is-flip-prev"), true);
+  assert.equal(pages[1].classList.contains("is-active"), true);
+  runTimers(env.calls, 520);
+  assert.equal(n.lbCount.textContent, "1 / 3");
+  assert.equal(pages[0].classList.contains("is-active"), true);
+  assert.equal(pages[0].classList.contains("is-flip-prev"), false);
+  assert.equal(pages[1].classList.contains("is-active"), false);
+
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.calls.flyOutTarget, imgs[0], "flight target still points at the active page photo");
 });
 
 test("book mode falls back to the legacy image flow on reduced-motion, failure or single item", async () => {
