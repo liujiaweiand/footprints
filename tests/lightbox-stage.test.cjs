@@ -58,12 +58,23 @@ test("StPageFlip book mode wires script, container and page styles", () => {
   assert.match(css, /\.lb-book-wrap\s*\{[^}]*touch-action:\s*none/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book\s*\{[^}]*scaleX\(-1\)/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book-mount\s*\{[^}]*scaleX\(-1\)/);
-  assert.match(css, /\.lb-book-simple\s*\{[^}]*perspective:/);
-  assert.match(css, /\.lb-book-simple\s+\.lb-book-page\.is-flip-next\s*\{[^}]*animation:/);
-  assert.match(css, /@keyframes lb-simple-turn-next/);
+  assert.match(css, /\.lb-book-canvas\s*\{[^}]*position:\s*relative/);
+  assert.match(css, /\.lb-book-canvas\s*\{[^}]*padding-bottom:\s*125%/);
+  assert.match(css, /\.lb-book-canvas\s+\.lb-book-page\s*\{[^}]*display:\s*none/);
+  assert.match(css, /\.lb-book-canvas\s+\.lb-book-page\.is-active\s*\{[^}]*display:\s*block/);
+  assert.match(css, /\.lb-flip-canvas\s*\{[^}]*position:\s*absolute/);
+  assert.match(css, /\.lb-flip-canvas\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /\.lb-flip-canvas\.is-on\s*\{[^}]*display:\s*block/);
+  assert.doesNotMatch(css, /\.lb-book-simple/);
+  assert.doesNotMatch(css, /@keyframes lb-simple-turn/);
   assert.match(css, /@media \(max-width: 860px\)\s*\{[\s\S]*\.lb-book-wrap\s*\{[^}]*width:/);
   const motionCss = read("css/motion.css");
   assert.match(motionCss, /body\.lb-flying\s+\.lb-book-wrap\s*\{[^}]*animation:\s*none/);
+  const ui = read("js/ui.js");
+  assert.match(ui, /lbCanvasCurlGeom/);
+  assert.match(ui, /lbCanvasDrawFrame/);
+  assert.match(ui, /lbCanvasEnsureSnapshot/);
+  assert.doesNotMatch(ui, /lb-book-simple|lbOpenSimpleBook|lbSimpleFlip/);
 });
 
 test("legacy hand-written page-turn helpers are removed from runtime code and markup", () => {
@@ -137,9 +148,84 @@ function uiNode(id, tag, className) {
   return el;
 }
 
+function makeFakeCtx(owner) {
+  function gradient() {
+    return { stops: [], addColorStop(offset, color) { this.stops.push([offset, color]); } };
+  }
+  const ctx = {
+    canvas: owner,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    globalAlpha: 1,
+    shadowColor: "",
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+    _ops: [],
+    _clips: [],
+    _path: null,
+    save() { this._ops.push(["save"]); },
+    restore() { this._ops.push(["restore"]); },
+    setTransform(...args) { this._ops.push(["setTransform"].concat(args)); },
+    translate(x, y) { this._ops.push(["translate", x, y]); },
+    rotate(a) { this._ops.push(["rotate", a]); },
+    scale(x, y) { this._ops.push(["scale", x, y]); },
+    beginPath() { this._path = { pts: [], quads: [] }; },
+    moveTo(x, y) {
+      if (!this._path) this._path = { pts: [], quads: [] };
+      this._path.pts.push({ x, y });
+    },
+    lineTo(x, y) {
+      if (!this._path) this._path = { pts: [], quads: [] };
+      this._path.pts.push({ x, y });
+    },
+    quadraticCurveTo(cx, cy, x, y) {
+      if (!this._path) this._path = { pts: [], quads: [] };
+      this._path.quads.push({ cx, cy, x, y });
+      this._path.pts.push({ x, y });
+    },
+    bezierCurveTo(...args) {
+      if (!this._path) this._path = { pts: [], quads: [] };
+      this._path.pts.push({ x: args[4], y: args[5] });
+    },
+    arc(cx, cy) {
+      if (!this._path) this._path = { pts: [], quads: [] };
+      this._path.pts.push({ x: cx, y: cy });
+    },
+    closePath() {},
+    rect(x, y, w, h) {
+      if (!this._path) this._path = { pts: [], quads: [] };
+      this._path.pts.push({ x, y }, { x: x + w, y: y + h });
+    },
+    clip() {
+      this._clips.push(this._path ? JSON.parse(JSON.stringify(this._path)) : null);
+      this._ops.push(["clip"]);
+    },
+    fill() { this._ops.push(["fill"]); },
+    stroke() { this._ops.push(["stroke"]); },
+    fillRect(x, y, w, h) { this._ops.push(["fillRect", x, y, w, h]); },
+    clearRect(x, y, w, h) { this._ops.push(["clearRect", x, y, w, h]); },
+    drawImage(img, x, y, w, h) { this._ops.push(["drawImage", img, x, y, w, h]); },
+    createLinearGradient(x0, y0, x1, y1) {
+      this._ops.push(["linearGradient", x0, y0, x1, y1]);
+      return gradient();
+    },
+    createRadialGradient(...args) {
+      this._ops.push(["radialGradient"].concat(args));
+      return gradient();
+    },
+  };
+  return ctx;
+}
+
 function loadUI(opts) {
   const o = opts || {};
-  const calls = { flyOut: 0, flyIn: 0, flyInTarget: null, flyOutTarget: null, locked: [], books: [], flipNext: 0, flipPrev: 0, destroyed: 0 };
+  const calls = {
+    flyOut: 0, flyIn: 0, flyInTarget: null, flyOutTarget: null, locked: [],
+    books: [], flipNext: 0, flipPrev: 0, destroyed: 0,
+    canvases: [], rafQueue: new Map(), rafNext: 1, cancelledRafs: [],
+    thumbRequests: [], fullRequests: [], windowListeners: {},
+  };
   const doc = {
     _byId: {},
     _listeners: {},
@@ -147,7 +233,22 @@ function loadUI(opts) {
     documentElement: uiNode("html", "HTML"),
     activeElement: null,
     getElementById(id) { return doc._byId[id] || null; },
-    createElement(tag) { return uiNode("", tag); },
+    createElement(tag) {
+      const node = uiNode("", tag);
+      if (String(tag || "").toLowerCase() === "canvas") {
+        calls.canvases.push(node);
+        if (o.noCanvas2d) {
+          node.getContext = () => null;
+        } else {
+          node.getContext = (type) => {
+            if (type !== "2d") return null;
+            if (!node._ctx) node._ctx = makeFakeCtx(node);
+            return node._ctx;
+          };
+        }
+      }
+      return node;
+    },
     addEventListener(name, fn) { (doc._listeners[name] = doc._listeners[name] || []).push(fn); },
     querySelector(sel) { return sel === "#lightbox .lb-caption" ? doc._byId.lbCaption : null; },
     contains() { return true; },
@@ -190,11 +291,32 @@ function loadUI(opts) {
 
   const timers = [];
   calls.timers = timers;
+  const windowTarget = {
+    addEventListener(name, fn) { (calls.windowListeners[name] = calls.windowListeners[name] || []).push(fn); },
+    removeEventListener(name, fn) {
+      const list = calls.windowListeners[name] || [];
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+  };
   const sandbox = {
     document: doc,
     FootprintsMotion: motion,
     PointerEvent: function PointerEvent() {},
     navigator: { userAgent: o.android ? "Mozilla/5.0 (Linux; Android 14; ALI-AN00) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36 XWEB/1300 MicroMessenger/8.0" : "" },
+    devicePixelRatio: o.dpr || 1,
+    addEventListener: windowTarget.addEventListener,
+    removeEventListener: windowTarget.removeEventListener,
+    requestAnimationFrame(fn) {
+      const id = calls.rafNext;
+      calls.rafNext += 1;
+      calls.rafQueue.set(id, fn);
+      return id;
+    },
+    cancelAnimationFrame(id) {
+      calls.cancelledRafs.push(id);
+      calls.rafQueue.delete(id);
+    },
     matchMedia(query) {
       return { matches: !!o.reduced && query.indexOf("prefers-reduced-motion") !== -1 };
     },
@@ -286,13 +408,17 @@ function loadUI(opts) {
   const urls = o.urls || { m1: "blob:thumb-1", m2: "blob:thumb-2", m3: "blob:thumb-3" };
   UI.initOverlays();
   UI.initLightbox({
-    getThumbUrl(id) { return Promise.resolve(id === "missing" ? "" : (urls[id] || "")); },
+    getThumbUrl(id) {
+      calls.thumbRequests.push(id);
+      return Promise.resolve(id === "missing" ? "" : (urls[id] || ""));
+    },
     getFullUrl(id) {
+      calls.fullRequests.push(id);
       if (typeof o.getFullUrl === "function") return o.getFullUrl(id);
       return Promise.resolve(id ? "blob:full-" + id : "");
     },
   });
-  return { UI, doc, overlay, calls, motion, nodes: doc._byId };
+  return { UI, doc, overlay, calls, motion, nodes: doc._byId, windowTarget };
 }
 
 function uiItems() {
@@ -310,6 +436,57 @@ function flushUi() {
 function runTimers(calls, ms) {
   const list = (calls.timers || []).filter((t) => !t.cleared && t.ms === ms);
   list.forEach((t) => { t.cleared = true; t.fn(); });
+}
+
+function canvasBookParts(env) {
+  const wrap = env.nodes.lbBookWrap;
+  const host = wrap.children[0];
+  const pages = host ? host.children.filter((ch) => ch.className && ch.className.indexOf("lb-book-page") === 0) : [];
+  const canvas = host ? host.children.find((ch) => ch.className === "lb-flip-canvas") : null;
+  return { host, pages, canvas, ctx: canvas && canvas._ctx };
+}
+
+function snapshotCanvases(env) {
+  const { canvas } = canvasBookParts(env);
+  return env.calls.canvases.filter((c) => c !== canvas);
+}
+
+function stepRaf(env, ts) {
+  const pending = Array.from(env.calls.rafQueue.entries());
+  env.calls.rafQueue.clear();
+  pending.forEach(([, fn]) => fn(ts));
+}
+
+function resetCanvasLog(env) {
+  const { ctx } = canvasBookParts(env);
+  if (!ctx) return;
+  ctx._ops.length = 0;
+  ctx._clips.length = 0;
+}
+
+function findTargetClip(env, mirror, width, height) {
+  const W = width || 320;
+  const H = height || 400;
+  const targetX = mirror ? 0 : W;
+  const { ctx } = canvasBookParts(env);
+  const clips = (ctx && ctx._clips) || [];
+  return clips.find((c) => c && c.quads.length === 1 && c.pts.length === 4
+    && Math.abs(c.pts[2].x - targetX) < 1e-6
+    && Math.abs(c.pts[3].x - targetX) < 1e-6
+    && Math.abs(c.pts[2].y - H) < 1e-6
+    && Math.abs(c.pts[3].y - 0) < 1e-6);
+}
+
+function lastDrawImage(ctx) {
+  const ops = (ctx && ctx._ops) || [];
+  for (let i = ops.length - 1; i >= 0; i -= 1) {
+    if (ops[i][0] === "drawImage") return ops[i];
+  }
+  return null;
+}
+
+function fireWindowResize(env) {
+  (env.calls.windowListeners.resize || []).slice().forEach((fn) => fn({}));
 }
 
 test("openLightbox renders the first photo and fades the blurred backdrop in on load", async () => {
@@ -560,49 +737,290 @@ test("book mode flips via keys and buttons, updates meta and destroys cleanly on
   assert.equal(n.lbTitle.textContent, "");
 });
 
-test("Android uses the lightweight transform-only book flip instead of StPageFlip", async () => {
+test("Android uses a Canvas 2D soft-page book instead of StPageFlip", async () => {
+  const env = loadUI({ android: true, dpr: 3 });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const parts = canvasBookParts(env);
+  assert.equal(parts.host.className, "lb-book lb-book-canvas");
+  assert.equal(env.calls.books.length, 0, "StPageFlip must not be constructed on Android");
+  assert.equal(parts.pages.length, 3);
+  assert.equal(parts.host.children.length, 4, "three pages plus the flip canvas");
+  assert.equal(parts.pages[0].classList.contains("is-active"), true);
+  assert.equal(parts.pages[1].classList.contains("is-active"), false);
+  assert.equal(parts.canvas.getAttribute("aria-hidden"), "true");
+  assert.equal(parts.canvas.classList.contains("is-on"), false);
+  assert.equal(parts.canvas.width, 640, "DPR is capped at 2");
+  assert.equal(parts.canvas.height, 800);
+  assert.equal(snapshotCanvases(env).length, 1, "only the current page snapshot is built up front");
+  const imgs = parts.pages.map((page) => page.children[0].children[0]);
+  assert.equal(imgs[0].getAttribute("src"), "blob:full-m1");
+  assert.equal(imgs[1].getAttribute("src"), "blob:full-m2");
+  assert.equal(imgs[2].getAttribute("src"), "blob:thumb-3");
+  assert.deepEqual(env.calls.thumbRequests.slice().sort(), ["m1", "m1", "m2", "m3"]);
+  assert.deepEqual(env.calls.fullRequests.slice().sort(), ["m1", "m2"]);
+  assert.equal(n.lbFrame.classList.contains("hidden"), true);
+  assert.equal(n.lbBookWrap.classList.contains("hidden"), false);
+  assert.equal(n.lbTitle.textContent, "标题一");
+  assert.equal(n.lbCount.textContent, "1 / 3");
+});
+
+test("Android canvas book warms only nearby photos and snapshots pages lazily", async () => {
+  const env = loadUI({ android: true });
+  const items = Array.from({ length: 8 }, (_, i) => ({
+    mediaId: "m" + (i + 1),
+    title: "标题" + (i + 1),
+    meta: "2026.12.0" + (i + 1),
+    record: { id: "r" + (i + 1), title: "标题" + (i + 1), content: "" },
+  }));
+  env.UI.openLightbox(items, 0);
+  await flushUi();
+  assert.deepEqual(env.calls.thumbRequests.slice().sort(), ["m1", "m1", "m2", "m3"]);
+  assert.deepEqual(env.calls.fullRequests.slice().sort(), ["m1", "m2"]);
+  assert.equal(snapshotCanvases(env).length, 1, "opening must not snapshot all pages");
+
+  /* 连续翻过三页：旧页快照释放，只保留当前页及相邻页（最多 3 张） */
+  for (let i = 0; i < 3; i += 1) {
+    env.nodes.lbNext.fire("click", { preventDefault() {} });
+    stepRaf(env, 0);
+    stepRaf(env, 800);
+  }
+  assert.equal(env.nodes.lbCount.textContent, "4 / 8");
+  const liveSnapshots = snapshotCanvases(env).filter((c) => c.width > 1);
+  assert.ok(liveSnapshots.length <= 3, "old page snapshots are pruned while flipping through the album");
+});
+
+test("Android canvas flip draws curved rAF frames and syncs meta after completion", async () => {
   const env = loadUI({ android: true });
   env.UI.openLightbox(uiItems(), 0);
   await flushUi();
   const n = env.nodes;
-  const host = n.lbBookWrap.children[0];
-  assert.equal(host.className, "lb-book lb-book-simple");
-  assert.equal(env.calls.books.length, 0, "StPageFlip must not be constructed on Android");
-  const pages = host.children;
-  assert.equal(pages.length, 3);
+  const parts = canvasBookParts(env);
+  const { pages, canvas, ctx } = parts;
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  assert.equal(canvas.classList.contains("is-on"), true);
   assert.equal(pages[0].classList.contains("is-active"), true);
   assert.equal(pages[1].classList.contains("is-active"), false);
-  const imgs = pages.map((page) => page.children[0].children[0]);
-  assert.equal(imgs[0].getAttribute("src"), "blob:full-m1");
-  assert.equal(imgs[1].getAttribute("src"), "blob:full-m2");
-  assert.equal(imgs[2].getAttribute("src"), "blob:thumb-3");
-
-  /* 下一张：目标页先铺在底层，当前页做 fold 动画，结束后才更新计数与说明 */
-  n.lbNext.fire("click", { preventDefault() {} });
-  assert.equal(pages[1].classList.contains("is-active"), true);
-  assert.equal(pages[0].classList.contains("is-flip-next"), true);
   assert.equal(n.lbCount.textContent, "1 / 3");
+  assert.equal(n.lbTitle.textContent, "标题一");
+  assert.equal(env.calls.rafQueue.size, 1);
+  assert.equal(snapshotCanvases(env).length, 2, "flip start builds the target snapshot once");
+
   n.lbNext.fire("click", { preventDefault() {} });
-  assert.equal(pages[2].classList.contains("is-flip-next"), false, "flip is ignored while busy");
-  runTimers(env.calls, 520);
+  assert.equal(env.calls.rafQueue.size, 1, "flip is ignored while animating");
+
+  stepRaf(env, 0);
+  resetCanvasLog(env);
+  stepRaf(env, 240);
+  const early = findTargetClip(env, false);
+  assert.ok(early, "forward flip clips the target page from the right");
+  assert.equal(early.quads.length, 1, "fold edge is a quadratic curve");
+  assert.ok(early.pts[0].x > 160 && early.pts[1].x > 160, "fold starts on the right half");
+  assert.ok(ctx._ops.filter((op) => op[0] === "linearGradient").length >= 2, "draws inner/outer gradients");
+  assert.ok(lastDrawImage(ctx), "draws page snapshots on canvas");
+  assert.equal(n.lbCount.textContent, "1 / 3");
+
+  resetCanvasLog(env);
+  stepRaf(env, 600);
+  const late = findTargetClip(env, false);
+  assert.ok(late, "late frame still clips the target page");
+  assert.equal(late.quads.length, 1);
+  assert.ok(late.pts[0].x < early.pts[0].x && late.pts[1].x < early.pts[1].x, "forward fold sweeps right to left");
+  assert.ok(late.pts[0].x < 160 && late.pts[1].x < 160, "fold ends on the left half");
+  assert.equal(n.lbCount.textContent, "1 / 3");
+
+  stepRaf(env, 800);
   assert.equal(n.lbCount.textContent, "2 / 3");
   assert.equal(n.lbTitle.textContent, "标题二");
+  assert.equal(env.UI.currentLightboxMediaId(), "m2");
   assert.equal(pages[0].classList.contains("is-active"), false);
-  assert.equal(pages[0].classList.contains("is-flip-next"), false);
   assert.equal(pages[1].classList.contains("is-active"), true);
+  assert.equal(canvas.classList.contains("is-on"), false);
+  assert.equal(env.calls.rafQueue.size, 0, "rAF stops when the flip finishes");
+});
 
-  /* 上一张：当前页向右折走（镜像方向），上一页已铺在下方 */
+test("Android canvas flip mirrors previous direction and respects first/last bounds", async () => {
+  const env = loadUI({ android: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const parts = canvasBookParts(env);
+  const { pages, canvas } = parts;
+
+  /* 首张上一张：忽略，不启动动画 */
   n.lbPrev.fire("click", { preventDefault() {} });
-  assert.equal(pages[0].classList.contains("is-active"), true);
-  assert.equal(pages[1].classList.contains("is-flip-prev"), true);
-  runTimers(env.calls, 520);
+  assert.equal(canvas.classList.contains("is-on"), false);
+  assert.equal(env.calls.rafQueue.size, 0);
+  assert.equal(n.lbCount.textContent, "1 / 3");
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  stepRaf(env, 0);
+  stepRaf(env, 800);
+  assert.equal(n.lbCount.textContent, "2 / 3");
+
+  /* 上一张：目标页从左侧展开，折线从左往右扫，照片内容保持正向 */
+  n.lbPrev.fire("click", { preventDefault() {} });
+  assert.equal(canvas.classList.contains("is-on"), true);
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  stepRaf(env, 0);
+  resetCanvasLog(env);
+  stepRaf(env, 240);
+  const early = findTargetClip(env, true);
+  assert.ok(early, "previous flip clips the target page from the left");
+  assert.equal(early.quads.length, 1);
+  assert.ok(early.pts[0].x < 160 && early.pts[1].x < 160, "mirrored fold starts on the left half");
+  resetCanvasLog(env);
+  stepRaf(env, 600);
+  const late = findTargetClip(env, true);
+  assert.ok(late, "late mirrored frame still clips the target page");
+  assert.ok(late.pts[0].x > early.pts[0].x && late.pts[1].x > early.pts[1].x, "mirrored fold sweeps left to right");
+  assert.ok(late.pts[0].x > 160 && late.pts[1].x > 160, "mirrored fold ends on the right half");
+  stepRaf(env, 800);
   assert.equal(n.lbCount.textContent, "1 / 3");
   assert.equal(pages[0].classList.contains("is-active"), true);
   assert.equal(pages[1].classList.contains("is-active"), false);
-  assert.equal(pages[1].classList.contains("is-flip-prev"), false);
+
+  /* 末张下一张：忽略 */
+  n.lbNext.fire("click", { preventDefault() {} });
+  stepRaf(env, 0);
+  stepRaf(env, 800);
+  n.lbNext.fire("click", { preventDefault() {} });
+  stepRaf(env, 0);
+  stepRaf(env, 800);
+  assert.equal(n.lbCount.textContent, "3 / 3");
+  assert.equal(pages[2].classList.contains("is-active"), true);
+  n.lbNext.fire("click", { preventDefault() {} });
+  assert.equal(canvas.classList.contains("is-on"), false);
+  assert.equal(env.calls.rafQueue.size, 0);
+  assert.equal(n.lbCount.textContent, "3 / 3");
+});
+
+test("Android canvas book flips with placeholders before photos ready and refreshes snapshots on show", async () => {
+  const env = loadUI({ android: true, withImage: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const parts = canvasBookParts(env);
+  assert.equal(snapshotCanvases(env).length, 0, "no snapshot is built before any photo is shown");
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  const snaps = snapshotCanvases(env);
+  assert.equal(snaps.length, 2, "placeholder snapshots are built on demand for the flip");
+  const snapCtx = snaps[0]._ctx;
+  assert.ok(snapCtx._ops.some((op) => op[0] === "fillRect"), "placeholder page still draws paper and mount");
+  stepRaf(env, 0);
+  stepRaf(env, 400);
+  stepRaf(env, 800);
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  assert.equal(parts.pages[1].classList.contains("is-active"), true);
+
+  /* 目标页缩略图 decode 完成后刷新当前页快照并复用同一张离屏画布 */
+  const base1 = parts.pages[1].children[0].children[0];
+  base1.complete = true;
+  base1.naturalWidth = 120;
+  base1.naturalHeight = 90;
+  base1.onload();
+  assert.equal(snapshotCanvases(env).length, 2, "snapshot canvas is reused, not recreated");
+  const last = lastDrawImage(snaps[1]._ctx);
+  assert.ok(last && last[1] === base1, "snapshot redraws once the image is shown");
+});
+
+test("Android canvas book adapts canvas size to DPR and resize during a flip", async () => {
+  const env = loadUI({ android: true, dpr: 3 });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const n = env.nodes;
+  const parts = canvasBookParts(env);
+  const { pages, canvas } = parts;
+  assert.equal(canvas.width, 640);
+  assert.equal(canvas.height, 800);
+
+  pages[0].getBoundingClientRect = () => ({ width: 300, height: 375, left: 0, top: 0 });
+  fireWindowResize(env);
+  assert.equal(canvas.width, 600);
+  assert.equal(canvas.height, 750);
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  stepRaf(env, 0);
+  stepRaf(env, 400);
+  pages[0].getBoundingClientRect = () => ({ width: 280, height: 350, left: 0, top: 0 });
+  resetCanvasLog(env);
+  fireWindowResize(env);
+  assert.equal(canvas.width, 560);
+  assert.equal(canvas.height, 700);
+  assert.ok(findTargetClip(env, false, 280, 350), "in-flight flip redraws with the resized canvas");
+  stepRaf(env, 800);
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  assert.equal(parts.canvas.classList.contains("is-on"), false);
+
+  const beforeClose = (env.calls.windowListeners.resize || []).length;
+  env.UI.closeOverlay("lightbox");
+  assert.equal((env.calls.windowListeners.resize || []).length, beforeClose - 1, "resize listener is removed on destroy");
+});
+
+test("Android canvas book cancels rAF on mid-flip close and keeps zoom/flight/delete wiring", async () => {
+  const env = loadUI({ android: true });
+  const opener = uiNode("opener", "BUTTON");
+  env.UI.openLightbox(uiItems(), 0, opener);
+  await flushUi();
+  const n = env.nodes;
+  let parts = canvasBookParts(env);
+  let imgs = parts.pages.map((page) => page.children[0].children[0]);
+  assert.equal(env.calls.flyIn, 1);
+  assert.equal(env.calls.flyInTarget, imgs[0]);
+
+  n.lbNext.fire("click", { preventDefault() {} });
+  stepRaf(env, 0);
+  assert.equal(env.calls.rafQueue.size, 1);
+  const staleRaf = Array.from(env.calls.rafQueue.values())[0];
+  env.UI.closeOverlay("lightbox");
+  assert.equal(env.calls.flyOut, 1);
+  assert.equal(env.calls.flyOutTarget, imgs[0], "closing mid-flip flies out from the current page photo");
+  assert.ok(env.calls.cancelledRafs.length >= 1, "pending rAF is cancelled on destroy");
+  assert.equal(env.calls.rafQueue.size, 0);
+  assert.equal(n.lbBookWrap.classList.contains("hidden"), true);
+  assert.equal(n.lbFrame.classList.contains("hidden"), false);
+  assert.equal(n.lbBookWrap.children.length, 0);
+  assert.equal(n.lbCount.textContent, "");
+  staleRaf(1000);
+  assert.equal(n.lbCount.textContent, "", "stale rAF callback after destroy is ignored");
+
+  /* 重新打开并翻到第二张：飞行目标、删除媒体 ID、放大层与滑动翻页都指向当前页 */
+  env.UI.openLightbox(uiItems(), 0, opener);
+  await flushUi();
+  parts = canvasBookParts(env);
+  imgs = parts.pages.map((page) => page.children[0].children[0]);
+  n.lbNext.fire("click", { preventDefault() {} });
+  stepRaf(env, 0);
+  stepRaf(env, 800);
+  assert.equal(n.lbCount.textContent, "2 / 3");
+  assert.equal(env.UI.currentLightboxMediaId(), "m2");
+
+  const wrap = n.lbBookWrap;
+  wrap.fire("pointerdown", { pointerId: 30, pointerType: "touch", clientX: 100, clientY: 200, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 30, clientX: 102, clientY: 201 });
+  await flushUi();
+  assert.equal(n.lbZoom.classList.contains("is-open"), true);
+  assert.equal(n.lbZoomImg.getAttribute("src"), "blob:full-m2");
+  env.doc.fire("keydown", { key: "Escape", preventDefault() {} });
+  assert.equal(n.lbZoom.classList.contains("is-open"), false);
+
+  wrap.fire("pointerdown", { pointerId: 31, pointerType: "touch", clientX: 100, clientY: 200, button: 0 });
+  env.doc.fire("pointermove", { pointerId: 31, clientX: 180, clientY: 202 });
+  env.doc.fire("pointerup", { pointerId: 31, clientX: 180, clientY: 202 });
+  assert.equal(parts.canvas.classList.contains("is-on"), true, "swipe starts a mirrored canvas flip");
+  /* 翻页动画中轻点不会打开放大层 */
+  wrap.fire("pointerdown", { pointerId: 32, pointerType: "touch", clientX: 100, clientY: 200, button: 0 });
+  env.doc.fire("pointerup", { pointerId: 32, clientX: 102, clientY: 201 });
+  assert.equal(n.lbZoom.classList.contains("is-open"), false);
+  stepRaf(env, 0);
+  stepRaf(env, 800);
+  assert.equal(n.lbCount.textContent, "1 / 3");
 
   env.UI.closeOverlay("lightbox");
-  assert.equal(env.calls.flyOutTarget, imgs[0], "flight target still points at the active page photo");
+  assert.equal(env.calls.flyOutTarget, imgs[0], "fly-out follows the active page after flipping");
 });
 
 test("book mode falls back to the legacy image flow on reduced-motion, failure or single item", async () => {
@@ -630,6 +1048,22 @@ test("book mode falls back to the legacy image flow on reduced-motion, failure o
   assert.equal(single.calls.books.length, 0);
   assert.equal(single.nodes.lbFrame.classList.contains("hidden"), false);
   assert.equal(single.nodes.lbImg.getAttribute("src"), "blob:full-m1");
+
+  const noCanvas = loadUI({ android: true, noCanvas2d: true });
+  noCanvas.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  assert.equal(noCanvas.nodes.lbFrame.classList.contains("hidden"), false);
+  assert.equal(noCanvas.nodes.lbBookWrap.classList.contains("hidden"), true);
+  assert.equal(noCanvas.nodes.lbBookWrap.children.length, 0);
+  assert.equal(noCanvas.nodes.lbImg.getAttribute("src"), "blob:full-m1");
+  assert.equal(noCanvas.nodes.lbCount.textContent, "1 / 3");
+
+  const reducedAndroid = loadUI({ android: true, reduced: true });
+  reducedAndroid.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  assert.equal(reducedAndroid.nodes.lbFrame.classList.contains("hidden"), false);
+  assert.equal(reducedAndroid.nodes.lbBookWrap.classList.contains("hidden"), true);
+  assert.equal(reducedAndroid.nodes.lbCount.textContent, "1 / 3");
 });
 
 test("book mode flies from the trigger thumbnail to the book photo and back from the current page", async () => {

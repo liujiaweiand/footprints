@@ -1614,56 +1614,40 @@ body.overlay-open {
   transform: scaleX(-1);
 }
 
-/* ── 安卓 / 微信内置浏览器轻量书本模式（.lb-book-simple）：只动画 transform /
-   opacity，整页围绕左侧书脊 fold / unfold，避开 StPageFlip 软页逐帧 clip-path
-   在 XWeb 上整页消失 / 错位的问题 ── */
-.lb-book-simple {
+/* ── 安卓 / 微信内置浏览器 Canvas 2D 软页书本模式（.lb-book-canvas）：当前页 DOM 作
+   静态底与开合飞行目标，翻页时只在 .lb-flip-canvas 上绘制裁剪曲线 / 卷页背面 / 阴影，
+   避免 StPageFlip 逐帧 DOM clip-path 在 XWeb 上整页消失 / 错位的问题 ── */
+.lb-book-canvas {
   position: relative;
   width: 100%;
   padding-bottom: 125%;
-  perspective: 1800px;
-  perspective-origin: 50% 50%;
 }
 
-.lb-book-simple .lb-book-page {
+.lb-book-canvas .lb-book-page {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: none;
-  transform-origin: left center;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
 }
 
-.lb-book-simple .lb-book-page.is-active {
+.lb-book-canvas .lb-book-page.is-active {
   display: block;
   z-index: 1;
 }
 
-.lb-book-simple .lb-book-page.is-flip-next {
-  display: block;
+.lb-flip-canvas {
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  animation: lb-simple-turn-next 520ms cubic-bezier(.4, 0, .2, 1) both;
+  display: none;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.lb-book-simple .lb-book-page.is-flip-prev {
+.lb-flip-canvas.is-on {
   display: block;
-  z-index: 2;
-  transform-origin: right center;
-  animation: lb-simple-turn-prev 520ms cubic-bezier(.4, 0, .2, 1) both;
-}
-
-@keyframes lb-simple-turn-next {
-  0% { transform: rotateY(0deg); opacity: 1; }
-  65% { transform: rotateY(-62deg); opacity: 1; }
-  100% { transform: rotateY(-86deg); opacity: 0; }
-}
-
-@keyframes lb-simple-turn-prev {
-  0% { transform: rotateY(0deg); opacity: 1; }
-  65% { transform: rotateY(62deg); opacity: 1; }
-  100% { transform: rotateY(86deg); opacity: 0; }
 }
 
 .lb-book-page {
@@ -2171,10 +2155,6 @@ body.overlay-open {
   }
 
   .lb-book-wrap {
-    animation: none !important;
-  }
-
-  .lb-book-simple .lb-book-page {
     animation: none !important;
   }
 

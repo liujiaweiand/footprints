@@ -331,7 +331,9 @@
   var LB_BACKDROP_FADE_MS = 600;
   var LB_BOOK_CROSSFADE_MS = 280;
   var LB_BOOK_SWIPE_MIN = 36;
-  var LB_BOOK_SIMPLE_MS = 520;
+  var LB_BOOK_CANVAS_MS = 800;
+  var LB_BOOK_CANVAS_DPR_MAX = 2;
+  var LB_BOOK_CANVAS_FALLBACK_W = 320;
 
   var lb = {
     bound: false,
@@ -686,9 +688,9 @@
      外部 page-flip 脚本可用、非 reduced-motion 且照片 ≥ 2 张时启用：用 StPageFlip
      单页竖屏 HTML 模式接管书页翻折 / 拖动 / 角标手势；说明卡、模糊背景、计数与
      删除逻辑仍由本模块同步。缩略图先铺页，原图预热解码后静默替换。 ── */
-  /* 安卓 / 微信内置浏览器（XWeb）：StPageFlip 软页翻页依赖逐帧 clip-path 多边形，
-     在 XWeb 上会出现整页消失 / 错位闪跳，改用仅 transform + opacity 的轻量翻页 */
-  function lbUseSimpleBook() {
+  /* 安卓 / 微信内置浏览器（XWeb）：StPageFlip 软页依赖逐帧 DOM clip-path，
+     在 XWeb 上会出现整页消失 / 错位闪跳，改用 Canvas 2D 绘制等效软页卷页 */
+  function lbUseCanvasBook() {
     if (lb.items.length < 2) return false;
     if (typeof root.matchMedia === "function") {
       try {
@@ -706,7 +708,7 @@
       } catch (error) { /* 忽略 */ }
     }
     if (lb.items.length < 2) return false;
-    if (lbUseSimpleBook()) return true;
+    if (lbUseCanvasBook()) return true;
     if (!root.St || typeof root.St.PageFlip !== "function") return false;
     return true;
   }
@@ -949,9 +951,24 @@
     lb.book = null;
     if (!state) return;
     state.alive = false;
-    if (state.simpleTimer) {
-      try { if (typeof root.clearTimeout === "function") root.clearTimeout(state.simpleTimer); } catch (error) { /* 忽略 */ }
-      state.simpleTimer = null;
+    state.busy = false;
+    if (state.flip) {
+      var flipRaf = state.flip.raf;
+      state.flip.raf = null;
+      if (flipRaf != null && typeof root.cancelAnimationFrame === "function") {
+        try { root.cancelAnimationFrame(flipRaf); } catch (error) { /* 忽略 */ }
+      }
+      state.flip = null;
+    }
+    if (state.resizeHandler && typeof root.removeEventListener === "function") {
+      try { root.removeEventListener("resize", state.resizeHandler); } catch (error) { /* 忽略 */ }
+      state.resizeHandler = null;
+    }
+    if (state.resizeObserver) {
+      try {
+        if (typeof state.resizeObserver.disconnect === "function") state.resizeObserver.disconnect();
+      } catch (error) { /* 忽略 */ }
+      state.resizeObserver = null;
     }
     if (Array.isArray(state.entries)) {
       for (var e = 0; e < state.entries.length; e += 1) {
@@ -961,6 +978,7 @@
           try { if (typeof root.clearTimeout === "function") root.clearTimeout(entry.crossfadeTimer); } catch (error) { /* 忽略 */ }
           entry.crossfadeTimer = null;
         }
+        lbCanvasDropSnapshot(entry);
         lbClearBookLayer(entry.overlay);
         lbClearBookLayer(entry.base);
       }
@@ -968,6 +986,9 @@
     try {
       if (state.book && typeof state.book.destroy === "function") state.book.destroy();
     } catch (error) { /* 忽略 */ }
+    if (state.canvasEl && state.canvasEl.classList) state.canvasEl.classList.remove("is-on");
+    state.ctx = null;
+    state.canvasEl = null;
     var host = state.host;
     if (host && host.parentNode && typeof host.parentNode.removeChild === "function") {
       try { host.parentNode.removeChild(host); } catch (error) { /* 忽略 */ }
@@ -1039,6 +1060,7 @@
           base.setAttribute("data-shown", "1");
           if (entry.mount) entry.mount.classList.remove("is-loading");
           lbWarmBookCopy(state, index);
+          lbCanvasEntryChanged(state, index);
         }, function () { /* 缩略图失败时等原图兜底 */ });
       }).catch(function () { /* 静默 */ });
     }
@@ -1060,6 +1082,7 @@
             base.setAttribute("data-shown", "1");
             if (entry.mount) entry.mount.classList.remove("is-loading");
             lbWarmBookCopy(state, index);
+            lbCanvasEntryChanged(state, index);
           }, function () {
             if (!entry.thumbShown && entry.mount) entry.mount.classList.remove("is-loading");
           });
@@ -1073,6 +1096,7 @@
             if (entry.fullShown) return;
             overlay.setAttribute("data-shown", "1");
             if (entry.mount) entry.mount.classList.remove("is-loading");
+            lbCanvasEntryChanged(state, index);
             function swapBase() {
               entry.crossfadeTimer = null;
               if (!state.alive || lb.book !== state || entry.fullShown) return;
@@ -1084,6 +1108,7 @@
                 if (entry.mount) entry.mount.classList.remove("is-loading");
                 lbClearBookLayer(overlay);
                 lbWarmBookCopy(state, index);
+                lbCanvasEntryChanged(state, index);
               }
               base.onload = function () {
                 if (base.getAttribute("src") !== entry.fullUrl) return;
@@ -1095,6 +1120,7 @@
                 entry.thumbShown = false;
                 entry.img = overlay;
                 lbClearBookLayer(base);
+                lbCanvasEntryChanged(state, index);
               };
               if (base.getAttribute("src") === entry.fullUrl) {
                 if (base.complete && base.naturalWidth > 0) lbBookLayerDecode(base, finishSwap);
@@ -1118,6 +1144,7 @@
           base.setAttribute("data-shown", "1");
           if (entry.mount) entry.mount.classList.remove("is-loading");
           lbWarmBookCopy(state, index);
+          lbCanvasEntryChanged(state, index);
           return;
         }
         var Preload = typeof root.Image === "function" ? root.Image : null;
@@ -1130,6 +1157,7 @@
           entry.fullShown = true;
           if (entry.mount) entry.mount.classList.remove("is-loading");
           lbWarmBookCopy(state, index);
+          lbCanvasEntryChanged(state, index);
           return;
         }
         var pre = new Preload();
@@ -1169,7 +1197,7 @@
     lb.index = page;
     lbRenderMeta(page);
     lbWarmBookImages(state, page);
-    if (!state.simple) {
+    if (!state.canvas) {
       lbWarmBookCopy(state, page);
       lbDeferWarmBookCopy(state, page);
     }
@@ -1219,68 +1247,763 @@
         fullShown: false,
         thumbUrl: "",
         fullUrl: "",
-        crossfadeTimer: null
+        crossfadeTimer: null,
+        version: 0,
+        snapshot: null,
+        snapshotSizeVersion: -1,
+        snapshotEntryVersion: -1,
+        snapshotImgTag: -1
       }
     };
   }
 
-  function lbFinishSimpleFlip(state, target) {
-    state.simpleTimer = null;
-    state.simpleBusy = false;
-    if (!state.alive || lb.book !== state) return;
-    var pages = state.pages || [];
-    for (var i = 0; i < pages.length; i += 1) {
-      pages[i].classList.remove("is-active");
-      pages[i].classList.remove("is-flip-next");
-      pages[i].classList.remove("is-flip-prev");
-    }
-    if (pages[target]) pages[target].classList.add("is-active");
-    lbOnBookFlip(target);
+  /* ── 安卓 Canvas 2D 软页引擎 ───────────────────────────────────
+     每页在 base 图 data-shown 后按需合成离屏快照（纸页 + 金框 + 星徽 + 相纸 + 照片，
+     DPR 上限 2）；翻页时只用 rAF 在 .lb-flip-canvas 上画目标页裁剪曲线、卷页背面带
+     与内外渐变阴影，当前页 DOM 保持可见作静态底。动画完成才切换活动页并同步计数 /
+     说明卡 / 背景；空闲与关闭时停止 rAF 并释放快照 / 监听。 */
+
+  function lbCanvasDropSnapshot(entry) {
+    if (!entry || !entry.snapshot) return;
+    var snap = entry.snapshot;
+    entry.snapshot = null;
+    entry.snapshotSizeVersion = -1;
+    entry.snapshotEntryVersion = -1;
+    entry.snapshotImgTag = -1;
+    try {
+      snap.width = 1;
+      snap.height = 1;
+    } catch (error) { /* 忽略 */ }
   }
 
-  function lbSimpleFlip(state, delta) {
-    if (!state || !state.alive || lb.book !== state || !state.simple) return false;
+  /* 只保留当前页及其相邻页的快照，长画廊连续翻页时不累计离屏画布内存 */
+  function lbCanvasPruneSnapshots(state, keepIndex) {
+    if (!state || !Array.isArray(state.entries)) return;
+    for (var i = 0; i < state.entries.length; i += 1) {
+      if (Math.abs(i - keepIndex) > 1) lbCanvasDropSnapshot(state.entries[i]);
+    }
+  }
+
+  function lbCanvasMeasure(state) {
+    var w = 0;
+    var h = 0;
+    /* clientWidth/clientHeight 不受入场动画 transform 影响；rect 仅在无布局尺寸时兜底 */
+    if (state && state.host) {
+      w = Number(state.host.clientWidth) || 0;
+      h = Number(state.host.clientHeight) || 0;
+      if ((!w || !h) && typeof state.host.getBoundingClientRect === "function") {
+        try {
+          var hostRect = state.host.getBoundingClientRect();
+          if (hostRect && hostRect.width > 1 && hostRect.height > 1) {
+            w = hostRect.width;
+            h = hostRect.height;
+          }
+        } catch (error) { /* 忽略 */ }
+      }
+    }
+    if (!w || !h) {
+      var activeEl = state && state.pages ? state.pages[lb.index] : null;
+      if (activeEl && typeof activeEl.getBoundingClientRect === "function") {
+        try {
+          var rect = activeEl.getBoundingClientRect();
+          if (rect && isFinite(rect.width) && isFinite(rect.height) && rect.width > 1 && rect.height > 1) {
+            w = rect.width;
+            h = rect.height;
+          }
+        } catch (error) { /* 忽略 */ }
+      }
+    }
+    if (!isFinite(w) || w <= 0) w = LB_BOOK_CANVAS_FALLBACK_W;
+    if (!isFinite(h) || h <= 0) h = w * 1.25;
+    var dpr = Number(root.devicePixelRatio) || 1;
+    if (!(dpr > 0)) dpr = 1;
+    var scale = Math.min(LB_BOOK_CANVAS_DPR_MAX, dpr);
+    if (scale < 1) scale = 1;
+    return { width: w, height: h, scale: scale };
+  }
+
+  function lbCanvasResolveMatPad(state) {
+    if (typeof root.getComputedStyle === "function" && state && state.host) {
+      try {
+        var style = root.getComputedStyle(state.host);
+        if (style && typeof style.getPropertyValue === "function") {
+          var value = parseFloat(style.getPropertyValue("--lb-mat-pad"));
+          if (value > 0) return value;
+        }
+      } catch (error) { /* 忽略 */ }
+    }
+    if (typeof root.matchMedia === "function") {
+      try { return root.matchMedia("(max-width: 860px)").matches ? 9 : 11; } catch (error) { /* 忽略 */ }
+    }
+    return state && state.width && state.width <= 400 ? 9 : 11;
+  }
+
+  function lbCanvasSyncSize(state) {
+    if (!state || !state.alive || lb.book !== state || !state.canvasEl) return false;
+    var measured = lbCanvasMeasure(state);
+    var changed = Math.abs(measured.width - state.width) > 0.5
+      || Math.abs(measured.height - state.height) > 0.5
+      || measured.scale !== state.dpr;
+    state.width = measured.width;
+    state.height = measured.height;
+    state.dpr = measured.scale;
+    state.matPad = lbCanvasResolveMatPad(state);
+    var canvas = state.canvasEl;
+    var bw = Math.max(1, Math.round(measured.width * measured.scale));
+    var bh = Math.max(1, Math.round(measured.height * measured.scale));
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+    if (changed || !state.sizeVersion) {
+      state.sizeVersion = (state.sizeVersion || 0) + 1;
+      if (Array.isArray(state.entries)) {
+        for (var i = 0; i < state.entries.length; i += 1) {
+          var entry = state.entries[i];
+          if (entry) entry.snapshotSizeVersion = -1;
+        }
+      }
+    }
+    return changed;
+  }
+
+  function lbCanvasEntryPhoto(entry) {
+    if (!entry) return null;
+    function ready(img) {
+      if (!img) return null;
+      var nw = Number(img.naturalWidth) || 0;
+      var nh = Number(img.naturalHeight) || 0;
+      if (nw <= 0 || nh <= 0) return null;
+      if (typeof img.getAttribute === "function" && img.getAttribute("data-shown") === null) return null;
+      return img;
+    }
+    var overlay = ready(entry.overlay);
+    if (overlay) return overlay;
+    if (entry.img && entry.img !== entry.base) {
+      var custom = ready(entry.img);
+      if (custom) return custom;
+    }
+    var base = ready(entry.base);
+    if (base) return base;
+    return null;
+  }
+
+  function lbCanvasEntryChanged(state, index) {
+    if (!state || !state.canvas || !state.alive || lb.book !== state) return;
+    var entry = state.entries && state.entries[index];
+    if (!entry) return;
+    entry.version = (entry.version || 0) + 1;
+    if (!state.flip && index === lb.index) lbCanvasEnsureSnapshot(state, index);
+  }
+
+  function lbCanvasRoundRect(ctx, x, y, w, h, r) {
+    var rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+  }
+
+  function lbCanvasDrawMedallion(ctx, cx, cy, size) {
+    var s = size / 24;
+    var ox = cx - size / 2;
+    var oy = cy - size / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 11 / 24, 0, Math.PI * 2);
+    ctx.fillStyle = "#FFF9EF";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ox + 12 * s, oy + 3.4 * s);
+    ctx.bezierCurveTo(ox + 12.56 * s, oy + 7.65 * s, ox + 15.76 * s, oy + 10.85 * s, ox + 20 * s, oy + 11.4 * s);
+    ctx.bezierCurveTo(ox + 15.76 * s, oy + 11.95 * s, ox + 12.56 * s, oy + 15.15 * s, ox + 12 * s, oy + 19.4 * s);
+    ctx.bezierCurveTo(ox + 11.44 * s, oy + 15.15 * s, ox + 8.24 * s, oy + 11.95 * s, ox + 4 * s, oy + 11.4 * s);
+    ctx.bezierCurveTo(ox + 8.24 * s, oy + 10.85 * s, ox + 11.44 * s, oy + 7.65 * s, ox + 12 * s, oy + 3.4 * s);
+    ctx.closePath();
+    ctx.fillStyle = "#E6A02E";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function lbCanvasDrawPage(ctx, state, index, W, H, img) {
+    if (!ctx || !(W > 0) || !(H > 0)) return;
+    var entry = state && state.entries ? state.entries[index] : null;
+    var xm = W * 0.07;
+    var ym = H * 0.07;
+    var wm = W * 0.86;
+    var hm = H * 0.86;
+    ctx.save();
+    lbCanvasRoundRect(ctx, 0, 0, W, H, 18);
+    ctx.save();
+    ctx.clip();
+    /* 纸页底：暖纸渐变 + 三隅水彩晕染 */
+    var paper = ctx.createLinearGradient(0, 0, 0, H);
+    paper.addColorStop(0, "#FFFEFB");
+    paper.addColorStop(0.5, "#FFFAF1");
+    paper.addColorStop(1, "#FFF4E6");
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, W, H);
+    var wash = ctx.createRadialGradient(W * 0.06, H * 0.02, 0, W * 0.06, H * 0.02, Math.max(W * 0.58, H * 0.46));
+    wash.addColorStop(0, "rgba(255,214,230,.58)");
+    wash.addColorStop(1, "rgba(255,214,230,0)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
+    wash = ctx.createRadialGradient(W * 0.96, H * 0.06, 0, W * 0.96, H * 0.06, Math.max(W * 0.52, H * 0.4));
+    wash.addColorStop(0, "rgba(189,230,255,.44)");
+    wash.addColorStop(1, "rgba(189,230,255,0)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
+    wash = ctx.createRadialGradient(W * 0.5, H * 1.08, 0, W * 0.5, H * 1.08, Math.max(W * 0.74, H * 0.52));
+    wash.addColorStop(0, "rgba(195,185,255,.4)");
+    wash.addColorStop(1, "rgba(195,185,255,0)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
+    /* 烫金细框 + 内沿白高光 */
+    lbCanvasRoundRect(ctx, 9.5, 9.5, W - 19, H - 19, 12);
+    ctx.strokeStyle = "rgba(224,166,66,.52)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    lbCanvasRoundRect(ctx, 10.5, 10.5, W - 21, H - 21, 11);
+    ctx.strokeStyle = "rgba(255,255,255,.72)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    /* 照片区暖光 */
+    ctx.save();
+    lbCanvasRoundRect(ctx, xm, ym, wm, hm, 12);
+    ctx.clip();
+    var mountGlow = ctx.createRadialGradient(W * 0.5, H * 0.47, 0, W * 0.5, H * 0.47, Math.max(wm, hm) * 0.56);
+    mountGlow.addColorStop(0, "rgba(255,236,198,.42)");
+    mountGlow.addColorStop(1, "rgba(255,236,198,0)");
+    ctx.fillStyle = mountGlow;
+    ctx.fillRect(xm, ym, wm, hm);
+    ctx.restore();
+    if (img) {
+      lbCanvasDrawPhotoMat(ctx, state, img, xm, ym, wm, hm, W, H);
+    } else {
+      /* 未就绪占位：与书页骨架一致的斜向渐变块 */
+      var skX = xm + wm * 0.08;
+      var skY = ym + hm * 0.08;
+      var skW = wm * 0.84;
+      var skH = hm * 0.84;
+      var sk = ctx.createLinearGradient(skX, skY, skX + skW, skY + skH);
+      sk.addColorStop(0, "#FFE0EC");
+      sk.addColorStop(0.55, "#BDE6FF");
+      sk.addColorStop(1, "#C3B9FF");
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      lbCanvasRoundRect(ctx, skX, skY, skW, skH, 8);
+      ctx.fillStyle = sk;
+      ctx.fill();
+      ctx.restore();
+    }
+    /* 四角星徽 */
+    lbCanvasDrawMedallion(ctx, 12, 12, 16);
+    lbCanvasDrawMedallion(ctx, W - 12, 12, 16);
+    lbCanvasDrawMedallion(ctx, 12, H - 12, 16);
+    lbCanvasDrawMedallion(ctx, W - 12, H - 12, 16);
+    ctx.restore();
+    lbCanvasRoundRect(ctx, 0.5, 0.5, Math.max(1, W - 1), Math.max(1, H - 1), 18);
+    ctx.strokeStyle = "rgba(224,166,66,.52)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function lbCanvasDrawPhotoMat(ctx, state, img, xm, ym, wm, hm, W, H) {
+    var nw = Number(img.naturalWidth) || 0;
+    var nh = Number(img.naturalHeight) || 0;
+    if (!(nw > 0) || !(nh > 0)) return;
+    var pad = state && state.matPad > 0 ? state.matPad : 11;
+    var border = 1;
+    var availW = wm - 2 * (pad + border);
+    var availH = hm - 2 * (pad + border);
+    if (!(availW > 0) || !(availH > 0)) return;
+    var aspect = nw / nh;
+    var cw;
+    var ch;
+    if (aspect >= availW / availH) {
+      cw = availW;
+      ch = availW / aspect;
+    } else {
+      ch = availH;
+      cw = availH * aspect;
+    }
+    var matW = cw + 2 * (pad + border);
+    var matH = ch + 2 * (pad + border);
+    var matX = xm + (wm - matW) / 2;
+    var matY = ym + (hm - matH) / 2;
+    var radius = 14;
+    /* 卡纸柔影 */
+    ctx.save();
+    ctx.shadowColor = "rgba(67,54,92,.22)";
+    ctx.shadowBlur = Math.min(24, W * 0.06);
+    ctx.shadowOffsetY = Math.min(10, H * 0.02);
+    lbCanvasRoundRect(ctx, matX, matY, matW, matH, radius);
+    ctx.fillStyle = "#FFFDF8";
+    ctx.fill();
+    ctx.restore();
+    /* 暖白卡纸 + 四角烫金三角 */
+    ctx.save();
+    lbCanvasRoundRect(ctx, matX, matY, matW, matH, radius);
+    ctx.clip();
+    var matBg = ctx.createLinearGradient(matX, matY, matX, matY + matH);
+    matBg.addColorStop(0, "#FFFFFF");
+    matBg.addColorStop(0.52, "#FFFDF8");
+    matBg.addColorStop(1, "#FFF7EB");
+    ctx.fillStyle = matBg;
+    ctx.fillRect(matX, matY, matW, matH);
+    var tri = Math.min(21, matW * 0.2, matH * 0.2);
+    if (tri > 1) {
+      var gold = ctx.createLinearGradient(matX, matY, matX + tri, matY + tri);
+      gold.addColorStop(0, "#F9E3B4");
+      gold.addColorStop(1, "#E6AE54");
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.moveTo(matX, matY);
+      ctx.lineTo(matX + tri, matY);
+      ctx.lineTo(matX, matY + tri);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(matX + matW, matY);
+      ctx.lineTo(matX + matW - tri, matY);
+      ctx.lineTo(matX + matW, matY + tri);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(matX, matY + matH);
+      ctx.lineTo(matX + tri, matY + matH);
+      ctx.lineTo(matX, matY + matH - tri);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(matX + matW, matY + matH);
+      ctx.lineTo(matX + matW - tri, matY + matH);
+      ctx.lineTo(matX + matW, matY + matH - tri);
+      ctx.closePath();
+      ctx.fill();
+    }
+    var imgX = matX + pad + border;
+    var imgY = matY + pad + border;
+    try {
+      ctx.drawImage(img, imgX, imgY, Math.max(0.01, cw), Math.max(0.01, ch));
+    } catch (error) { /* 图片解码异常时保留卡纸底 */ }
+    ctx.restore();
+    lbCanvasRoundRect(ctx, matX + 0.5, matY + 0.5, Math.max(1, matW - 1), Math.max(1, matH - 1), radius);
+    ctx.strokeStyle = "rgba(224,166,66,.55)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function lbCanvasEnsureSnapshot(state, index) {
+    if (!state || !state.alive || lb.book !== state || !state.canvas || !state.ctx) return null;
+    var entry = state.entries && state.entries[index];
+    if (!entry) return null;
+    var img = lbCanvasEntryPhoto(entry);
+    var tag = img ? (img === entry.base ? 1 : (img === entry.overlay ? 2 : 3)) : 0;
+    var sizeVersion = state.sizeVersion || 0;
+    if (entry.snapshot
+      && entry.snapshotSizeVersion === sizeVersion
+      && entry.snapshotEntryVersion === (entry.version || 0)
+      && entry.snapshotImgTag === tag) {
+      return entry.snapshot;
+    }
+    var doc = getDoc();
+    if (!doc || typeof doc.createElement !== "function") return null;
+    var canvas = entry.snapshot;
+    if (!canvas) {
+      canvas = doc.createElement("canvas");
+      if (!canvas || typeof canvas.getContext !== "function") return null;
+    }
+    var w = Math.max(1, Math.round(state.width * state.dpr));
+    var h = Math.max(1, Math.round(state.height * state.dpr));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    var ctx = null;
+    try { ctx = canvas.getContext("2d"); } catch (error) { ctx = null; }
+    if (!ctx) return null;
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      lbCanvasDrawPage(ctx, state, index, state.width, state.height, img);
+    } catch (error) {
+      entry.snapshot = canvas;
+      entry.snapshotSizeVersion = -1;
+      return null;
+    }
+    entry.snapshot = canvas;
+    entry.snapshotSizeVersion = sizeVersion;
+    entry.snapshotEntryVersion = entry.version || 0;
+    entry.snapshotImgTag = tag;
+    return canvas;
+  }
+
+  function lbCanvasDrawPageLayer(ctx, state, index, W, H) {
+    var snap = lbCanvasEnsureSnapshot(state, index);
+    if (snap) {
+      try {
+        ctx.drawImage(snap, 0, 0, W, H);
+        return;
+      } catch (error) { /* 快照绘制失败时退回直接绘制 */ }
+    }
+    var entry = state.entries && state.entries[index];
+    var img = entry ? lbCanvasEntryPhoto(entry) : null;
+    lbCanvasDrawPage(ctx, state, index, W, H, img);
+  }
+
+  function lbCanvasEase(t) {
+    var v = Number(t);
+    if (!isFinite(v)) v = 1;
+    if (v <= 0) return 0;
+    if (v >= 1) return 1;
+    return v * v * (3 - 2 * v);
+  }
+
+  function lbCanvasCurlGeom(W, H, p, mirror) {
+    var envelope = Math.sin(Math.PI * p);
+    var center = W * (1 - p);
+    var tilt = W * 0.1 * envelope;
+    var bulge = W * 0.06 * envelope;
+    var band = W * 0.24 * Math.pow(Math.max(0, envelope), 0.85);
+    var topU = center - tilt;
+    var ctrlU = center - bulge;
+    var bottomU = center + tilt;
+    function mapX(u) { return mirror ? W - u : u; }
+    return {
+      p: p,
+      mirror: mirror,
+      envelope: envelope,
+      band: band,
+      top: { x: mapX(topU), y: 0 },
+      ctrl: { x: mapX(ctrlU), y: H * 0.5 },
+      bottom: { x: mapX(bottomU), y: H },
+      outTop: { x: mapX(topU - band), y: 0 },
+      outCtrl: { x: mapX(ctrlU - band), y: H * 0.5 },
+      outBottom: { x: mapX(bottomU - band), y: H }
+    };
+  }
+
+  function lbCanvasCurlMid(a, b, c) {
+    return {
+      x: 0.25 * a.x + 0.5 * b.x + 0.25 * c.x,
+      y: 0.25 * a.y + 0.5 * b.y + 0.25 * c.y
+    };
+  }
+
+  function lbCanvasCurlNormal(g, H, towardTarget) {
+    var dx = g.bottom.x - g.top.x;
+    var dy = H;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var nx = dy / len;
+    var ny = -dx / len;
+    if (towardTarget) {
+      if (!g.mirror && nx < 0) { nx = -nx; ny = -ny; }
+      if (g.mirror && nx > 0) { nx = -nx; ny = -ny; }
+    } else {
+      if (!g.mirror && nx > 0) { nx = -nx; ny = -ny; }
+      if (g.mirror && nx < 0) { nx = -nx; ny = -ny; }
+    }
+    return { x: nx, y: ny };
+  }
+
+  function lbCanvasTraceFold(ctx, g) {
+    ctx.moveTo(g.top.x, g.top.y);
+    ctx.quadraticCurveTo(g.ctrl.x, g.ctrl.y, g.bottom.x, g.bottom.y);
+  }
+
+  function lbCanvasTraceOuter(ctx, g) {
+    ctx.moveTo(g.outTop.x, g.outTop.y);
+    ctx.quadraticCurveTo(g.outCtrl.x, g.outCtrl.y, g.outBottom.x, g.outBottom.y);
+  }
+
+  function lbCanvasCurlTargetPath(ctx, g, W, H) {
+    ctx.beginPath();
+    lbCanvasTraceFold(ctx, g);
+    if (g.mirror) {
+      ctx.lineTo(0, H);
+      ctx.lineTo(0, 0);
+    } else {
+      ctx.lineTo(W, H);
+      ctx.lineTo(W, 0);
+    }
+    ctx.closePath();
+  }
+
+  function lbCanvasCurlCurrentPath(ctx, g, W, H) {
+    ctx.beginPath();
+    if (g.mirror) {
+      ctx.moveTo(W, 0);
+      ctx.lineTo(g.outTop.x, g.outTop.y);
+      ctx.quadraticCurveTo(g.outCtrl.x, g.outCtrl.y, g.outBottom.x, g.outBottom.y);
+      ctx.lineTo(W, H);
+    } else {
+      ctx.moveTo(0, 0);
+      ctx.lineTo(g.outTop.x, g.outTop.y);
+      ctx.quadraticCurveTo(g.outCtrl.x, g.outCtrl.y, g.outBottom.x, g.outBottom.y);
+      ctx.lineTo(0, H);
+    }
+    ctx.closePath();
+  }
+
+  function lbCanvasCurlBandPath(ctx, g, W, H) {
+    ctx.beginPath();
+    lbCanvasTraceFold(ctx, g);
+    ctx.lineTo(g.outBottom.x, g.outBottom.y);
+    ctx.quadraticCurveTo(g.outCtrl.x, g.outCtrl.y, g.outTop.x, g.outTop.y);
+    ctx.closePath();
+  }
+
+  function lbCanvasDrawTargetShadow(ctx, g, W, H) {
+    var env = g.envelope;
+    if (env <= 0.001) return;
+    var mid = lbCanvasCurlMid(g.top, g.ctrl, g.bottom);
+    var n = lbCanvasCurlNormal(g, H, true);
+    var span = W * 0.2;
+    var grad = ctx.createLinearGradient(
+      mid.x - n.x * W * 0.015,
+      mid.y - n.y * W * 0.015,
+      mid.x + n.x * span,
+      mid.y + n.y * span
+    );
+    var opacity = 0.46 * Math.min(1, env * 1.2);
+    grad.addColorStop(0, "rgba(24,14,46," + (opacity * 0.85).toFixed(3) + ")");
+    grad.addColorStop(0.45, "rgba(24,14,46," + (opacity * 0.28).toFixed(3) + ")");
+    grad.addColorStop(1, "rgba(24,14,46,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function lbCanvasDrawCurrentShadow(ctx, g, W, H) {
+    var env = g.envelope;
+    if (env <= 0.001) return;
+    var outerMid = lbCanvasCurlMid(g.outTop, g.outCtrl, g.outBottom);
+    var n = lbCanvasCurlNormal(g, H, false);
+    var span = W * 0.18;
+    var grad = ctx.createLinearGradient(
+      outerMid.x,
+      outerMid.y,
+      outerMid.x + n.x * span,
+      outerMid.y + n.y * span
+    );
+    var opacity = 0.34 * Math.min(1, env * 1.2);
+    grad.addColorStop(0, "rgba(24,14,46," + opacity.toFixed(3) + ")");
+    grad.addColorStop(0.4, "rgba(24,14,46," + (opacity * 0.38).toFixed(3) + ")");
+    grad.addColorStop(1, "rgba(24,14,46,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function lbCanvasDrawBand(ctx, g, W, H) {
+    var foldMid = lbCanvasCurlMid(g.top, g.ctrl, g.bottom);
+    var outerMid = lbCanvasCurlMid(g.outTop, g.outCtrl, g.outBottom);
+    var grad = ctx.createLinearGradient(outerMid.x, H * 0.5, foldMid.x, H * 0.5);
+    grad.addColorStop(0, "#E9DDCC");
+    grad.addColorStop(0.1, "#F7EEDF");
+    grad.addColorStop(0.38, "#FFF9EE");
+    grad.addColorStop(0.68, "#FCEFDD");
+    grad.addColorStop(0.86, "#E7D3C6");
+    grad.addColorStop(1, "#FFFDF7");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    var wash = ctx.createLinearGradient(0, 0, 0, H);
+    wash.addColorStop(0, "rgba(255,255,255,.22)");
+    wash.addColorStop(0.45, "rgba(255,255,255,0)");
+    wash.addColorStop(1, "rgba(120,88,72,.1)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath();
+    lbCanvasTraceOuter(ctx, g);
+    ctx.strokeStyle = "rgba(224,166,66,.5)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    lbCanvasTraceFold(ctx, g);
+    ctx.strokeStyle = "rgba(255,255,255,.85)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  function lbCanvasDrawFrame(state, frame, t) {
+    var ctx = state && state.ctx;
+    var canvas = state && state.canvasEl;
+    if (!ctx || !canvas || !frame) return;
+    var W = state.width;
+    var H = state.height;
+    var scale = state.dpr;
+    if (!(W > 0) || !(H > 0) || !(scale > 0)) return;
+    var bw = Math.max(1, Math.round(W * scale));
+    var bh = Math.max(1, Math.round(H * scale));
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    var p = lbCanvasEase(t);
+    if (p <= 0) return;
+    ctx.save();
+    lbCanvasRoundRect(ctx, 0, 0, W, H, 18);
+    ctx.clip();
+    if (p >= 1) {
+      lbCanvasDrawPageLayer(ctx, state, frame.to, W, H);
+      ctx.restore();
+      return;
+    }
+    var g = lbCanvasCurlGeom(W, H, p, frame.dir < 0);
+    ctx.save();
+    lbCanvasCurlTargetPath(ctx, g, W, H);
+    ctx.clip();
+    lbCanvasDrawPageLayer(ctx, state, frame.to, W, H);
+    lbCanvasDrawTargetShadow(ctx, g, W, H);
+    ctx.restore();
+    ctx.save();
+    lbCanvasCurlCurrentPath(ctx, g, W, H);
+    ctx.clip();
+    lbCanvasDrawCurrentShadow(ctx, g, W, H);
+    ctx.restore();
+    if (g.band > 0.5) {
+      ctx.save();
+      lbCanvasCurlBandPath(ctx, g, W, H);
+      ctx.clip();
+      lbCanvasDrawBand(ctx, g, W, H);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function lbCanvasFlip(state, delta) {
+    if (!state || !state.alive || lb.book !== state || !state.canvas) return false;
     var n = lb.items.length;
     var pages = state.pages || [];
     if (n < 2 || pages.length !== n) return false;
-    if (state.simpleBusy) return true;
+    if (state.busy || state.flip) return true;
     var current = lb.index;
     var target = current + (delta > 0 ? 1 : -1);
     if (target < 0 || target >= n) return true;
-    var currentEl = pages[current];
-    var targetEl = pages[target];
-    if (!currentEl || !targetEl) return false;
-    state.simpleBusy = true;
-    if (delta > 0) {
-      targetEl.classList.add("is-active");
-      currentEl.classList.add("is-flip-next");
-    } else {
-      /* 上一张：当前页向右折走，露出下方上一页（与下一张向左折走镜像相反） */
-      targetEl.classList.add("is-active");
-      currentEl.classList.add("is-flip-prev");
+    if (!state.ctx) return false;
+    if (pages[current] && !pages[current].classList.contains("is-active")) pages[current].classList.add("is-active");
+    if (pages[target] && pages[target].classList.contains("is-active")) pages[target].classList.remove("is-active");
+    lbCanvasSyncSize(state);
+    lbCanvasEnsureSnapshot(state, current);
+    lbCanvasEnsureSnapshot(state, target);
+    var frame = {
+      from: current,
+      to: target,
+      dir: delta > 0 ? 1 : -1,
+      startTime: null,
+      lastT: 0,
+      raf: null,
+      duration: LB_BOOK_CANVAS_MS
+    };
+    state.busy = true;
+    state.flip = frame;
+    if (state.canvasEl && state.canvasEl.classList) state.canvasEl.classList.add("is-on");
+    if (typeof root.requestAnimationFrame !== "function") {
+      lbCanvasFinishFlip(state, frame);
+      return true;
     }
-    if (typeof root.setTimeout === "function") {
-      state.simpleTimer = root.setTimeout(function () {
-        lbFinishSimpleFlip(state, target);
-      }, LB_BOOK_SIMPLE_MS);
-    } else {
-      lbFinishSimpleFlip(state, target);
+    function step(ts) {
+      if (!state.alive || lb.book !== state || state.flip !== frame) return;
+      frame.raf = null;
+      var now = typeof ts === "number" && isFinite(ts) ? ts : 0;
+      if (frame.startTime === null) frame.startTime = now;
+      var elapsed = now - frame.startTime;
+      var t = frame.duration > 0 ? elapsed / frame.duration : 1;
+      if (t < 0) t = 0;
+      if (t >= 1) {
+        lbCanvasFinishFlip(state, frame);
+        return;
+      }
+      frame.lastT = t;
+      try {
+        lbCanvasDrawFrame(state, frame, t);
+      } catch (error) {
+        lbCanvasFinishFlip(state, frame);
+        return;
+      }
+      frame.raf = root.requestAnimationFrame(step);
+    }
+    try {
+      frame.raf = root.requestAnimationFrame(step);
+    } catch (error) {
+      lbCanvasFinishFlip(state, frame);
     }
     return true;
   }
 
-  function lbOpenSimpleBook(index) {
+  function lbCanvasFinishFlip(state, frame) {
+    if (!state || !state.alive || lb.book !== state) return;
+    if (state.flip !== frame) return;
+    if (frame.raf != null && typeof root.cancelAnimationFrame === "function") {
+      try { root.cancelAnimationFrame(frame.raf); } catch (error) { /* 忽略 */ }
+    }
+    frame.raf = null;
+    state.flip = null;
+    state.busy = false;
+    var pages = state.pages || [];
+    if (pages[frame.from] && pages[frame.from].classList) pages[frame.from].classList.remove("is-active");
+    if (pages[frame.to] && pages[frame.to].classList) pages[frame.to].classList.add("is-active");
+    if (state.canvasEl && state.canvasEl.classList) state.canvasEl.classList.remove("is-on");
+    var ctx = state.ctx;
+    var canvas = state.canvasEl;
+    if (ctx && canvas) {
+      try {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      } catch (error) { /* 忽略 */ }
+    }
+    lbOnBookFlip(frame.to);
+    lbCanvasPruneSnapshots(state, frame.to);
+  }
+
+  function lbCanvasOnResize(state) {
+    if (!state || !state.alive || lb.book !== state || !state.canvas) return;
+    var changed = lbCanvasSyncSize(state);
+    if (!changed) return;
+    if (state.flip) {
+      try { lbCanvasDrawFrame(state, state.flip, state.flip.lastT || 0); } catch (error) { /* 忽略 */ }
+    } else if (lb.index >= 0) {
+      lbCanvasEnsureSnapshot(state, lb.index);
+    }
+  }
+
+  function lbCanvasBindResize(state) {
+    if (typeof root.addEventListener === "function") {
+      state.resizeHandler = function () { lbCanvasOnResize(state); };
+      root.addEventListener("resize", state.resizeHandler);
+    }
+    if (typeof root.ResizeObserver === "function" && state.host) {
+      try {
+        state.resizeObserver = new root.ResizeObserver(function () { lbCanvasOnResize(state); });
+        if (typeof state.resizeObserver.observe === "function") state.resizeObserver.observe(state.host);
+      } catch (error) {
+        state.resizeObserver = null;
+      }
+    }
+  }
+
+  function lbOpenCanvasBook(index) {
     var doc = getDoc();
     if (!doc) return false;
     var wrap = doc.getElementById("lbBookWrap");
     var frame = doc.getElementById("lbFrame");
     if (!wrap) return false;
+    var canvas = doc.createElement("canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return false;
+    var ctx = null;
+    try { ctx = canvas.getContext("2d"); } catch (error) { ctx = null; }
+    if (!ctx) return false;
     lbDestroyBook();
     if (frame) frame.classList.add("hidden");
     wrap.classList.remove("hidden");
     var host = doc.createElement("div");
     host.id = "lbBook";
-    host.className = "lb-book lb-book-simple";
+    host.className = "lb-book lb-book-canvas";
     wrap.appendChild(host);
     var pages = [];
     var entries = [];
@@ -1290,6 +2013,9 @@
       entries.push(made.entry);
       host.appendChild(made.pageEl);
     }
+    canvas.className = "lb-flip-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    host.appendChild(canvas);
     var start = ((Math.floor(index) % pages.length) + pages.length) % pages.length;
     if (pages[start]) pages[start].classList.add("is-active");
     var state = {
@@ -1300,12 +2026,23 @@
       entries: entries,
       pages: pages,
       book: null,
-      simple: true,
-      simpleBusy: false,
-      simpleTimer: null,
+      canvas: true,
+      ctx: ctx,
+      canvasEl: canvas,
+      flip: null,
+      busy: false,
+      width: 0,
+      height: 0,
+      dpr: 1,
+      matPad: 11,
+      sizeVersion: 0,
+      resizeHandler: null,
+      resizeObserver: null,
       lastFlipPage: start
     };
     lb.book = state;
+    lbCanvasBindResize(state);
+    lbCanvasSyncSize(state);
     lbOnBookFlip(start);
     return true;
   }
@@ -1316,7 +2053,7 @@
     var wrap = doc.getElementById("lbBookWrap");
     var frame = doc.getElementById("lbFrame");
     if (!wrap) return false;
-    if (lbUseSimpleBook()) return lbOpenSimpleBook(index);
+    if (lbUseCanvasBook()) return lbOpenCanvasBook(index);
     if (!root.St || typeof root.St.PageFlip !== "function") return false;
     lbDestroyBook();
     if (frame) frame.classList.add("hidden");
@@ -1399,8 +2136,8 @@
   function lbStep(delta) {
     var n = lb.items.length;
     if (!lb.isOpen || n < 2 || lbZoomState.open) return;
-    if (lb.book && lb.book.alive && lb.book.simple) {
-      lbSimpleFlip(lb.book, delta);
+    if (lb.book && lb.book.alive && lb.book.canvas) {
+      lbCanvasFlip(lb.book, delta);
       return;
     }
     if (lb.book && lb.book.alive && lb.book.book) {
@@ -1481,7 +2218,7 @@
       if (start.axis || Math.abs(dx) > LB_TAP_SLOP || Math.abs(dy) > LB_TAP_SLOP) return;
       var state = lb.book;
       if (!state || !state.alive || state.prevFlip) return;
-      if (state.simple && state.simpleBusy) return;
+      if (state.canvas && (state.busy || state.flip)) return;
       var book = state.book;
       if (book && typeof book.getState === "function") {
         try {

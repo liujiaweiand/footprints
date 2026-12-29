@@ -2,7 +2,7 @@
 
 - 日期：2026-12-28
 - 分支：`app`（工作区原型，尚未提交）
-- 状态：原型已完成，待用户体验对比
+- 状态：桌面 / iOS StPageFlip 软页 + Android Canvas 2D 软页（见第 7 节）
 - 相关文件：`index.html`、`css/shell.css`、`js/ui.js`、`tests/lightbox-stage.test.cjs`
 
 ## 1. 意图
@@ -48,10 +48,20 @@
   - 手机上触摸滑动会进入 StPageFlip 的 `user_fold` 跟手折叠路径（桌面按钮 / 键盘不会），右滑还会与 `lbBindBookPrevDrag` 的 pointer 镜像上一张争抢（库在 portrait 下的 BACK fold 几何错误已禁用，但 fold 前向折叠仍可能与镜像翻页叠加），表现为折叠画面冻结后硬切、照片闪跳。
   - 另：WeChat Android（XWeb）实测点按钮 / 滑动翻页均出现书页照片闪白 / 短暂消失，判断为 StPageFlip 正向翻页 cloneNode 临时副本的 `<img>` 在 XWeb 中需重新解码，且原 CDN 在大陆移动网络不稳定可能让手机落入简化观片器；现已将 page-flip 2.0.7 本地打包为 `js/page-flip.browser.js`（带版本参数），并让页对象保留隐藏的临时副本（`hideTemporaryCopy` 改为 display:none），当前页图片就绪后预建副本并 `decode()`，翻页时直接复用已解码副本，不再在翻页瞬间克隆/解码。
   - 真机视频逐帧分析（荣耀 Magic6 微信内置浏览器 XWeb）确认：软页翻页过程中整页（含纸页、金框与底页）会间歇整块消失 / 错位露出模糊背景，属 XWeb 对 StPageFlip 逐帧 `clip-path` 多边形软页的合成渲染问题，非图片解码。
-  - 修正：`lbUseSimpleBook()` 对 Android UA（含微信 XWeb）不再实例化 StPageFlip，改走轻量书本引擎 `.lb-book-simple`——所有书页常驻同一容器，仅用 CSS 3D `rotateY` + `opacity` 围绕书页外缘 fold（下一张当前页绕左侧书脊向左折走露出下一页，上一张当前页绕右侧书脊向右折走露出上一页，方向镜像相反；动画后更新计数与说明），仅动画 transform / opacity，避免 clip-path 重绘；桌面与 iOS 保留 StPageFlip 软页卷页。
+  - 修正：`lbUseSimpleBook()` 对 Android UA（含微信 XWeb）不再实例化 StPageFlip，改走轻量书本引擎 `.lb-book-simple`——所有书页常驻同一容器，仅用 CSS 3D `rotateY` + `opacity` 围绕书页外缘 fold（下一张当前页绕左侧书脊向左折走露出下一页，上一张当前页绕右侧书脊向右折走露出上一页，方向镜像相反；动画后更新计数与说明），仅动画 transform / opacity，避免 clip-path 重绘；桌面与 iOS 保留 StPageFlip 软页卷页。（该轻量方案已被第 7 节 Canvas 2D 软页引擎替换。）
   - 现改为 `#lbBookWrap` 捕获阶段拦截 `touchstart/touchmove/touchend/touchcancel`（`stopPropagation` + `preventDefault`，仅 PointerEvent 可用时生效），触摸翻转全部由 pointer 手势触发：左滑 ≥36px `flipNext`、右滑 ≥36px 镜像 `flipPrev`、轻点放大；与桌面按钮 / 键盘走同一程序化卷页路径，`.lb-book-wrap` 加 `touch-action: none`。同时移除上一轮实验性的 `will-change: transform` / `backface-visibility: hidden`，降低移动端 WebKit 合成层裁剪闪烁风险。
 
 ## 6. 验收
 
 - `node --test` 全绿（新增静态契约与书本模式挂载 / 翻页 / 销毁 / 降级测试）。
 - Headless Chrome `?demo=1`：桌面键盘翻页可见真实卷页（clip-path 多边形 + 内外阴影），计数 / 说明卡 / 背景在翻页完成后同步；移动端 390×844 慢速拖过书页左缘完成翻页、快速左滑翻页、无横向溢出；`raf` 计数在关闭后回到基线；reduced-motion 回退旧观片器；控制台无报错。
+
+## 7. Android Canvas 2D 软页翻页（替换轻量 transform 降级）
+
+- 背景：轻量 `.lb-book-simple` 只用 CSS 3D `rotateY` 折走当前页，观感与桌面软页差距较大；用户希望 Android / 微信 XWeb 也有真实软页卷页，且不能在 XWeb 上重新引入逐帧 DOM `clip-path` 合成 bug。
+- 启用条件：`lbUseCanvasBook()` 检测 Android UA（含微信 XWeb），非 reduced-motion 且照片 ≥ 2 张；桌面与 iOS 仍走本地 `St.PageFlip` HTML 软页路径，单张 / reduced-motion / 拿不到 Canvas 2D context 时回退旧观片器。
+- DOM 与样式：`#lbBook.lb-book-canvas` 保持 4:5（`padding-bottom: 125%`）；所有书页 DOM（`.lb-book-page`）仅活动页 `display:block` 作为静态底与开合飞行 / 放大 / 删除目标，`canvas.lb-flip-canvas` 绝对定位覆盖其上（`pointer-events:none`，仅翻页时 `.is-on` 显示）。移除 `.lb-book-simple` 与 `lb-simple-turn-*` 关键帧。
+- 页面快照：`lbCanvasEnsureSnapshot` 按需为每页合成离屏 canvas（纸页暖纸渐变与水彩晕染、烫金细框 + 白高光、四角星徽、奶白相纸卡纸 + 烫金相角 + 照片 contain、未就绪斜向骨架占位），DPR 上限 2；base 图 `data-shown`、上层原图淡入、缩略图 → 原图换底完成或出错时通过 `lbCanvasEntryChanged` 使版本失效并刷新当前页快照，翻页时按尺寸版本 / 条目版本复用旧画布避免每帧新建大画布；旧版照片未加载时仍绘制占位快照。仍沿用 ±2 缩略图、±1 原图预热与按需加载，打开书本不会拉取全部云端照片。
+- Canvas 卷页几何（`lbCanvasCurlGeom` / `lbCanvasDrawFrame`）：以缓动进度推进折线（二次贝塞尔曲线，带倾斜与弯曲），下一张折线从右往左扫，目标页裁剪在折线右侧逐步露出；上一张将折线 x 镜像（从左往右扫）但页面快照不做镜像变换，照片始终正向。折线旁绘制奶白书页背面卷边带（渐变 + 白高光折痕 + 烫金外缘）、目标页上的折线投影与当前页上的折线投影（内外渐变阴影），全部在 Canvas 2D 完成；当前页 DOM 在翻页全程保持可见作底，避免整页 / 照片消失或空白闪烁。
+- 动画与交互：`lbCanvasFlip` 仅动画期间用 rAF 绘制并在完成 / 销毁时停止并取消；动画中再次点击 / 滑动被忽略，首末张忽略且不循环；完成时才切换活动页并调用 `lbOnBookFlip` 同步 `lb.index`、计数、标题说明卡与模糊背景；`lbCurrentBookTarget()` 始终返回当前活动页 img，飞行 rect/src、放大层当前照片源、`currentLightboxMediaId` 均保持一致。`resize`（及可用时的 `ResizeObserver`）同步画布尺寸与 DPR 并重建快照，翻页中 resize 按当前进度重绘；关闭 / 销毁取消 rAF、移除 resize 监听、释放快照并恢复 `#lbFrame`。
+- 验收：`node --test` 238 项全绿（新增 Android Canvas 路径、方向镜像 / 曲线裁剪、边界与动画中防重复、占位与快照刷新、DPR 上限与 resize、动画中关闭取消 rAF、放大 / 飞行 / 删除衔接、无 Canvas 2D / reduced-motion 降级，以及旧轻量方案移除的静态契约；桌面 / iOS StPageFlip 既有测试保持通过）；headless Chrome（390×844、DPR 2、Android 微信 XWeb UA）验证翻页 800ms 内约 43 帧、结束后 0 帧空闲 rAF、逐帧截图无空白且方向正确（下一张从右往左、上一张镜像从左往右）、关闭 / 放大 / resize 无报错；桌面 Chrome 与 iOS UA 仍挂载 StPageFlip；Android reduced-motion 回退旧观片器。
