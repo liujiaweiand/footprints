@@ -126,7 +126,7 @@
 
   var MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
   var UNDATED_LABEL = "未注明日期";
-  var HOME_PHOTO_LIMIT = 30;
+  var HOME_PHOTO_LIMIT = 60;
   var HOME_MILESTONE_LIMIT = 6;
   var HOME_DIARY_LIMIT = 2;
 
@@ -333,14 +333,15 @@
     return columns;
   }
 
-  /* ── WebGL 照片墙场景布局（纯函数，首页最多 30 张）：
+  /* ── WebGL 照片墙场景布局（纯函数，首页最多 60 张）：
      1–7 张：紧凑漂浮簇（全部落在入口英雄位，镜头轻微推进）；
-     8–30 张：5 张入口簇 + 沿中轴左右轻微错落的一条照片流（逐张错开
+     8–60 张：5 张入口簇 + 沿中轴左右轻微错落的一条照片流（逐张错开
      3.1 纵深、x 仅 ±0.16–0.25 摆动，在竖屏里也始终铺满画面中部）
      + 1 张终点主图；x 坐标按视口宽高比横向展开（竖屏比例 0.46 时为 1×，
      宽屏最多 4.6×），纵向与纵深不变。返回与 home.photos 对齐的卡片
      （含 wallCardMeta 的形状与大图标记）、相机路径点、路径长度与建议
-     滚动高度（100vh 舞台 + 行程）。卡片 pos 为 Three.js 世界坐标
+     滚动高度（100vh 舞台 + 行程，30 张后每多一张增加 16vh 行程，
+     上限 1200vh）。卡片 pos 为 Three.js 世界坐标
      （z 负方向为前进方向），坐标基准为竖屏手机。 ── */
   var WALL3D_HERO_SLOTS = [
     { pos: [-0.22, 0.12, 0.6], size: 1.06, rotZ: 0.055, yaw: 0.12, tape: "rose" },
@@ -359,6 +360,9 @@
   var WALL3D_CORRIDOR_Y = [0.42, -0.34, -0.46, 0.36, 0.28, -0.38];
   var WALL3D_CORRIDOR_SIZE = [0.98, 0.88, 1.02, 0.92];
   var WALL3D_CORRIDOR_TAPE = ["lavender", "butter", null, "mint", "sky", null];
+  /* 退场角度（度）：0 = 沿各自一侧水平滑出，90 = 垂直上浮；7 张一循环，
+     与左右交替的奇偶错开，让每张照片的离开方向各有变化。 */
+  var WALL3D_EXIT_ANGLES = [0, 72, 36, 88, 54, 20, 64];
   var WALL3D_BASE_ASPECT = 0.46;
   var WALL3D_MAX_SPREAD = 4.6;
   var WALL3D_LOOK_TRAVEL = 0.94;
@@ -410,7 +414,8 @@
         size: slot.size,
         rotZ: slot.rotZ,
         yaw: slot.yaw,
-        tape: slot.tape || null
+        tape: slot.tape || null,
+        exitAngle: WALL3D_EXIT_ANGLES[index % WALL3D_EXIT_ANGLES.length]
       };
     }
 
@@ -463,7 +468,8 @@
       var dz = path[k][2] - path[k - 1][2];
       length += Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
-    var scrollDelta = Math.max(70, Math.min(620, Math.round(length * 9)));
+    var scrollCap = 620 + Math.max(0, Math.min(n - 30, 30)) * 16;
+    var scrollDelta = Math.max(70, Math.min(scrollCap, Math.round(length * 9)));
     return {
       mode: mode,
       count: n,

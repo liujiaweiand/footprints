@@ -80,11 +80,11 @@ test("pickHomeData limits and orders photos, milestones, diaries", () => {
   assert.deepEqual(data.diaries.map((r) => r.id), ["d3", "d2"]);
   assert.equal(data.stats.photos, 16);
 
-  /* 首页照片墙最多 30 张：超出部分截断，最旧的留在相册页 */
-  const manyRecs = Array.from({ length: 20 }, (_, i) => rec("q" + i, "2026-" + String((i % 12) + 1).padStart(2, "0") + "-10", "photo", ["q" + i + "a", "q" + i + "b"]));
+  /* 首页照片墙最多 60 张：超出部分截断，最旧的留在相册页 */
+  const manyRecs = Array.from({ length: 40 }, (_, i) => rec("q" + i, "2026-" + String((i % 12) + 1).padStart(2, "0") + "-10", "photo", ["q" + i + "a", "q" + i + "b"]));
   const capped = lib.pickHomeData(manyRecs);
-  assert.equal(capped.photos.length, 30);
-  assert.equal(capped.stats.photos, 40);
+  assert.equal(capped.photos.length, 60);
+  assert.equal(capped.stats.photos, 80);
   assert.equal(capped.photos[0].record.id, "q11");
 });
 

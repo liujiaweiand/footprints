@@ -46,6 +46,7 @@
   var EXIT_FAR_DEPTH = 5.8;
   var EXIT_OPACITY_START = 0.55;
   var EXIT_CLEARANCE = 0.35;
+  var LOAD_CONCURRENCY = 6;
 
   function isFiniteNumber(value) {
     return typeof value === "number" && isFinite(value);
@@ -621,7 +622,8 @@
       var date = typeof opts.formatDate === "function"
         ? opts.formatDate(record.happened_on)
         : (typeof L.formatDate === "function" ? L.formatDate(record.happened_on) : "");
-      var resScale = mobile ? 0.72 : 1;
+      var largeSet = photos.length > 36;
+      var resScale = mobile ? (largeSet ? 0.64 : 0.72) : (largeSet ? 0.9 : 1);
       var baked = makePolaroidTexture(img, spec.shape, title, date, spec.tape, resScale);
       if (!baked) return;
       var sized = cardSizeFor(spec, baked.aspect);
@@ -676,34 +678,55 @@
     }
 
     function loadPhotos() {
-      photos.forEach(function (photo, index) {
-        var mediaId = photo && photo.mediaId ? String(photo.mediaId) : "";
-        if (!mediaId || typeof opts.getThumbUrl !== "function") {
-          loadSettled += 1;
-          updateLoaderText();
-          if (loadSettled >= loadTotal) finishLoading();
-          else maybeReveal();
+      var queueIndex = 0;
+      var active = 0;
+      function finishOne(index, res) {
+        active -= 1;
+        if (res && !destroyed && !failed) {
+          try { buildCard(index, res.img, res.url); } catch (error) { /* 单张失败不影响其余 */ }
+        }
+        loadSettled += 1;
+        updateLoaderText();
+        if (destroyed || failed) return;
+        maybeReveal();
+        if (destroyed || failed) return;
+        if (loadSettled >= loadTotal) {
+          finishLoading();
           return;
         }
-        Promise.resolve()
-          .then(function () { return opts.getThumbUrl(mediaId); })
-          .then(function (url) {
-            if (destroyed || !url) return null;
-            return loadImage(url).then(function (img) { return { img: img, url: url }; });
-          })
-          .then(function (res) {
-            if (destroyed || !res) return;
-            try { buildCard(index, res.img, res.url); } catch (error) { /* 单张失败不影响其余 */ }
-            maybeReveal();
-          })
-          .catch(function () { /* 单张照片加载失败跳过 */ })
-          .then(function () {
+        pump();
+      }
+      function pump() {
+        while (!destroyed && !failed && active < LOAD_CONCURRENCY && queueIndex < photos.length) {
+          var index = queueIndex;
+          queueIndex += 1;
+          var photo = photos[index] || {};
+          var mediaId = photo.mediaId ? String(photo.mediaId) : "";
+          if (!mediaId || typeof opts.getThumbUrl !== "function") {
             loadSettled += 1;
             updateLoaderText();
-            if (loadSettled >= loadTotal) finishLoading();
-            else maybeReveal();
-          });
-      });
+            if (loadSettled >= loadTotal) {
+              finishLoading();
+              return;
+            }
+            maybeReveal();
+            if (destroyed || failed) return;
+            continue;
+          }
+          active += 1;
+          (function (idx, id) {
+            Promise.resolve()
+              .then(function () { return opts.getThumbUrl(id); })
+              .then(function (url) {
+                if (destroyed || failed || !url) return null;
+                return loadImage(url).then(function (img) { return { img: img, url: url }; });
+              })
+              .then(function (res) { return { res: res }; }, function () { return { res: null }; })
+              .then(function (outcome) { finishOne(idx, outcome.res); });
+          })(index, mediaId);
+        }
+      }
+      pump();
     }
 
     /* 入口前几张先就绪即可揭开加载层，长走廊剩余照片边加载边补进场景 */
@@ -782,20 +805,36 @@
         var depth = camera.position.z - c.mesh.position.z;
         var exitK = 0;
         var driftX = 0;
+        var driftY = 0;
+        var exitTilt = 0;
         var nearOpacity = 1;
         if (c.spec.role !== "finale" && depth < EXIT_FAR_DEPTH) {
-          /* 近镜头照片先平滑滑出画面一侧，只在贴边时柔和淡出，避免原地突然消失 */
+          /* 近镜头照片按各自角度平滑滑出 / 上浮离开，只在贴边时柔和淡出 */
           exitK = 1 - smootherstep(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth);
           if (exitK > 0) {
-            var halfVis = Math.max(0.001, depth) * halfTan * camAspect;
-            var slideNeed = Math.max(0, halfVis + c.width * 0.5 + EXIT_CLEARANCE - Math.abs(c.base.x));
-            driftX = side * slideNeed * exitK;
+            var halfVisX = Math.max(0.001, depth) * halfTan * camAspect;
+            var halfVisY = Math.max(0.001, depth) * halfTan;
+            var angleDeg = Math.max(0, Math.min(90, Number(c.spec.exitAngle) || 0));
+            var angle = (angleDeg * Math.PI) / 180;
+            var cosA = Math.cos(angle);
+            var sinA = Math.sin(angle);
+            var baseRelX = c.base.x - camera.position.x;
+            var baseRelY = c.base.y - camera.position.y;
+            var clearX = Math.max(0, halfVisX + c.width * 0.5 + EXIT_CLEARANCE - side * baseRelX);
+            var clearY = Math.max(0, halfVisY + c.height * 0.5 + EXIT_CLEARANCE - baseRelY);
+            var travel = Infinity;
+            if (cosA > 0.001) travel = Math.min(travel, clearX / cosA);
+            if (sinA > 0.001) travel = Math.min(travel, clearY / sinA);
+            if (!isFiniteNumber(travel) || travel <= 0) travel = clearX;
+            driftX = side * cosA * travel * exitK;
+            driftY = sinA * travel * exitK;
             nearOpacity = 1 - smootherstep(EXIT_OPACITY_START, 1, exitK);
+            exitTilt = -side * (0.04 + 0.08 * (angleDeg / 90)) * exitK;
           }
         }
         c.mesh.position.x = c.base.x + driftX;
-        c.mesh.position.y = c.base.y + Math.sin(t * 0.55 + c.phase) * 0.09;
-        c.mesh.rotation.z = c.rotZ - side * exitK * 0.05 + Math.sin(t * 0.33 + c.phase * 1.7) * 0.016;
+        c.mesh.position.y = c.base.y + driftY + Math.sin(t * 0.55 + c.phase) * 0.09;
+        c.mesh.rotation.z = c.rotZ + exitTilt + Math.sin(t * 0.33 + c.phase * 1.7) * 0.016;
         c.mesh.rotation.y = c.yaw + Math.sin(t * 0.24 + c.phase) * 0.018;
         var hoverTarget = c === hovered ? 1 : 0;
         c.hoverK += (hoverTarget - c.hoverK) * Math.min(1, dt * 10);

@@ -36,6 +36,7 @@ test("wall3dLayout compact mode places 1–7 photos in hero slots with card meta
       assert.equal(card.pos.length, 3);
       assert.ok(card.pos[2] < out.path[0][2], "hero cards float ahead of camera start");
       assert.ok(Math.abs(card.pos[0]) <= 0.62, "compact cluster stays around the center line");
+      assert.ok(card.exitAngle >= 0 && card.exitAngle <= 90, "exit angle stays in the upper half-plane");
     });
     assert.equal(out.path[0][2], 9);
     assert.ok(out.path[out.path.length - 1][2] > 7.5, "compact camera should barely move");
@@ -101,11 +102,30 @@ test("wall3dLayout widens horizontal spread on landscape viewports without chang
   assert.equal(lib.wall3dLayout(1, { aspect: 0.2 }).spread, 1);
 });
 
+test("wall3dLayout varies exit angles across consecutive cards and both sides", () => {
+  const out = lib.wall3dLayout(20);
+  const moving = out.cards.filter((card) => card.role !== "finale");
+  const angles = moving.map((card) => card.exitAngle);
+  assert.ok(new Set(angles).size >= 6, "should cover a wide range of exit directions");
+  assert.ok(angles.includes(0), "some cards still glide straight sideways");
+  assert.ok(angles.some((angle) => angle >= 85), "some cards lift nearly straight up");
+  assert.ok(angles.some((angle) => angle > 0 && angle < 90), "diagonal exits exist");
+  const corridor = out.cards.filter((card) => card.role === "corridor");
+  for (let i = 1; i < corridor.length; i += 1) {
+    assert.notEqual(corridor[i].exitAngle, corridor[i - 1].exitAngle, "neighbours should not repeat");
+  }
+  const leftAngles = corridor.filter((card) => card.pos[0] < 0).map((card) => card.exitAngle);
+  const rightAngles = corridor.filter((card) => card.pos[0] > 0).map((card) => card.exitAngle);
+  assert.ok(new Set(leftAngles).size >= 4);
+  assert.ok(new Set(rightAngles).size >= 4);
+});
+
 test("wall3dLayout journey grows with corridor count and clamps scroll height", () => {
   const n8 = lib.wall3dLayout(8);
   const n12 = lib.wall3dLayout(12);
   const n20 = lib.wall3dLayout(20);
   const n30 = lib.wall3dLayout(30);
+  const n60 = lib.wall3dLayout(60);
   assert.equal(n8.cards.filter((c) => c.role === "corridor").length, 2);
   assert.equal(n12.cards.filter((c) => c.role === "corridor").length, 6);
   assert.equal(n20.cards.filter((c) => c.role === "corridor").length, 14);
@@ -118,6 +138,11 @@ test("wall3dLayout journey grows with corridor count and clamps scroll height", 
   assert.ok(n20.heightVh <= 720);
   assert.equal(n30.heightVh, 720);
   assert.ok(n30.length > n20.length);
+  assert.equal(n60.cards.length, 60);
+  assert.equal(n60.cards.filter((c) => c.role === "corridor").length, 54);
+  assert.equal(n60.heightVh, 1200);
+  assert.ok(n60.heightVh > n30.heightVh);
+  assert.ok(n60.length > n30.length);
   assert.ok(lib.wall3dLayout(2.9).count === 2);
 });
 
@@ -211,8 +236,16 @@ test("wall3d.js adapts layout to viewport aspect and glides near cards off scree
   assert.match(src, /EXIT_FAR_DEPTH = 5\.8/);
   assert.match(src, /smootherstep\(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth\)/);
   assert.match(src, /nearOpacity = 1 - smootherstep\(EXIT_OPACITY_START, 1, exitK\)/);
+  assert.match(src, /Math\.cos\(angle\)/);
+  assert.match(src, /Math\.sin\(angle\)/);
+  assert.match(src, /var travel = Infinity;/);
+  assert.match(src, /driftX = side \* cosA \* travel \* exitK/);
+  assert.match(src, /driftY = sinA \* travel \* exitK/);
   assert.match(src, /c\.mesh\.position\.x = c\.base\.x \+ driftX/);
+  assert.match(src, /exitTilt = -side \* \(0\.04 \+ 0\.08 \* \(angleDeg \/ 90\)\) \* exitK/);
   assert.match(src, /1 - smootherstep\(14\.2, 17\.4, dist\)/);
+  assert.match(src, /var LOAD_CONCURRENCY = 6;/);
+  assert.match(src, /var largeSet = photos\.length > 36;/);
 });
 
 test("index.html loads vendored three.js and wall3d.js before app.js", () => {
