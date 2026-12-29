@@ -176,90 +176,103 @@ test("views.css styles the staggered scrapbook gallery with unequal tracks, feat
   assert.match(css, /@media \(hover:\s*hover\)\s*\{\s*\.gallery-col \.pola-btn:hover\s*\{/);
 });
 
-test("renderGallery renders tag chips above month chips and marks the active tag", () => {
+test("renderGallery collections mode renders stacked tag collections with covers and counts", () => {
   const V = loadViews();
   const root = makeNode("section");
+  const photos = makePhotos(3);
   V.renderGallery(root, {
-    photos: makePhotos(3),
-    months: [{ key: "2026-12", label: "2026 年 12 月", count: 3 }],
-    activeMonth: "all",
-    tags: [{ name: "户外", count: 2 }, { name: "日常", count: 1 }],
-    activeTag: "户外",
-    totalPhotos: 3,
-    shown: 60,
+    mode: "collections",
+    totalPhotos: 9,
+    collections: [
+      { key: "all", label: "全部照片", count: 9, covers: photos },
+      { key: "户外", label: "户外", count: 4, covers: photos.slice(0, 2) },
+      { key: "__untagged__", label: "未分类", count: 2, covers: [] },
+    ],
   });
 
-  const tagBars = byClass(root, "tag-chips");
-  const monthBars = byClass(root, "month-chips");
-  assert.equal(tagBars.length, 1);
-  assert.equal(monthBars.length, 1);
-  assert.ok(root.children.indexOf(tagBars[0]) < root.children.indexOf(monthBars[0]), "tag chips render above month chips");
-  assert.equal(tagBars[0].getAttribute("aria-label"), "按标签筛选");
+  assert.equal(byClass(root, "view-count")[0].textContent, "共 9 张");
+  assert.equal(byClass(root, "collection-hint").length, 1);
+  const grids = byClass(root, "collection-grid");
+  assert.equal(grids.length, 1);
+  assert.equal(grids[0].getAttribute("data-count"), "3");
+  assert.equal(byClass(root, "month-chips").length, 0);
+  assert.equal(byClass(root, "gallery-wall").length, 0);
 
-  const chips = byClass(root, "tag-chip");
-  assert.equal(chips.length, 3, "all + two tags");
-  assert.equal(chips[0].getAttribute("data-action"), "gallery-tag");
-  assert.equal(chips[0].getAttribute("data-tag"), "all");
-  assert.equal(chips[0].getAttribute("aria-pressed"), "false");
-  assert.equal(chips[1].getAttribute("data-tag"), "户外");
-  assert.equal(chips[1].getAttribute("aria-pressed"), "true");
-  assert.equal(chips[2].getAttribute("data-tag"), "日常");
-  assert.equal(chips[2].getAttribute("aria-pressed"), "false");
-  const counts = byClass(tagBars[0], "tag-chip-count").map((n) => n.textContent);
-  assert.deepEqual(counts, ["2", "1"]);
+  const stacks = byClass(root, "tag-stack");
+  assert.equal(stacks.length, 3);
+  assert.ok(stacks.every((b) => b.getAttribute("data-action") === "gallery-collection"));
+  assert.equal(stacks[0].getAttribute("data-collection"), "all");
+  assert.equal(stacks[1].getAttribute("data-collection"), "户外");
+  assert.equal(stacks[1].getAttribute("aria-label"), "户外，4 张照片，点开查看");
+  assert.equal(byClass(stacks[1], "tag-stack-name")[0].textContent, "户外");
+  assert.equal(byClass(stacks[1], "tag-stack-count")[0].textContent, "4 张");
+
+  const cards = byClass(stacks[1], "tag-stack-card");
+  assert.equal(cards.length, 3);
+  assert.ok(cards[2].className.includes("front"));
+  assert.ok(cards[1].className.includes("back-1"));
+  assert.ok(cards[0].className.includes("back-2"));
+  const frontImg = byClass(cards[2], "tag-stack-img")[0];
+  assert.equal(frontImg.getAttribute("data-media-id"), "m0");
+  assert.equal(frontImg.getAttribute("data-variant"), "thumb");
+  assert.equal(frontImg.getAttribute("loading"), "lazy");
+  assert.equal(byClass(cards[1], "tag-stack-img")[0].getAttribute("data-media-id"), "m1");
+  assert.ok(cards[0].className.includes("is-blank"), "missing third cover falls back to blank paper");
+  assert.equal(byClass(stacks[2], "tag-stack-img").length, 0, "empty cover list renders blank stack");
+  assert.equal(byClass(stacks[1], "tag-stack-tape").length, 1);
 });
 
-test("renderGallery hides the tag row without tags and shows a reset CTA when filters match nothing", () => {
+test("renderGallery collections mode keeps the empty album CTA when there are no photos", () => {
   const V = loadViews();
-  const noTags = makeNode("section");
-  V.renderGallery(noTags, {
-    photos: makePhotos(3),
-    months: [{ key: "2026-12", label: "2026 年 12 月", count: 3 }],
-    activeMonth: "all",
-    tags: [],
-    activeTag: "all",
-    totalPhotos: 3,
-    shown: 60,
-  });
-  assert.equal(byClass(noTags, "tag-chips").length, 0);
-  assert.equal(byClass(noTags, "month-chip").length, 2);
-
-  const filteredEmpty = makeNode("section");
-  V.renderGallery(filteredEmpty, {
-    photos: [],
-    months: [{ key: "2026-12", label: "2026 年 12 月", count: 3 }],
-    activeMonth: "2026-12",
-    tags: [{ name: "户外", count: 2 }],
-    activeTag: "户外",
-    totalPhotos: 3,
-    shown: 60,
-  });
-  assert.equal(byClass(filteredEmpty, "tag-chip").length, 2);
-  assert.equal(byClass(filteredEmpty, "month-chip").length, 2);
-  const resets = [];
-  walk(filteredEmpty, (n) => { if (n.getAttribute("data-action") === "gallery-reset") resets.push(n); });
-  assert.equal(resets.length, 1);
-  assert.equal(byClass(filteredEmpty, "gallery-wall").length, 0);
-  assert.ok(byClass(filteredEmpty, "gallery-empty-filter").length === 1);
-
-  const emptyAlbum = makeNode("section");
-  V.renderGallery(emptyAlbum, {
-    photos: [],
-    months: [],
-    activeMonth: "all",
-    tags: [],
-    activeTag: "all",
-    totalPhotos: 0,
-    shown: 60,
-  });
-  assert.equal(byClass(emptyAlbum, "tag-chip").length, 0);
-  assert.equal(byClass(emptyAlbum, "month-chip").length, 0);
+  const root = makeNode("section");
+  V.renderGallery(root, { mode: "collections", totalPhotos: 0, collections: [] });
+  assert.equal(byClass(root, "collection-grid").length, 0);
+  assert.equal(byClass(root, "view-count")[0].textContent, "共 0 张");
   const uploads = [];
-  walk(emptyAlbum, (n) => { if (n.getAttribute("data-action") === "open-upload") uploads.push(n); });
+  walk(root, (n) => { if (n.getAttribute("data-action") === "open-upload") uploads.push(n); });
   assert.ok(uploads.length >= 1);
 });
 
-test("app.js and index.html wire tag filters, tag inputs and the lightbox tag editor", () => {
+test("renderGallery collection mode renders back bar, hides single-month chips and keeps the wall", () => {
+  const V = loadViews();
+  const root = makeNode("section");
+  V.renderGallery(root, {
+    mode: "collection",
+    collection: { key: "户外", label: "户外" },
+    photos: makePhotos(4),
+    months: [{ key: "2026-12", label: "2026 年 12 月", count: 4 }],
+    activeMonth: "all",
+    shown: 60,
+  });
+
+  const bars = byClass(root, "gallery-collection-bar");
+  assert.equal(bars.length, 1);
+  const backs = [];
+  walk(bars[0], (n) => { if (n.getAttribute("data-action") === "gallery-back") backs.push(n); });
+  assert.equal(backs.length, 1);
+  assert.equal(byClass(backs[0], "gallery-back-label")[0].textContent, "照片集");
+  assert.equal(byClass(bars[0], "gallery-collection-title")[0].textContent, "户外");
+  assert.equal(byClass(root, "month-chips").length, 0, "single month hides the month chip row");
+  assert.equal(byClass(root, "gallery-wall").length, 1);
+  assert.equal(byClass(byClass(root, "gallery-wall")[0], "pola-btn").length, 4);
+
+  const multi = makeNode("section");
+  V.renderGallery(multi, {
+    mode: "collection",
+    collection: { key: "all", label: "全部照片" },
+    photos: makePhotos(3),
+    months: [
+      { key: "2026-12", label: "2026 年 12 月", count: 2 },
+      { key: "2026-11", label: "2026 年 11 月", count: 1 },
+    ],
+    activeMonth: "all",
+    shown: 60,
+  });
+  assert.equal(byClass(multi, "month-chip").length, 3);
+  assert.equal(byClass(multi, "gallery-collection-title")[0].textContent, "全部照片");
+});
+
+test("app.js and index.html wire photo collections, tag inputs and the lightbox tag editor", () => {
   const app = read("js/app.js");
   const html = read("index.html");
   const css = read("css/views.css");
@@ -269,13 +282,18 @@ test("app.js and index.html wire tag filters, tag inputs and the lightbox tag ed
   assert.match(html, /id="lbTagEdit"/);
   assert.match(html, /id="tagEditorForm"/);
   assert.match(html, /id="tagEditorInput"/);
-  assert.match(app, /action === "gallery-tag"/);
-  assert.match(app, /action === "gallery-reset"/);
+  assert.match(app, /action === "gallery-collection"/);
+  assert.match(app, /action === "gallery-back"/);
   assert.match(app, /action === "edit-tags"/);
   assert.match(app, /api\.updateRecordTags/);
-  assert.match(app, /L\.filterPhotos\(/);
-  assert.match(app, /L\.photoTagCounts\(/);
-  assert.match(css, /\.tag-chips\s*\{/);
-  assert.match(css, /\.tag-chip\s*\{[^}]*min-height:\s*44px/);
-  assert.match(css, /\.tag-chip\.active\s*\{[^}]*linear-gradient/);
+  assert.match(app, /L\.photoTagGroups\(/);
+  assert.match(app, /L\.filterUntaggedPhotos\(/);
+  assert.match(app, /mode: "collections"/);
+  assert.doesNotMatch(app, /gallery-tag|gallery-reset/);
+  assert.match(css, /\.collection-grid\s*\{/);
+  assert.match(css, /\.tag-stack\s*\{/);
+  assert.match(css, /\.tag-stack-card\.back-2\s*\{[^}]*rotate\(-7deg\)/);
+  assert.match(css, /\.tag-stack-card\.back-1\s*\{[^}]*rotate\(5\.5deg\)/);
+  assert.match(css, /\.gallery-back\.btn\.ghost\s*\{[^}]*min-height:\s*44px/);
+  assert.doesNotMatch(css, /\.tag-chip\b/);
 });

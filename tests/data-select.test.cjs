@@ -199,3 +199,28 @@ test("filterPhotosByTag and filterPhotos combine tag and month with AND", () => 
   assert.deepEqual(lib.filterPhotos(photos, { tag: "all", month: "all" }).map((p) => p.mediaId), ["a", "b", "c"]);
   assert.deepEqual(lib.filterPhotos(photos, null).map((p) => p.mediaId), ["a", "b", "c"]);
 });
+
+test("photoTagGroups groups photos per tag and filterUntaggedPhotos finds unlabeled ones", () => {
+  const photo = (id, date, tags) => {
+    const record = rec(id, date, "photo", ["m-" + id]);
+    record.tags = tags;
+    return { record, mediaId: id };
+  };
+  const photos = [
+    photo("a", "2026-12-02", ["户外", "日常"]),
+    photo("b", "2026-12-01", ["户外"]),
+    photo("c", "2026-11-01", ["户外", "日常", "旅行"]),
+    photo("d", "2026-10-01", []),
+    photo("e", "2026-09-01", ["  "]),
+  ];
+  const groups = lib.photoTagGroups(photos);
+  assert.deepEqual(groups.map((g) => [g.name, g.count, g.photos.map((p) => p.mediaId)]), [
+    ["户外", 3, ["a", "b", "c"]],
+    ["日常", 2, ["a", "c"]],
+    ["旅行", 1, ["c"]],
+  ]);
+  assert.deepEqual(lib.photoTagGroups([]), []);
+  assert.deepEqual(lib.photoTagGroups(null), []);
+  assert.deepEqual(lib.filterUntaggedPhotos(photos).map((p) => p.mediaId), ["d", "e"]);
+  assert.deepEqual(lib.filterUntaggedPhotos([]), []);
+});

@@ -9,9 +9,17 @@
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
   var MAX_FILES_PER_RECORD = 30;
   var GALLERY_BATCH = 60;
+  var GALLERY_UNTAGGED = "__untagged__";
 
   function defaultGalleryState() {
-    return { month: "all", tag: "all", shown: GALLERY_BATCH };
+    return { collection: null, month: "all", shown: GALLERY_BATCH };
+  }
+
+  /* 集合 key → 照片列表：null/all 为全部，__untagged__ 为未打标签，其余为标签名 */
+  function galleryCollectionPhotos(allPhotos, collection) {
+    if (!collection || collection === "all") return allPhotos.slice();
+    if (collection === GALLERY_UNTAGGED) return L.filterUntaggedPhotos(allPhotos);
+    return L.filterPhotosByTag(allPhotos, collection);
   }
   var PASSWORD_RULE = "密码至少需要 6 位，且不超过 128 位。";
   var AUTH_COPY = {
@@ -90,7 +98,7 @@
     quickUrls: [],
     quickUploading: false,
     quickUploadToken: 0,
-    gallery: { month: "all", tag: "all", shown: GALLERY_BATCH }
+    gallery: { collection: null, month: "all", shown: GALLERY_BATCH }
   };
 
   var media = window.FootprintsMedia.create({
@@ -902,11 +910,14 @@
     } else if (list === "wall") {
       raw = L.pickHomeData(state.records).photos;
     } else if (list === "gallery") {
-      /* 相册：用当前标签 + 月份过滤后的完整列表（不只已显示的批次），
-         观片器才能翻到过滤结果的最后一张 */
+      /* 相册：用当前集合 + 月份过滤后的完整列表（不只已显示的批次），
+         观片器才能翻到当前集合的最后一张 */
+      var galleryCollection = state.gallery ? state.gallery.collection : null;
       var galleryMonth = state.gallery ? state.gallery.month : "all";
-      var galleryTag = state.gallery ? state.gallery.tag : "all";
-      raw = L.filterPhotos(L.collectPhotos(state.records), { month: galleryMonth, tag: galleryTag });
+      raw = L.filterPhotosByMonth(
+        galleryCollectionPhotos(L.collectPhotos(state.records), galleryCollection),
+        galleryMonth
+      );
     }
     var birthDate = state.profile ? state.profile.birth_date : "";
     return raw.map(function (item) {
@@ -1094,8 +1105,8 @@
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
-  /* ── 相册页：标签 / 月份筛选 + 分批加载 ─────────────────────── */
-  /* options.flip=true（筛选切换时传入）：重渲染前采样 .pola-btn 矩形快照，
+  /* ── 相册页：照片集（标签堆叠集合） + 集合内月份筛选 + 分批加载 ── */
+  /* options.flip=true（集合内切换月份传入）：重渲染前采样 .pola-btn 矩形快照，
      渲染后由 Flip 把仍然存在的卡片从旧位置平滑重排到新位置；没有共有卡片
      时不启动 Flip，照常走通用 reveal 入场。 */
   function renderGalleryView(options) {
@@ -1116,35 +1127,70 @@
     if (M && typeof M.killAll === "function") M.killAll();
     if (!state.gallery) state.gallery = defaultGalleryState();
     var allPhotos = L.collectPhotos(state.records);
-    var months = L.photoMonths(allPhotos);
-    var tagOptions = L.photoTagCounts(allPhotos);
-    var month = state.gallery.month || "all";
-    if (month !== "all") {
-      var monthExists = false;
-      for (var i = 0; i < months.length; i += 1) {
-        if (months[i] && months[i].key === month) { monthExists = true; break; }
+    var tagGroups = L.photoTagGroups(allPhotos);
+    var untaggedPhotos = L.filterUntaggedPhotos(allPhotos);
+    var collection = state.gallery.collection || null;
+    if (collection === "all") {
+      if (!allPhotos.length) collection = null;
+    } else if (collection === GALLERY_UNTAGGED) {
+      if (!untaggedPhotos.length) collection = null;
+    } else if (collection) {
+      var collectionExists = false;
+      for (var g = 0; g < tagGroups.length; g += 1) {
+        if (tagGroups[g] && tagGroups[g].name === collection) { collectionExists = true; break; }
       }
-      if (!monthExists) month = "all";
+      if (!collectionExists) collection = null;
     }
-    state.gallery.month = month;
-    var tag = state.gallery.tag || "all";
-    if (tag !== "all") {
-      var tagExists = false;
-      for (var t = 0; t < tagOptions.length; t += 1) {
-        if (tagOptions[t] && tagOptions[t].name === tag) { tagExists = true; break; }
+    state.gallery.collection = collection;
+    if (!collection) {
+      var stacks = [];
+      if (allPhotos.length) {
+        stacks.push({ key: "all", label: "全部照片", count: allPhotos.length, covers: allPhotos.slice(0, 3) });
+        for (var s = 0; s < tagGroups.length; s += 1) {
+          stacks.push({
+            key: tagGroups[s].name,
+            label: tagGroups[s].name,
+            count: tagGroups[s].count,
+            covers: tagGroups[s].photos.slice(0, 3)
+          });
+        }
+        if (untaggedPhotos.length) {
+          stacks.push({
+            key: GALLERY_UNTAGGED,
+            label: "未分类",
+            count: untaggedPhotos.length,
+            covers: untaggedPhotos.slice(0, 3)
+          });
+        }
       }
-      if (!tagExists) tag = "all";
+      V.renderGallery(galleryRoot, {
+        mode: "collections",
+        totalPhotos: allPhotos.length,
+        collections: stacks
+      });
+    } else {
+      var basePhotos = galleryCollectionPhotos(allPhotos, collection);
+      var months = L.photoMonths(basePhotos);
+      var month = state.gallery.month || "all";
+      if (month !== "all") {
+        var monthExists = false;
+        for (var i = 0; i < months.length; i += 1) {
+          if (months[i] && months[i].key === month) { monthExists = true; break; }
+        }
+        if (!monthExists) month = "all";
+      }
+      state.gallery.month = month;
+      var collectionLabel = collection === "all" ? "全部照片" : (collection === GALLERY_UNTAGGED ? "未分类" : collection);
+      V.renderGallery(galleryRoot, {
+        mode: "collection",
+        collection: { key: collection, label: collectionLabel },
+        photos: L.filterPhotosByMonth(basePhotos, month),
+        months: months,
+        activeMonth: month,
+        totalPhotos: allPhotos.length,
+        shown: state.gallery.shown
+      });
     }
-    state.gallery.tag = tag;
-    V.renderGallery(galleryRoot, {
-      photos: L.filterPhotos(allPhotos, { month: month, tag: tag }),
-      months: months,
-      activeMonth: month,
-      tags: tagOptions,
-      activeTag: tag,
-      totalPhotos: allPhotos.length,
-      shown: state.gallery.shown
-    });
     media.mountLazy(galleryRoot);
     /* FLIP 重排时跳过列上的通用 reveal：reveal 会让整列卡片从 opacity 0 / y 36
        重新入场并在结束时 clearProps("opacity,transform")，与 Flip 写在同批卡片上
@@ -1221,22 +1267,37 @@
     focusGalleryChip("gallery-month", "data-month", state.gallery.month);
   }
 
-  /* 切换标签：与月份筛选叠加（AND），回到第一批加载量并归还焦点 */
-  function changeGalleryTag(tag) {
+  /* 点开照片集：进入该集合的照片墙，重置月份与分批并聚焦返回按钮 */
+  function openGalleryCollection(collection) {
     if (!state.gallery) state.gallery = defaultGalleryState();
-    state.gallery.tag = tag || "all";
+    state.gallery.collection = collection || "all";
+    state.gallery.month = "all";
     state.gallery.shown = GALLERY_BATCH;
-    renderGalleryView({ flip: true });
-    focusGalleryChip("gallery-tag", "data-tag", state.gallery.tag);
+    if (M && typeof M.scrollToTop === "function") M.scrollToTop();
+    renderGalleryView();
+    var galleryRoot = $("view-gallery");
+    if (!galleryRoot) return;
+    var back = galleryRoot.querySelector('[data-action="gallery-back"]');
+    if (back) {
+      try { back.focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
+    }
   }
 
-  function resetGalleryFilters() {
-    if (!state.gallery) state.gallery = defaultGalleryState();
-    state.gallery.month = "all";
-    state.gallery.tag = "all";
-    state.gallery.shown = GALLERY_BATCH;
-    renderGalleryView({ flip: true });
-    focusGalleryChip("gallery-tag", "data-tag", "all");
+  /* 返回照片集总览：重置筛选并把焦点还给刚才打开的那一叠 */
+  function closeGalleryCollection() {
+    var previous = state.gallery ? state.gallery.collection : "";
+    state.gallery = defaultGalleryState();
+    if (M && typeof M.scrollToTop === "function") M.scrollToTop();
+    renderGalleryView();
+    var galleryRoot = $("view-gallery");
+    if (!galleryRoot) return;
+    var stacks = galleryRoot.querySelectorAll('[data-action="gallery-collection"]');
+    for (var i = 0; i < stacks.length; i += 1) {
+      if (stacks[i].getAttribute("data-collection") === previous) {
+        try { stacks[i].focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
+        return;
+      }
+    }
   }
 
   function showMoreGallery() {
@@ -1253,10 +1314,10 @@
       try { more.focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
       return;
     }
-    var photos = L.filterPhotos(L.collectPhotos(state.records), {
-      month: state.gallery.month || "all",
-      tag: state.gallery.tag || "all"
-    });
+    var photos = L.filterPhotosByMonth(
+      galleryCollectionPhotos(L.collectPhotos(state.records), state.gallery.collection),
+      state.gallery.month || "all"
+    );
     var firstNew = photos[previous];
     var targetId = firstNew && firstNew.mediaId ? String(firstNew.mediaId) : "";
     if (!targetId) return;
@@ -2071,14 +2132,14 @@
           changeGalleryMonth(actionTrigger.getAttribute("data-month"));
           return;
         }
-        if (action === "gallery-tag") {
+        if (action === "gallery-collection") {
           event.preventDefault();
-          changeGalleryTag(actionTrigger.getAttribute("data-tag"));
+          openGalleryCollection(actionTrigger.getAttribute("data-collection"));
           return;
         }
-        if (action === "gallery-reset") {
+        if (action === "gallery-back") {
           event.preventDefault();
-          resetGalleryFilters();
+          closeGalleryCollection();
           return;
         }
         if (action === "edit-tags") {

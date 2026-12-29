@@ -242,30 +242,45 @@
     });
   }
 
-  /* 相册标签选项：按照片数倒序，同数量按首次出现（日期新→旧）排序 */
-  function photoTagCounts(photos) {
+  /* 相册标签集合：每个标签一组照片（保持日期新→旧顺序），
+     按照片数倒序，同数量按首次出现（日期新→旧）排序 */
+  function photoTagGroups(photos) {
     var list = Array.isArray(photos) ? photos : [];
-    var counts = Object.create(null);
+    var groups = Object.create(null);
     var order = Object.create(null);
     var names = [];
     for (var i = 0; i < list.length; i += 1) {
-      var tags = recordTags(list[i] && list[i].record);
+      var photo = list[i];
+      var tags = recordTags(photo && photo.record);
       for (var j = 0; j < tags.length; j += 1) {
         var tag = tags[j];
-        if (!Object.prototype.hasOwnProperty.call(counts, tag)) {
-          counts[tag] = 0;
+        if (!Object.prototype.hasOwnProperty.call(groups, tag)) {
+          groups[tag] = [];
           order[tag] = names.length;
           names.push(tag);
         }
-        counts[tag] += 1;
+        groups[tag].push(photo);
       }
     }
     names.sort(function (a, b) {
-      if (counts[a] !== counts[b]) return counts[b] - counts[a];
+      if (groups[a].length !== groups[b].length) return groups[b].length - groups[a].length;
       return order[a] - order[b];
     });
     return names.map(function (name) {
-      return { name: name, count: counts[name] };
+      return { name: name, count: groups[name].length, photos: groups[name] };
+    });
+  }
+
+  function filterUntaggedPhotos(photos) {
+    var list = Array.isArray(photos) ? photos : [];
+    return list.filter(function (photo) {
+      return recordTags(photo && photo.record).length === 0;
+    });
+  }
+
+  function photoTagCounts(photos) {
+    return photoTagGroups(photos).map(function (group) {
+      return { name: group.name, count: group.count };
     });
   }
 
@@ -502,6 +517,8 @@
     pickHomeData: pickHomeData,
     photoMonths: photoMonths,
     filterPhotosByMonth: filterPhotosByMonth,
+    photoTagGroups: photoTagGroups,
+    filterUntaggedPhotos: filterUntaggedPhotos,
     photoTagCounts: photoTagCounts,
     filterPhotosByTag: filterPhotosByTag,
     filterPhotos: filterPhotos,

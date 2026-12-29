@@ -9,10 +9,11 @@
      「成长的脚印」（Task 11）+ 第四章「成长徽章」+ 第五章「睡前故事」
      + 第六章「结尾」与页脚（Task 12）。
    Task 13 提供：
-   - renderGallery(rootEl, { photos, months, activeMonth, shown })：
-     相册页 —— 视图头部（照片墙 + 共 N 张 + 添加照片）+ 月份筛选条
-     .month-chips + 照片墙 .gallery-wall/.gallery-col（按视口 4/3/2 列）
-     + 加载更多 + 空状态。
+   - renderGallery(rootEl, model)：
+     相册页 —— 照片集总览（.collection-grid + .tag-stack 拍立得堆叠卡）
+     与集合内照片墙（.gallery-collection-bar 返回条 + 跨多月时的月份
+     筛选 .month-chips + .gallery-wall/.gallery-col（按视口 4/3/2 列）
+     + 加载更多 + 空状态）。
    Task 14 提供：
    - renderTimeline(rootEl, { groups, profile })：
      时间轴页「成长小路」—— 视图头部（成长时间轴 + 记录里程碑）+
@@ -968,32 +969,75 @@
     return bar;
   }
 
-  /* 标签胶囊：全部 + 有照片的标签（label + 照片数）；没有标签时不渲染整行 */
-  function tagChip(name, label, count, active) {
-    var btn = el("button", "chip tag-chip" + (active ? " active" : ""));
+  /* 相册照片集堆叠卡：3 张拍立得叠放（front = 最新封面，back 依次用第 2 / 3 张，
+     封面不足时后层为空白相纸），顶部纸胶带 + 下方标签名与张数；点开进入该集合。 */
+  function buildTagStack(collection, index) {
+    var item = collection || {};
+    var key = item.key != null ? String(item.key) : "";
+    var label = item.label != null ? String(item.label) : "";
+    var count = Number(item.count) || 0;
+    var covers = Array.isArray(item.covers) ? item.covers : [];
+    var btn = el("button", "tag-stack");
     btn.type = "button";
-    btn.setAttribute("data-action", "gallery-tag");
-    btn.setAttribute("data-tag", name);
-    btn.setAttribute("aria-pressed", active ? "true" : "false");
-    btn.appendChild(el("span", "tag-chip-label", label));
-    if (count !== undefined && count !== null) {
-      btn.appendChild(el("span", "tag-chip-count", count));
-    }
+    btn.setAttribute("data-action", "gallery-collection");
+    btn.setAttribute("data-collection", key);
+    btn.setAttribute("aria-label", label + "，" + count + " 张照片，点开查看");
+    btn.style.setProperty("--stack-tilt", (index % 2 === 0 ? -2.4 : 2.2) + "deg");
+
+    var pile = el("span", "tag-stack-pile");
+    pile.setAttribute("aria-hidden", "true");
+    var layers = [
+      { cls: "back-2", coverIndex: 2 },
+      { cls: "back-1", coverIndex: 1 },
+      { cls: "front", coverIndex: 0 }
+    ];
+    layers.forEach(function (layer) {
+      var cover = covers[layer.coverIndex];
+      var card = el("span", "tag-stack-card " + layer.cls + (cover && cover.mediaId ? "" : " is-blank"));
+      if (cover && cover.mediaId) {
+        var img = el("img", "tag-stack-img");
+        img.setAttribute("alt", "");
+        img.setAttribute("data-media-id", String(cover.mediaId));
+        img.setAttribute("data-variant", "thumb");
+        img.setAttribute("loading", "lazy");
+        img.setAttribute("draggable", "false");
+        card.appendChild(img);
+      }
+      pile.appendChild(card);
+    });
+    var tape = el("span", "tag-stack-tape");
+    tape.setAttribute("aria-hidden", "true");
+    pile.appendChild(tape);
+    btn.appendChild(pile);
+
+    var meta = el("span", "tag-stack-meta");
+    meta.appendChild(el("span", "tag-stack-name", label));
+    meta.appendChild(el("span", "tag-stack-count", count + " 张"));
+    btn.appendChild(meta);
     return btn;
   }
 
-  function buildTagChips(tags, activeTag) {
-    if (!Array.isArray(tags) || !tags.length) return null;
-    var active = activeTag || "all";
-    var bar = el("div", "tag-chips");
-    bar.setAttribute("role", "group");
-    bar.setAttribute("aria-label", "按标签筛选");
-    bar.appendChild(tagChip("all", "全部", undefined, active === "all"));
-    tags.forEach(function (item) {
-      if (!item || !item.name) return;
-      var name = String(item.name);
-      bar.appendChild(tagChip(name, name, item.count, active === name));
+  function buildCollectionGrid(collections) {
+    var grid = el("div", "collection-grid");
+    grid.setAttribute("data-count", String(collections.length));
+    collections.forEach(function (item, index) {
+      grid.appendChild(buildTagStack(item, index));
     });
+    return grid;
+  }
+
+  /* 集合详情顶部：返回照片集按钮 + 当前集合名 */
+  function buildCollectionBar(collection) {
+    var info = collection || {};
+    var bar = el("div", "gallery-collection-bar");
+    var back = el("button", "btn ghost gallery-back");
+    back.type = "button";
+    back.setAttribute("data-action", "gallery-back");
+    back.setAttribute("aria-label", "返回照片集");
+    back.appendChild(svgUse("ico-prev", "gallery-back-icon", "0 0 24 24"));
+    back.appendChild(el("span", "gallery-back-label", "照片集"));
+    bar.appendChild(back);
+    bar.appendChild(el("h3", "gallery-collection-title", info.label != null ? String(info.label) : "照片集"));
     return bar;
   }
 
@@ -1034,26 +1078,28 @@
     return wall;
   }
 
-  /* ── renderGallery(rootEl, { photos, months, activeMonth, tags, activeTag, totalPhotos, shown }) ──
-     photos：已按当前标签 + 月份过滤后的列表；months：photoMonths(全部照片)；
-     activeMonth："all" 或 "YYYY-MM"；tags：photoTagCounts(全部照片) 的 { name, count }；
-     activeTag："all" 或标签名；totalPhotos：全部照片数（区分空相册与空筛选结果）；
-     shown：当前已显示数量（默认 60）。 */
+  /* ── renderGallery(rootEl, model) ──
+     mode: "collections"：照片集总览 —— collections: [{ key, label, count, covers }]，
+       totalPhotos：相册总照片数，卡片呈拍立得叠放样式；
+     mode: "collection"（默认）：某个集合内的照片墙 —— collection: { key, label }、
+       photos：已按集合 + 月份过滤后的列表、months：photoMonths(集合照片)、
+       activeMonth："all" 或 "YYYY-MM"、shown：已显示数量（默认 60）。 */
   function renderGallery(rootEl, model) {
     if (!rootEl) return;
     var data = model || {};
+    var mode = data.mode === "collections" ? "collections" : "collection";
     var photos = Array.isArray(data.photos) ? data.photos : [];
     var months = Array.isArray(data.months) ? data.months : [];
-    var tags = Array.isArray(data.tags) ? data.tags : [];
+    var collections = Array.isArray(data.collections) ? data.collections : [];
     var activeMonth = data.activeMonth ? String(data.activeMonth) : "all";
-    var activeTag = data.activeTag ? String(data.activeTag) : "all";
     var totalRaw = Number(data.totalPhotos);
-    var hasAnyPhoto = isFinite(totalRaw) ? totalRaw > 0 : photos.length > 0;
+    var hasTotal = isFinite(totalRaw);
+    var headerCount = mode === "collections" ? (hasTotal ? totalRaw : 0) : photos.length;
     var shownRaw = Number(data.shown);
     var shown = isFinite(shownRaw) && shownRaw > 0 ? Math.floor(shownRaw) : GALLERY_DEFAULT_SHOWN;
     rootEl.textContent = "";
 
-    /* 头部：标题 + 数量 chip（过滤后总数）+ 添加照片 */
+    /* 头部：标题 + 数量 chip（总览显示全部，集合内显示当前筛选结果）+ 添加照片 */
     var head = el("header", "view-head");
     var copy = el("div", "view-head-copy");
     copy.appendChild(el("p", "eyebrow view-eyebrow", "PHOTO ALBUM"));
@@ -1061,7 +1107,7 @@
     var titleEl = el("h2", "view-title", "照片墙");
     titleEl.setAttribute("data-split", "");
     titleRow.appendChild(titleEl);
-    titleRow.appendChild(el("span", "chip view-count", "共 " + photos.length + " 张"));
+    titleRow.appendChild(el("span", "chip view-count", "共 " + headerCount + " 张"));
     copy.appendChild(titleRow);
     copy.appendChild(el("p", "view-sub", "把日子一张张贴起来"));
     head.appendChild(copy);
@@ -1071,33 +1117,47 @@
     head.appendChild(upload);
     rootEl.appendChild(head);
 
-    if (!hasAnyPhoto) {
-      /* 空相册：不渲染筛选条，直接空状态 + CTA */
-      var cta = el("button", "btn primary", "放一张新照片");
-      cta.type = "button";
-      cta.setAttribute("data-action", "open-upload");
-      var empty = emptyState("#ill-frame", "相册还是空的", "贴一张照片吧", cta);
-      empty.classList.add("gallery-empty");
-      empty.setAttribute("data-reveal", "");
-      rootEl.appendChild(empty);
+    if (mode === "collections") {
+      if (!hasTotal || totalRaw <= 0 || !collections.length) {
+        var cta = el("button", "btn primary", "放一张新照片");
+        cta.type = "button";
+        cta.setAttribute("data-action", "open-upload");
+        var empty = emptyState("#ill-frame", "相册还是空的", "贴一张照片吧", cta);
+        empty.classList.add("gallery-empty");
+        empty.setAttribute("data-reveal", "");
+        rootEl.appendChild(empty);
+        return;
+      }
+      rootEl.appendChild(el("p", "collection-hint", "点开一叠，翻看里面的照片"));
+      rootEl.appendChild(buildCollectionGrid(collections));
       return;
     }
-
-    var tagBar = buildTagChips(tags, activeTag);
-    if (tagBar) rootEl.appendChild(tagBar);
-    rootEl.appendChild(buildMonthChips(months, activeMonth));
 
     if (!photos.length) {
-      /* 标签 + 月份组合筛选后为空：保留筛选条，给出重置入口 */
-      var reset = el("button", "btn ghost", "查看全部照片");
-      reset.type = "button";
-      reset.setAttribute("data-action", "gallery-reset");
-      var emptyFiltered = emptyState("#ill-frame", "这个筛选下还没有照片", "换个标签或月份看看吧", reset);
-      emptyFiltered.classList.add("gallery-empty", "gallery-empty-filter");
-      emptyFiltered.setAttribute("data-reveal", "");
-      rootEl.appendChild(emptyFiltered);
+      if (data.collection) {
+        rootEl.appendChild(buildCollectionBar(data.collection));
+        var back = el("button", "btn ghost", "返回照片集");
+        back.type = "button";
+        back.setAttribute("data-action", "gallery-back");
+        var emptyCollection = emptyState("#ill-frame", "这一叠里还没有照片", "回到照片集看看别的吧", back);
+        emptyCollection.classList.add("gallery-empty");
+        emptyCollection.setAttribute("data-reveal", "");
+        rootEl.appendChild(emptyCollection);
+        return;
+      }
+      /* 空相册（兼容旧调用）：直接空状态 + CTA */
+      var legacyCta = el("button", "btn primary", "放一张新照片");
+      legacyCta.type = "button";
+      legacyCta.setAttribute("data-action", "open-upload");
+      var legacyEmpty = emptyState("#ill-frame", "相册还是空的", "贴一张照片吧", legacyCta);
+      legacyEmpty.classList.add("gallery-empty");
+      legacyEmpty.setAttribute("data-reveal", "");
+      rootEl.appendChild(legacyEmpty);
       return;
     }
+
+    if (data.collection) rootEl.appendChild(buildCollectionBar(data.collection));
+    if (months.length > 1) rootEl.appendChild(buildMonthChips(months, activeMonth));
 
     var cols = galleryColCount();
     rootEl.appendChild(buildGalleryWall(photos.slice(0, shown), cols));
