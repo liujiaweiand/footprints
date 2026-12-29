@@ -42,6 +42,10 @@
   var FRAME_PAD = 34;
   var CAPTION_H = 118;
   var SHADOW_MARGIN = 44;
+  var EXIT_NEAR_DEPTH = 2.8;
+  var EXIT_FAR_DEPTH = 5.8;
+  var EXIT_OPACITY_START = 0.55;
+  var EXIT_CLEARANCE = 0.35;
 
   function isFiniteNumber(value) {
     return typeof value === "number" && isFinite(value);
@@ -56,6 +60,13 @@
     if (!isFiniteNumber(span) || span === 0) return x < a ? 0 : 1;
     var t = clamp01((x - a) / span);
     return t * t * (3 - 2 * t);
+  }
+
+  function smootherstep(a, b, x) {
+    var span = b - a;
+    if (!isFiniteNumber(span) || span === 0) return x < a ? 0 : 1;
+    var t = clamp01((x - a) / span);
+    return t * t * t * (t * (t * 6 - 15) + 10);
   }
 
   function hexToRgb(hex) {
@@ -171,7 +182,14 @@
     var photos = Array.isArray(opts.photos) ? opts.photos : [];
     var L = win.FootprintsLib || {};
     if (!photos.length || typeof L.wall3dLayout !== "function") return null;
-    var layout = L.wall3dLayout(photos.length);
+
+    function measureAspect() {
+      var w = viewport.clientWidth || win.innerWidth || 1;
+      var h = viewport.clientHeight || win.innerHeight || 1;
+      return w / Math.max(1, h);
+    }
+
+    var layout = L.wall3dLayout(photos.length, { aspect: measureAspect() });
     if (!layout || !layout.cards || !layout.cards.length) return null;
 
     var loader = rootEl.querySelector("[data-wall3d-loader]");
@@ -184,6 +202,7 @@
     var layoutByIndex = {};
     layout.cards.forEach(function (spec) { layoutByIndex[spec.index] = spec; });
     rootEl.style.height = layout.heightVh + "vh";
+    var layoutMobile = false;
 
     var destroyed = false;
     var failed = false;
@@ -553,6 +572,46 @@
       bgScene.add(new THREE.Mesh(bgGeo, bgMat));
     }
 
+    function cardSizeFor(spec, bakedAspect) {
+      var feat = spec.feature && spec.role !== "finale" ? 1.12 : 1;
+      var desktopScale = mobile ? 1 : 1.48;
+      var cardW = 1.68 * spec.size * feat * desktopScale;
+      return { width: cardW, height: cardW / bakedAspect };
+    }
+
+    /* 视口纵横比变化（旋转 / 改窗口）时只调整横向展开与卡片尺寸，z 与行程不变 */
+    function syncLayout() {
+      var next = L.wall3dLayout(photos.length, { aspect: measureAspect() });
+      if (!next || !next.cards || !next.cards.length) return;
+      var scaleChanged = mobile !== layoutMobile;
+      var prevX = layout && layout.cards && layout.cards.length ? layout.cards[0].pos[0] : null;
+      var nextX = next.cards[0] ? next.cards[0].pos[0] : null;
+      if (!scaleChanged && prevX !== null && nextX !== null && Math.abs(prevX) > 0.0001) {
+        var delta = Math.abs(nextX - prevX) / Math.abs(prevX);
+        if (delta < 0.2) return;
+      }
+      layoutMobile = mobile;
+      layout = next;
+      layoutByIndex = {};
+      layout.cards.forEach(function (spec) { layoutByIndex[spec.index] = spec; });
+      rootEl.style.height = layout.heightVh + "vh";
+      for (var i = 0; i < cards.length; i += 1) {
+        var c = cards[i];
+        var spec = layoutByIndex[c.photoIndex];
+        if (!spec) continue;
+        c.spec = spec;
+        c.base.set(spec.pos[0], spec.pos[1], spec.pos[2]);
+        c.rotZ = spec.rotZ;
+        c.yaw = spec.yaw;
+        var sized = cardSizeFor(spec, c.aspect);
+        c.width = sized.width;
+        c.height = sized.height;
+        c.mesh.position.x = c.base.x;
+        c.mesh.position.z = c.base.z;
+        c.mesh.scale.set(c.width, c.height, 1);
+      }
+    }
+
     function buildCard(index, img, thumbUrl) {
       var spec = layoutByIndex[index];
       if (!spec) return;
@@ -565,10 +624,9 @@
       var resScale = mobile ? 0.72 : 1;
       var baked = makePolaroidTexture(img, spec.shape, title, date, spec.tape, resScale);
       if (!baked) return;
-      var feat = spec.feature && spec.role !== "finale" ? 1.12 : 1;
-      var desktopScale = mobile ? 1 : 1.12;
-      var cardW = 1.7 * spec.size * feat * desktopScale;
-      var cardH = cardW / baked.aspect;
+      var sized = cardSizeFor(spec, baked.aspect);
+      var cardW = sized.width;
+      var cardH = sized.height;
       var mat = new THREE.MeshBasicMaterial({
         map: baked.texture,
         transparent: true,
@@ -593,6 +651,7 @@
         yaw: spec.yaw,
         width: cardW,
         height: cardH,
+        aspect: baked.aspect,
         photoUv: baked.uv,
         phase: index * 1.37 + 0.4,
         hoverK: 0
@@ -715,10 +774,28 @@
       applyMood(p, t);
       if (particles) particles.material.uniforms.uTime.value = t;
 
+      var halfTan = Math.tan((camera.fov * Math.PI) / 360);
+      var camAspect = camera.aspect || 1;
       for (var i = 0; i < cards.length; i += 1) {
         var c = cards[i];
+        var side = c.base.x >= 0 ? 1 : -1;
+        var depth = camera.position.z - c.mesh.position.z;
+        var exitK = 0;
+        var driftX = 0;
+        var nearOpacity = 1;
+        if (c.spec.role !== "finale" && depth < EXIT_FAR_DEPTH) {
+          /* 近镜头照片先平滑滑出画面一侧，只在贴边时柔和淡出，避免原地突然消失 */
+          exitK = 1 - smootherstep(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth);
+          if (exitK > 0) {
+            var halfVis = Math.max(0.001, depth) * halfTan * camAspect;
+            var slideNeed = Math.max(0, halfVis + c.width * 0.5 + EXIT_CLEARANCE - Math.abs(c.base.x));
+            driftX = side * slideNeed * exitK;
+            nearOpacity = 1 - smootherstep(EXIT_OPACITY_START, 1, exitK);
+          }
+        }
+        c.mesh.position.x = c.base.x + driftX;
         c.mesh.position.y = c.base.y + Math.sin(t * 0.55 + c.phase) * 0.09;
-        c.mesh.rotation.z = c.rotZ + Math.sin(t * 0.33 + c.phase * 1.7) * 0.016;
+        c.mesh.rotation.z = c.rotZ - side * exitK * 0.05 + Math.sin(t * 0.33 + c.phase * 1.7) * 0.016;
         c.mesh.rotation.y = c.yaw + Math.sin(t * 0.24 + c.phase) * 0.018;
         var hoverTarget = c === hovered ? 1 : 0;
         c.hoverK += (hoverTarget - c.hoverK) * Math.min(1, dt * 10);
@@ -727,7 +804,7 @@
         var dist = camera.position.distanceTo(c.mesh.position);
         var fade = c.spec.role === "finale"
           ? 1 - smoothstep(14, 20, dist)
-          : 1 - smoothstep(15.6, 17, dist);
+          : (1 - smootherstep(14.2, 17.4, dist)) * nearOpacity;
         c.mesh.visible = fade > 0.03;
         c.mesh.material.opacity = fade;
       }
@@ -828,6 +905,7 @@
       if (!renderer || !camera || destroyed) return;
       var w = viewport.clientWidth || 1;
       var h = viewport.clientHeight || 1;
+      mobile = w <= 720;
       camera.aspect = w / h;
       camera.fov = h > w ? 56 : 52;
       camera.updateProjectionMatrix();
@@ -835,6 +913,7 @@
       renderer.setSize(w, h, false);
       if (bgMat) bgMat.uniforms.uAspect.value = w / h;
       if (particles) particles.material.uniforms.uPixelRatio.value = pixelRatio;
+      syncLayout();
     }
 
     function pick(clientX, clientY) {

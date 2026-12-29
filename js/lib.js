@@ -335,48 +335,69 @@
 
   /* ── WebGL 照片墙场景布局（纯函数，首页最多 30 张）：
      1–7 张：紧凑漂浮簇（全部落在入口英雄位，镜头轻微推进）；
-     8–30 张：5 张入口簇 + 左右成对的长廊（每对错开 2 纵深、每对间隔 5.4）
-     + 1 张终点主图；返回与 home.photos 对齐的卡片（含 wallCardMeta 的形状与
-     大图标记）、相机路径点、路径长度与建议滚动高度（100vh 舞台 + 行程）。
-     卡片 pos 为 Three.js 世界坐标（z 负方向为前进方向）。 ── */
+     8–30 张：5 张入口簇 + 沿中轴左右轻微错落的一条照片流（逐张错开
+     3.1 纵深、x 仅 ±0.16–0.25 摆动，在竖屏里也始终铺满画面中部）
+     + 1 张终点主图；x 坐标按视口宽高比横向展开（竖屏比例 0.46 时为 1×，
+     宽屏最多 4.6×），纵向与纵深不变。返回与 home.photos 对齐的卡片
+     （含 wallCardMeta 的形状与大图标记）、相机路径点、路径长度与建议
+     滚动高度（100vh 舞台 + 行程）。卡片 pos 为 Three.js 世界坐标
+     （z 负方向为前进方向），坐标基准为竖屏手机。 ── */
   var WALL3D_HERO_SLOTS = [
-    { pos: [-1.32, 0.5, -0.3], size: 1.0, rotZ: 0.09, yaw: 0.22, tape: "rose" },
-    { pos: [1.36, 0.4, -1.0], size: 0.98, rotZ: -0.09, yaw: -0.22, tape: "butter" },
-    { pos: [0.08, 1.9, -2.2], size: 0.7, rotZ: 0.035, yaw: 0.02, tape: "mint" },
-    { pos: [-1.72, -1.05, -3.0], size: 0.96, rotZ: -0.07, yaw: 0.26, tape: null },
-    { pos: [1.62, -1.15, -4.2], size: 0.98, rotZ: 0.10, yaw: -0.26, tape: "sky" }
+    { pos: [-0.22, 0.12, 0.6], size: 1.06, rotZ: 0.055, yaw: 0.12, tape: "rose" },
+    { pos: [0.34, 0.48, -0.55], size: 0.94, rotZ: -0.065, yaw: -0.14, tape: "butter" },
+    { pos: [0.02, 1.16, -1.5], size: 0.7, rotZ: 0.03, yaw: 0.02, tape: "mint" },
+    { pos: [-0.58, -1.0, -2.3], size: 0.86, rotZ: -0.075, yaw: 0.16, tape: null },
+    { pos: [0.56, -0.92, -3.2], size: 0.88, rotZ: 0.085, yaw: -0.16, tape: "sky" }
   ];
   var WALL3D_HERO_EXTRA = [
-    { pos: [-2.3, 0.4, -5.4], size: 0.84, rotZ: 0.05, yaw: 0.32, tape: "lavender" },
-    { pos: [2.25, 0.15, -5.8], size: 0.84, rotZ: -0.06, yaw: -0.32, tape: null }
+    { pos: [-0.62, 0.72, -4.0], size: 0.78, rotZ: 0.05, yaw: 0.2, tape: "lavender" },
+    { pos: [0.6, 0.45, -4.6], size: 0.78, rotZ: -0.06, yaw: -0.2, tape: null }
   ];
-  var WALL3D_CORRIDOR_Y = [[0.85, -0.55], [-0.85, 1.0], [0.75, -0.85], [-0.75, 0.8]];
+  var WALL3D_CORRIDOR_Z_START = -5.6;
+  var WALL3D_CORRIDOR_Z_STEP = 3.1;
+  var WALL3D_CORRIDOR_X = [0.2, 0.16, 0.22, 0.18];
+  var WALL3D_CORRIDOR_Y = [0.42, -0.34, -0.46, 0.36, 0.28, -0.38];
+  var WALL3D_CORRIDOR_SIZE = [0.98, 0.88, 1.02, 0.92];
+  var WALL3D_CORRIDOR_TAPE = ["lavender", "butter", null, "mint", "sky", null];
+  var WALL3D_BASE_ASPECT = 0.46;
+  var WALL3D_MAX_SPREAD = 4.6;
   var WALL3D_LOOK_TRAVEL = 0.94;
 
+  function wall3dSpread(aspect) {
+    var a = Number(aspect);
+    if (!isFinite(a) || a <= 0) a = WALL3D_BASE_ASPECT;
+    return Math.max(1, Math.min(WALL3D_MAX_SPREAD, 1 + (a - WALL3D_BASE_ASPECT) * 3.2));
+  }
+
   function wall3dPath(endZ) {
-    var pts = [[0, 0.25, 9], [0.1, 0.15, 4.5], [-0.2, 0.05, 0], [-0.05, -0.1, -5]];
+    /* 横向几乎不摆动：竖屏视场窄，镜头一偏航整个画面就侧移，照片容易贴边裁切 */
+    var pts = [[0, 0.25, 9], [0.04, 0.16, 4.5], [-0.05, 0.06, 0], [0.02, -0.06, -5]];
     var span = -5 - endZ;
     if (isFinite(span) && span > 0.5) {
       var steps = Math.max(2, Math.ceil(span / 5.5));
       for (var k = 1; k < steps; k += 1) {
         var z = -5 - (span * k) / steps;
         pts.push([
-          Number((0.3 * Math.sin(k * 1.25 + 0.4)).toFixed(3)),
-          Number((0.34 * Math.sin(k * 1.15 + 0.3)).toFixed(3)),
+          Number((0.06 * Math.sin(k * 1.25 + 0.4)).toFixed(3)),
+          Number((0.26 * Math.sin(k * 1.15 + 0.3)).toFixed(3)),
           Number(z.toFixed(2))
         ]);
       }
-      pts.push([0, 0.32, Number(endZ.toFixed(2))]);
+      pts.push([0, 0.28, Number(endZ.toFixed(2))]);
     }
     return pts;
   }
 
-  function wall3dLayout(count) {
+  function wall3dLayout(count, options) {
     var n = Number(count);
     n = isFinite(n) && n > 0 ? Math.floor(n) : 0;
     if (n <= 0) {
-      return { mode: "empty", count: 0, cards: [], path: [], length: 0, heightVh: 160, finaleZ: null };
+      return { mode: "empty", count: 0, cards: [], path: [], length: 0, heightVh: 160, finaleZ: null, aspect: WALL3D_BASE_ASPECT, spread: 1 };
     }
+    var opts = options || {};
+    var aspect = Number(opts.aspect);
+    if (!isFinite(aspect) || aspect <= 0) aspect = WALL3D_BASE_ASPECT;
+    var spread = wall3dSpread(aspect);
 
     function makeCard(index, role, slot) {
       var meta = wallCardMeta(index);
@@ -385,7 +406,7 @@
         role: role,
         shape: meta.shape,
         feature: meta.feature,
-        pos: slot.pos.slice(),
+        pos: [Number((slot.pos[0] * spread).toFixed(3)), slot.pos[1], slot.pos[2]],
         size: slot.size,
         rotZ: slot.rotZ,
         yaw: slot.yaw,
@@ -413,24 +434,24 @@
         cards.push(makeCard(h, "hero", WALL3D_HERO_SLOTS[h]));
       }
       var corridorCount = n - 6;
-      var lastCorridorZ = -9.5;
+      var lastCorridorZ = WALL3D_CORRIDOR_Z_START;
       for (var j = 0; j < corridorCount; j += 1) {
-        var pair = Math.floor(j / 2);
-        var right = j % 2 === 1;
-        var z = -9.5 - pair * 5.4 - (right ? 2 : 0);
-        var ys = WALL3D_CORRIDOR_Y[pair % WALL3D_CORRIDOR_Y.length];
+        var side = j % 2 === 0 ? -1 : 1;
+        var z = WALL3D_CORRIDOR_Z_START - j * WALL3D_CORRIDOR_Z_STEP;
+        var bx = WALL3D_CORRIDOR_X[j % WALL3D_CORRIDOR_X.length];
+        var by = WALL3D_CORRIDOR_Y[j % WALL3D_CORRIDOR_Y.length];
         cards.push(makeCard(5 + j, "corridor", {
-          pos: [right ? 1.95 : -2.0, right ? ys[1] : ys[0], z],
-          size: right ? 1.02 : 1.0,
-          rotZ: right ? -0.07 : 0.07,
-          yaw: right ? -0.28 : 0.28,
-          tape: right ? (pair % 2 === 0 ? null : "butter") : (pair % 2 === 0 ? "lavender" : "mint")
+          pos: [side * bx, by, z],
+          size: WALL3D_CORRIDOR_SIZE[j % WALL3D_CORRIDOR_SIZE.length],
+          rotZ: side * (0.045 + (j % 3) * 0.012),
+          yaw: -side * 0.15,
+          tape: WALL3D_CORRIDOR_TAPE[(j + 1) % WALL3D_CORRIDOR_TAPE.length]
         }));
         lastCorridorZ = z;
       }
       finaleZ = lastCorridorZ - 10;
       cards.push(makeCard(n - 1, "finale", {
-        pos: [0, 1.25, finaleZ], size: 1.45, rotZ: -0.035, yaw: 0, tape: null
+        pos: [0, 1.15, finaleZ], size: 1.45, rotZ: -0.03, yaw: 0, tape: null
       }));
       path = wall3dPath(finaleZ + 6);
     }
@@ -451,7 +472,9 @@
       length: Number(length.toFixed(3)),
       heightVh: 100 + scrollDelta,
       finaleZ: finaleZ,
-      lookTravel: WALL3D_LOOK_TRAVEL
+      lookTravel: WALL3D_LOOK_TRAVEL,
+      aspect: aspect,
+      spread: spread
     };
   }
 

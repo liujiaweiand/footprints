@@ -26,24 +26,27 @@ test("wall3dLayout compact mode places 1–7 photos in hero slots with card meta
     assert.equal(out.count, n);
     assert.equal(out.cards.length, n);
     assert.equal(out.finaleZ, null);
+    assert.equal(out.aspect, 0.46);
+    assert.equal(out.spread, 1);
     out.cards.forEach((card, i) => {
       assert.equal(card.index, i);
       assert.equal(card.role, "hero");
       assert.equal(card.shape, lib.wallCardMeta(i).shape);
       assert.equal(card.feature, lib.wallCardMeta(i).feature);
       assert.equal(card.pos.length, 3);
-      assert.ok(card.pos[2] < 0);
+      assert.ok(card.pos[2] < out.path[0][2], "hero cards float ahead of camera start");
+      assert.ok(Math.abs(card.pos[0]) <= 0.62, "compact cluster stays around the center line");
     });
     assert.equal(out.path[0][2], 9);
     assert.ok(out.path[out.path.length - 1][2] > 7.5, "compact camera should barely move");
     assert.equal(out.heightVh, 170);
     assert.ok(out.length > 0);
   }
-  assert.deepEqual(lib.wall3dLayout(7).cards[5].pos, [-2.3, 0.4, -5.4]);
-  assert.deepEqual(lib.wall3dLayout(7).cards[6].pos, [2.25, 0.15, -5.8]);
+  assert.deepEqual(lib.wall3dLayout(7).cards[5].pos, [-0.62, 0.72, -4.0]);
+  assert.deepEqual(lib.wall3dLayout(7).cards[6].pos, [0.6, 0.45, -4.6]);
 });
 
-test("wall3dLayout journey mode builds hero cluster, paired corridor and raised finale", () => {
+test("wall3dLayout journey mode builds centered hero cluster, single-file corridor and raised finale", () => {
   const out = lib.wall3dLayout(12);
   assert.equal(out.mode, "journey");
   assert.equal(out.count, 12);
@@ -58,26 +61,44 @@ test("wall3dLayout journey mode builds hero cluster, paired corridor and raised 
   assert.equal(finale.index, 11);
   assert.equal(finale.feature, lib.wallCardMeta(11).feature);
   assert.equal(finale.pos[0], 0);
-  assert.equal(finale.pos[1], 1.25);
+  assert.equal(finale.pos[1], 1.15);
   assert.equal(finale.pos[2], out.finaleZ);
+  assert.equal(finale.size, 1.45);
 
   const corridor = out.cards.filter((card) => card.role === "corridor");
-  // 长廊左右成对交替，每对右侧卡再后撤 2，成对间隔 5.4
+  // 照片流逐张错开 3.1 纵深、在中轴左右 ±0.16–0.25 轻微摆动
   corridor.forEach((card, j) => {
-    const pair = Math.floor(j / 2);
-    const right = j % 2 === 1;
-    assert.equal(card.pos[0], right ? 1.95 : -2.0);
-    assert.equal(card.pos[2], -9.5 - pair * 5.4 - (right ? 2 : 0));
-    assert.equal(Math.sign(card.yaw), right ? -1 : 1);
+    const side = j % 2 === 0 ? -1 : 1;
+    assert.equal(Math.sign(card.pos[0]), side);
+    assert.ok(Math.abs(card.pos[0]) >= 0.16 && Math.abs(card.pos[0]) <= 0.25, "corridor hugs the center line");
+    assert.equal(card.pos[2], -5.6 - j * 3.1);
+    assert.equal(Math.sign(card.yaw), side === -1 ? 1 : -1);
   });
   assert.equal(out.finaleZ, corridor[corridor.length - 1].pos[2] - 10);
   // 相机路径起点在舞台前，终点停在终点主图前 6 个世界单位
   assert.equal(out.path[0][2], 9);
   assert.equal(out.path[out.path.length - 1][2], Number((out.finaleZ + 6).toFixed(2)));
   out.path.forEach((pt) => {
-    assert.ok(Math.abs(pt[0]) <= 0.4, "camera x wiggle must stay inside corridor");
-    assert.ok(Math.abs(pt[1]) <= 0.45, "camera y wiggle must stay inside corridor");
+    assert.ok(Math.abs(pt[0]) <= 0.06, "camera x sway must stay tiny in portrait");
+    assert.ok(Math.abs(pt[1]) <= 0.3, "camera y wiggle must stay inside corridor");
   });
+});
+
+test("wall3dLayout widens horizontal spread on landscape viewports without changing depth", () => {
+  const phone = lib.wall3dLayout(12);
+  const desktop = lib.wall3dLayout(12, { aspect: 1.6 });
+  assert.equal(phone.spread, 1);
+  assert.ok(desktop.spread > 4 && desktop.spread <= 4.6);
+  phone.cards.forEach((card, i) => {
+    const wide = desktop.cards[i];
+    assert.equal(wide.pos[1], card.pos[1]);
+    assert.equal(wide.pos[2], card.pos[2]);
+    assert.equal(wide.pos[0], Number((card.pos[0] * desktop.spread).toFixed(3)));
+  });
+  assert.equal(desktop.finaleZ, phone.finaleZ);
+  assert.deepEqual(desktop.path, phone.path);
+  assert.equal(lib.wall3dLayout(1, { aspect: 3 }).spread, 4.6);
+  assert.equal(lib.wall3dLayout(1, { aspect: 0.2 }).spread, 1);
 });
 
 test("wall3dLayout journey grows with corridor count and clamps scroll height", () => {
@@ -177,6 +198,21 @@ test("motion.js skips DOM wall triggers inside data-wall3d fallback", () => {
   const src = read("js/motion.js");
   assert.match(src, /wallGrid\.closest\("\[data-wall3d\]"\)/);
   assert.match(src, /card\.closest\("\[data-wall3d\]"\)/);
+});
+
+test("wall3d.js adapts layout to viewport aspect and glides near cards off screen", () => {
+  const src = read("js/wall3d.js");
+  assert.match(src, /function measureAspect\(\)/);
+  assert.match(src, /L\.wall3dLayout\(photos\.length, \{ aspect:/);
+  assert.match(src, /function syncLayout\(\)/);
+  assert.match(src, /syncLayout\(\);/);
+  assert.match(src, /function smootherstep\(/);
+  assert.match(src, /EXIT_NEAR_DEPTH = 2\.8/);
+  assert.match(src, /EXIT_FAR_DEPTH = 5\.8/);
+  assert.match(src, /smootherstep\(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth\)/);
+  assert.match(src, /nearOpacity = 1 - smootherstep\(EXIT_OPACITY_START, 1, exitK\)/);
+  assert.match(src, /c\.mesh\.position\.x = c\.base\.x \+ driftX/);
+  assert.match(src, /1 - smootherstep\(14\.2, 17\.4, dist\)/);
 });
 
 test("index.html loads vendored three.js and wall3d.js before app.js", () => {
