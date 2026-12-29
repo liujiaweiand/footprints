@@ -46,6 +46,7 @@
 - 回归：新增无 Image 桩 / 假 Image 测试覆盖双层交叉淡入、底层换图与背景旧层延迟移除，`node --test` 230 项全绿；headless Chrome 实测翻页、快翻、镜像上一张、开合飞行与关闭无报错、无空帧。
 - 移动端补充修正（用户反馈电脑正常、手机翻页仍闪烁）：
   - 手机上触摸滑动会进入 StPageFlip 的 `user_fold` 跟手折叠路径（桌面按钮 / 键盘不会），右滑还会与 `lbBindBookPrevDrag` 的 pointer 镜像上一张争抢（库在 portrait 下的 BACK fold 几何错误已禁用，但 fold 前向折叠仍可能与镜像翻页叠加），表现为折叠画面冻结后硬切、照片闪跳。
+  - 另：WeChat Android（XWeb）实测点按钮 / 滑动翻页均出现书页照片闪白 / 短暂消失，判断为 StPageFlip 正向翻页 cloneNode 临时副本的 `<img>` 在 XWeb 中需重新解码，且原 CDN 在大陆移动网络不稳定可能让手机落入简化观片器；现已将 page-flip 2.0.7 本地打包为 `js/page-flip.browser.js`（带版本参数），并让页对象保留隐藏的临时副本（`hideTemporaryCopy` 改为 display:none），当前页图片就绪后预建副本并 `decode()`，翻页时直接复用已解码副本，不再在翻页瞬间克隆/解码。
   - 现改为 `#lbBookWrap` 捕获阶段拦截 `touchstart/touchmove/touchend/touchcancel`（`stopPropagation` + `preventDefault`，仅 PointerEvent 可用时生效），触摸翻转全部由 pointer 手势触发：左滑 ≥36px `flipNext`、右滑 ≥36px 镜像 `flipPrev`、轻点放大；与桌面按钮 / 键盘走同一程序化卷页路径，`.lb-book-wrap` 加 `touch-action: none`。同时移除上一轮实验性的 `will-change: transform` / `backface-visibility: hidden`，降低移动端 WebKit 合成层裁剪闪烁风险。
 
 ## 6. 验收

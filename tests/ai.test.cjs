@@ -283,6 +283,7 @@ test("app.js wires polish handlers, resets on editor close and input", () => {
 
 test("all frontend scripts avoid innerHTML and write polish output as text", () => {
   fs.readdirSync(path.join(ROOT, "js")).forEach((file) => {
+    if (file === "page-flip.browser.js") return; /* 第三方 MIT 翻页库，原样本地引入 */
     assert.ok(!/innerHTML/.test(read("js/" + file)), "innerHTML in js/" + file);
   });
   const app = read("js/app.js");

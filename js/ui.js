@@ -835,6 +835,99 @@
     }
   }
 
+  /* ── 翻页临时副本预热 ──────────────────────────────────────────
+     StPageFlip HTML 模式正向翻页会 cloneNode 当前页作临时副本再逐帧写 clip-path；
+     微信内置浏览器（Android XWeb）里刚克隆的 <img> 往往要重新解码，翻页瞬间照片
+     区域会闪白/短暂消失。这里让页对象保留临时副本并隐藏（display:none），当前页
+     图片一就绪就预建副本并对其图片 decode()，翻页时直接复用已解码副本，不再在
+     翻页瞬间克隆/解码。 */
+  function lbBookPageObjects(book) {
+    var collection = book && book.pages;
+    if (collection && Array.isArray(collection.pages)) return collection.pages;
+    if (Array.isArray(collection)) return collection;
+    return null;
+  }
+
+  function lbInstallBookCopyCache(book) {
+    var pages = lbBookPageObjects(book);
+    if (!pages) return;
+    for (var i = 0; i < pages.length; i += 1) {
+      var page = pages[i];
+      if (!page || page.__lbCopyCache || typeof page.hideTemporaryCopy !== "function") continue;
+      page.__lbCopyCache = true;
+      page.hideTemporaryCopy = function () {
+        if (!this.temporaryCopy) return;
+        var el = this.copiedElement;
+        if (el && el.style && el.style.display !== "none") {
+          try { el.style.cssText = "display: none"; } catch (error) { /* 忽略 */ }
+        }
+      };
+    }
+  }
+
+  function lbDropBookCopy(page) {
+    if (!page) return;
+    var el = page.copiedElement;
+    if (el && el.parentNode && typeof el.parentNode.removeChild === "function") {
+      try { el.parentNode.removeChild(el); } catch (error) { /* 忽略 */ }
+    }
+    page.copiedElement = null;
+    page.temporaryCopy = null;
+    page.__lbCopySrc = "";
+  }
+
+  function lbWarmBookCopy(state, index) {
+    if (!state || !state.alive || lb.book !== state) return;
+    if (index !== lb.index) return;
+    var book = state.book;
+    if (!book) return;
+    if (typeof book.getState === "function") {
+      try {
+        if (book.getState() !== "read") return;
+      } catch (error) { /* 忽略 */ }
+    }
+    var pages = lbBookPageObjects(book);
+    var entry = state.entries[index];
+    if (!pages || !pages[index] || !entry || !entry.base) return;
+    var page = pages[index];
+    if (typeof page.newTemporaryCopy !== "function") return;
+    if (!page.element || !page.element.parentNode) return;
+    var base = entry.base;
+    var src = base.getAttribute("src") || "";
+    if (!src || base.getAttribute("data-shown") === null) return;
+    if (page.temporaryCopy && page.__lbCopySrc === src) return;
+    for (var i = 0; i < pages.length; i += 1) {
+      if (i !== index && pages[i] && pages[i].temporaryCopy) lbDropBookCopy(pages[i]);
+    }
+    if (page.temporaryCopy) lbDropBookCopy(page);
+    var copy;
+    try {
+      copy = page.newTemporaryCopy();
+    } catch (error) {
+      return;
+    }
+    page.__lbCopySrc = src;
+    var el = page.copiedElement || (copy && typeof copy.getElement === "function" ? copy.getElement() : null);
+    if (!el) return;
+    if (el.style && el.style.display !== "none") el.style.cssText = "display: none";
+    var imgs = typeof el.querySelectorAll === "function" ? el.querySelectorAll("img") : [];
+    for (var k = 0; k < imgs.length; k += 1) {
+      var im = imgs[k];
+      if (!im || !im.getAttribute || !im.getAttribute("src")) continue;
+      if (typeof im.decode === "function") {
+        try { im.decode().catch(function () {}); } catch (error) { /* 忽略 */ }
+      }
+    }
+  }
+
+  function lbDeferWarmBookCopy(state, index) {
+    if (typeof root.setTimeout !== "function") return;
+    root.setTimeout(function () {
+      if (!state || !state.alive || lb.book !== state) return;
+      lbWarmBookCopy(state, index);
+    }, 0);
+  }
+
   function lbDestroyBook() {
     var state = lb.book;
     lb.book = null;
@@ -925,6 +1018,7 @@
           entry.thumbShown = true;
           base.setAttribute("data-shown", "1");
           if (entry.mount) entry.mount.classList.remove("is-loading");
+          lbWarmBookCopy(state, index);
         }, function () { /* 缩略图失败时等原图兜底 */ });
       }).catch(function () { /* 静默 */ });
     }
@@ -945,6 +1039,7 @@
             entry.thumbShown = false;
             base.setAttribute("data-shown", "1");
             if (entry.mount) entry.mount.classList.remove("is-loading");
+            lbWarmBookCopy(state, index);
           }, function () {
             if (!entry.thumbShown && entry.mount) entry.mount.classList.remove("is-loading");
           });
@@ -968,6 +1063,7 @@
                 base.setAttribute("data-shown", "1");
                 if (entry.mount) entry.mount.classList.remove("is-loading");
                 lbClearBookLayer(overlay);
+                lbWarmBookCopy(state, index);
               }
               base.onload = function () {
                 if (base.getAttribute("src") !== entry.fullUrl) return;
@@ -1001,6 +1097,7 @@
           entry.thumbShown = false;
           base.setAttribute("data-shown", "1");
           if (entry.mount) entry.mount.classList.remove("is-loading");
+          lbWarmBookCopy(state, index);
           return;
         }
         var Preload = typeof root.Image === "function" ? root.Image : null;
@@ -1012,6 +1109,7 @@
           base.setAttribute("data-shown", "1");
           entry.fullShown = true;
           if (entry.mount) entry.mount.classList.remove("is-loading");
+          lbWarmBookCopy(state, index);
           return;
         }
         var pre = new Preload();
@@ -1051,6 +1149,8 @@
     lb.index = page;
     lbRenderMeta(page);
     lbWarmBookImages(state, page);
+    lbWarmBookCopy(state, page);
+    lbDeferWarmBookCopy(state, page);
   }
 
   /* 当前展示书页的照片元素：开合飞行与飞出起飞源都指向它 */
@@ -1172,6 +1272,7 @@
       return false;
     }
     lbSetupBookPrevMirror(state, book);
+    lbInstallBookCopyCache(book);
     /* 个别版本初始 show 不触发 flip 事件时兜底同步首屏元信息 */
     if (lb.book === state && state.lastFlipPage !== index) lbOnBookFlip(index);
     return true;

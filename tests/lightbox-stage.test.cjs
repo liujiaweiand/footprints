@@ -40,8 +40,9 @@ test("shell.css reduced-motion disables backdrop transitions", () => {
 test("StPageFlip book mode wires script, container and page styles", () => {
   const html = read("index.html");
   const css = read("css/shell.css");
-  assert.match(html, /page-flip@2\.0\.7\/dist\/js\/page-flip\.browser\.js/);
-  assert.ok(html.indexOf("page-flip.browser.js") < html.indexOf("js/app.js"));
+  assert.match(html, /<script src="js\/page-flip\.browser\.js\?v=[^"]+"><\/script>/);
+  assert.ok(fs.existsSync(path.join(ROOT, "js/page-flip.browser.js")), "vendored page-flip bundle must exist");
+  assert.ok(html.indexOf("js/page-flip.browser.js") < html.indexOf("js/app.js"));
   const bookAt = html.indexOf('id="lbBookWrap"');
   const captionAt = html.indexOf('class="lb-caption paper-card"');
   const frameClose = html.indexOf("</figure>");
@@ -227,7 +228,42 @@ function loadUI(opts) {
     }
     FakePageFlip.prototype.on = function (name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); };
     FakePageFlip.prototype.emit = function (name, data) { (this.listeners[name] || []).slice().forEach((fn) => fn({ data, object: this })); };
-    FakePageFlip.prototype.loadFromHTML = function (pages) { this.pages = pages; this.emit("flip", this.index); };
+    FakePageFlip.prototype.loadFromHTML = function (pages) {
+      this.pages = pages;
+      if (o.copyCache) {
+        pages.forEach((pageEl) => {
+          if (this.host) this.host.appendChild(pageEl);
+          pageEl.element = pageEl;
+          pageEl.copiedElement = null;
+          pageEl.temporaryCopy = null;
+          pageEl.newTemporaryCopy = function () {
+            if (this.temporaryCopy) return this.temporaryCopy;
+            const clone = uiNode("", "DIV", this.className);
+            const mount = uiNode("", "DIV", "lb-book-mount");
+            const base = this.children[0].children[0];
+            const cimg = uiNode("", "IMG", "lb-book-img");
+            Object.assign(cimg.attributes, base.attributes);
+            cimg.decode = function () {
+              calls.copyDecodes = (calls.copyDecodes || 0) + 1;
+              return Promise.resolve();
+            };
+            mount.appendChild(cimg);
+            clone.appendChild(mount);
+            clone.querySelectorAll = (sel) => (sel === "img" ? [cimg] : []);
+            this.copiedElement = clone;
+            if (this.parentNode) this.parentNode.appendChild(clone);
+            this.temporaryCopy = { getElement: () => clone };
+            return this.temporaryCopy;
+          };
+          pageEl.hideTemporaryCopy = function () {
+            if (!this.temporaryCopy) return;
+            if (this.copiedElement && this.copiedElement.style) this.copiedElement.style.cssText = "display: none";
+          };
+          pageEl.getTemporaryCopy = function () { return this.temporaryCopy; };
+        });
+      }
+      this.emit("flip", this.index);
+    };
     FakePageFlip.prototype.flipNext = function () {
       calls.flipNext += 1;
       if (this.index < this.pages.length - 1) { this.index += 1; this.emit("flip", this.index); }
@@ -448,6 +484,35 @@ test("book mode crossfades decoded full image over thumb without flashing a visi
 
   env.UI.closeOverlay("lightbox");
   assert.equal(env.calls.flyOutTarget, base, "flight target stays the stable base book image");
+});
+
+test("book mode keeps a hidden pre-decoded page copy for flicker-free flipping", async () => {
+  const env = loadUI({ useBook: true, copyCache: true });
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const book = env.calls.books[0];
+  const page0 = book.pages[0];
+  const page1 = book.pages[1];
+  assert.ok(page0.temporaryCopy, "current page copy is pre-created");
+  assert.equal(page0.copiedElement.parentNode, page0.parentNode);
+  assert.equal(page0.copiedElement.style.cssText, "display: none");
+  const cloneImg = page0.copiedElement.querySelectorAll("img")[0];
+  assert.equal(cloneImg.getAttribute("src"), "blob:full-m1");
+  assert.ok(env.calls.copyDecodes >= 1, "clone image is decoded before the flip");
+  assert.equal(page1.temporaryCopy, null, "only the current page keeps a warm copy");
+
+  /* 库每帧 clear 调 hideTemporaryCopy 时只隐藏副本元素，保留对象供翻页复用 */
+  page0.hideTemporaryCopy();
+  assert.ok(page0.temporaryCopy);
+  assert.equal(page0.copiedElement.style.cssText, "display: none");
+
+  /* 翻到下一页：为新当前页预建副本，旧页副本移除 */
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
+  assert.ok(page1.temporaryCopy, "new current page copy is pre-created");
+  assert.equal(page1.copiedElement.style.cssText, "display: none");
+  assert.equal(page1.copiedElement.querySelectorAll("img")[0].getAttribute("src"), "blob:full-m2");
+  assert.equal(page0.temporaryCopy, null);
+  assert.equal(page0.copiedElement, null);
 });
 
 test("book mode flips via keys and buttons, updates meta and destroys cleanly on close", async () => {
