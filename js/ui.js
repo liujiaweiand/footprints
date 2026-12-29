@@ -314,7 +314,7 @@
        快速切图时用递增令牌丢弃过期响应。
      - 预取相邻两张原图；#lbCount 为「(index+1) / 总数」。
      - ←/→ 循环切图（焦点在输入控件时不拦截）；在 #lbFrame / 书页上
-       pointerdown/pointerup 水平位移 > 40px 切图；#lbPrev/#lbNext 循环切图。
+       pointerdown/pointerup 水平位移 > 40px 切图。
      - 轻点照片（位移不超过 10px）或点 #lbZoomOpen 打开 #lbZoom 放大查看层；
        放大层内支持滚轮 / 双指缩放、拖动平移、双击切换，Esc 先退出放大。
      - 关闭（#lbClose / Esc）由 initOverlays 走 closeOverlay，
@@ -636,11 +636,6 @@
     }
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
-
-    var prevBtn = doc.getElementById("lbPrev");
-    var nextBtn = doc.getElementById("lbNext");
-    if (prevBtn) prevBtn.classList.toggle("hidden", n <= 1);
-    if (nextBtn) nextBtn.classList.toggle("hidden", n <= 1);
 
     lbSetBackdrop(item.mediaId);
     return { item: item, title: title, mediaId: item.mediaId ? String(item.mediaId) : "" };
@@ -1277,9 +1272,8 @@
 
   /* ── 安卓 Canvas 2D 软页引擎 ───────────────────────────────────
      每页在 base 图 data-shown 后按需合成离屏快照（云上童话奶油纸页 + 粉彩糖屑 + 旋转粉彩霓虹环 + 四角星轨
-     角标 + 星芒 + 全息镭射相纸 + 照片，DPR 上限 2）；框内细发丝星轨与边框外围的贴纸徽章、插画角贴由
-     .lb-book-deco/.lb-frame-deco 与 #lbBookWrap::after/.lb-frame-inner 独立 DOM 装饰层
-     固定覆盖，不进入快照。翻页时只用 rAF 在 .lb-flip-canvas 上画目标页裁剪曲线、卷页背面带与内外渐变
+     角标 + 星芒 + 全息镭射相纸 + 照片，DPR 上限 2）；边框外围的贴纸徽章、插画角贴与圆角星轨环
+     由 .lb-book-deco/.lb-frame-deco 独立 DOM 装饰层固定覆盖，不进入快照。翻页时只用 rAF 在 .lb-flip-canvas 上画目标页裁剪曲线、卷页背面带与内外渐变
      阴影，当前页 DOM 保持可见作静态底。动画完成才切换活动页并同步计数 / 说明卡 / 背景；
      空闲与关闭时停止 rAF 并释放快照 / 监听。 */
 
@@ -1615,7 +1609,7 @@
       ctx.fill();
       ctx.restore();
     }
-    /* 四角星轨霓虹角标 + 星芒（内层发丝环与边框外围徽章/插画贴纸由 DOM 装饰层覆盖） */
+    /* 四角星轨霓虹角标 + 星芒（边框外围徽章/插画贴纸由 DOM 装饰层覆盖） */
     lbCanvasDrawCornerBracket(ctx, 9, 9, 44, false, false, "#5FC8FF", "#9B8CF2", "#5FC8FF");
     lbCanvasDrawCornerBracket(ctx, W - 53, 9, 44, true, false, "#9B8CF2", "#FF7FB2", "#FF7FB2");
     lbCanvasDrawCornerBracket(ctx, 9, H - 53, 44, false, true, "#3FD1AD", "#5FC8FF", "#3FD1AD");
@@ -2285,8 +2279,8 @@
   }
 
   /* 书本模式触摸手势：屏蔽 StPageFlip 自带 touch 折叠（触屏跟手 fold 在移动端会与
-     镜像上一张 / pointer 手势争抢，造成照片闪跳），统一由 pointer 手势驱动与桌面
-     按钮相同的程序化翻页——左滑 ≥36px flipNext、右滑 ≥36px flipPrev（镜像正翻）、
+     镜像上一张 / pointer 手势争抢，造成照片闪跳），统一由 pointer 手势驱动程序化
+     翻页——左滑 ≥36px flipNext、右滑 ≥36px flipPrev（镜像正翻）、
      轻点打开放大查看层；桌面鼠标仍保留库内角标悬停，鼠标左拖不抢原生折页。 */
   function lbBindBookPrevDrag(wrap) {
     var doc = getDoc();
@@ -2924,20 +2918,6 @@
     if (lb.img) {
       lb.img.addEventListener("load", lbOnImageLoad);
       lb.img.addEventListener("error", lbOnImageError);
-    }
-    var prevBtn = doc.getElementById("lbPrev");
-    if (prevBtn) {
-      prevBtn.addEventListener("click", function (event) {
-        if (event) event.preventDefault();
-        lbStep(-1);
-      });
-    }
-    var nextBtn = doc.getElementById("lbNext");
-    if (nextBtn) {
-      nextBtn.addEventListener("click", function (event) {
-        if (event) event.preventDefault();
-        lbStep(1);
-      });
     }
     var frame = doc.getElementById("lbFrame");
     if (frame) lbBindSwipe(frame);

@@ -86,6 +86,9 @@ test("legacy hand-written page-turn helpers are removed from runtime code and ma
   assert.doesNotMatch(ui, /lightboxTurn|lightboxDrag|cancelLightboxTurn|lbPrepareImage|lbSignalReady|pendingReady|is-turn/);
   assert.doesNotMatch(html, /lbTurnVeil|lb-turn-veil|lbCaption/);
   assert.doesNotMatch(css, /lb-turn-veil|is-ready\.is-turn|#lbImg\.is-turn/);
+  assert.doesNotMatch(html, /id="lbPrev"|id="lbNext"|lb-nav|lb-prev|lb-next/);
+  assert.doesNotMatch(ui, /lbPrev|lbNext/);
+  assert.doesNotMatch(css, /\.lb-nav|\.lb-prev|\.lb-next/);
 });
 
 /* ── ui.js 观片器（假 DOM + 假 St.PageFlip） ─────────────────────── */
@@ -271,7 +274,7 @@ function loadUI(opts) {
     ["lbBackdropA", "IMG"], ["lbBackdropB", "IMG"], ["lbFrame", "FIGURE"], ["lbImg", "IMG"],
     ["lbBookWrap", "DIV"], ["lbSpinner", "DIV"], ["lbTitle", "H2"], ["lbMeta", "P"], ["lbBody", "P"],
     ["lbTags", "DIV"],
-    ["lbCount", "SPAN"], ["lbPrev", "BUTTON"], ["lbNext", "BUTTON"],
+    ["lbCount", "SPAN"],
     ["lbZoom", "DIV"], ["lbZoomStage", "DIV"], ["lbZoomCanvas", "DIV"], ["lbZoomImg", "IMG"],
     ["lbZoomSpinner", "DIV"], ["lbZoomClose", "BUTTON"], ["lbZoomOpen", "BUTTON"],
   ];
@@ -529,7 +532,7 @@ test("lightbox renders read-only record tags on its caption", async () => {
   assert.equal(n.lbTags.classList.contains("hidden"), true);
 });
 
-test("legacy fallback switches photos immediately via keys and buttons", async () => {
+test("legacy fallback switches photos immediately via keys", async () => {
   const env = loadUI({});
   env.UI.openLightbox(uiItems(), 0);
   await flushUi();
@@ -544,11 +547,6 @@ test("legacy fallback switches photos immediately via keys and buttons", async (
   env.doc.fire("keydown", { key: "ArrowLeft", preventDefault() {} });
   assert.equal(n.lbTitle.textContent, "标题一");
   assert.equal(n.lbCount.textContent, "1 / 3");
-
-  n.lbNext.fire("click", { preventDefault() {} });
-  assert.equal(n.lbTitle.textContent, "标题二");
-  n.lbPrev.fire("click", { preventDefault() {} });
-  assert.equal(n.lbTitle.textContent, "标题一");
 
   env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
@@ -719,7 +717,7 @@ test("book mode keeps a hidden pre-decoded page copy for flicker-free flipping",
   assert.equal(page0.copiedElement, null);
 });
 
-test("book mode flips via keys and buttons, updates meta and destroys cleanly on close", async () => {
+test("book mode flips via keys, updates meta and destroys cleanly on close", async () => {
   const env = loadUI({ useBook: true });
   env.UI.openLightbox(uiItems(), 0);
   await flushUi();
@@ -732,7 +730,7 @@ test("book mode flips via keys and buttons, updates meta and destroys cleanly on
   assert.equal(n.lbCount.textContent, "2 / 3");
   assert.equal(env.UI.currentLightboxMediaId(), "m2");
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   assert.equal(env.calls.flipNext, 2);
   assert.equal(n.lbTitle.textContent, "标题三");
   assert.equal(n.lbCount.textContent, "3 / 3");
@@ -740,7 +738,7 @@ test("book mode flips via keys and buttons, updates meta and destroys cleanly on
   const lastImg = book.pages[2].children[0].children[0];
   assert.equal(lastImg.getAttribute("src"), "blob:full-m3");
 
-  n.lbPrev.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowLeft", preventDefault() {} });
   assert.equal(env.calls.flipPrev, 1);
   assert.equal(n.lbTitle.textContent, "标题二");
   assert.equal(n.lbCount.textContent, "2 / 3");
@@ -805,7 +803,7 @@ test("Android canvas book warms only nearby photos and snapshots pages lazily", 
 
   /* 连续翻过三页：旧页快照释放，只保留当前页及相邻页（最多 3 张） */
   for (let i = 0; i < 3; i += 1) {
-    env.nodes.lbNext.fire("click", { preventDefault() {} });
+    env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
     stepRaf(env, 0);
     stepRaf(env, 800);
   }
@@ -822,7 +820,7 @@ test("Android canvas flip draws curved rAF frames and syncs meta after completio
   const parts = canvasBookParts(env);
   const { pages, canvas, ctx } = parts;
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   assert.equal(canvas.classList.contains("is-on"), true);
   assert.equal(pages[0].classList.contains("is-active"), true);
   assert.equal(pages[1].classList.contains("is-active"), false);
@@ -831,7 +829,7 @@ test("Android canvas flip draws curved rAF frames and syncs meta after completio
   assert.equal(env.calls.rafQueue.size, 1);
   assert.equal(snapshotCanvases(env).length, 2, "flip start builds the target snapshot once");
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   assert.equal(env.calls.rafQueue.size, 1, "flip is ignored while animating");
 
   stepRaf(env, 0);
@@ -873,18 +871,18 @@ test("Android canvas flip mirrors previous direction and respects first/last bou
   const { pages, canvas } = parts;
 
   /* 首张上一张：忽略，不启动动画 */
-  n.lbPrev.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowLeft", preventDefault() {} });
   assert.equal(canvas.classList.contains("is-on"), false);
   assert.equal(env.calls.rafQueue.size, 0);
   assert.equal(n.lbCount.textContent, "1 / 3");
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   stepRaf(env, 0);
   stepRaf(env, 800);
   assert.equal(n.lbCount.textContent, "2 / 3");
 
   /* 上一张：目标页从左侧展开，折线从左往右扫，照片内容保持正向 */
-  n.lbPrev.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowLeft", preventDefault() {} });
   assert.equal(canvas.classList.contains("is-on"), true);
   assert.equal(n.lbCount.textContent, "2 / 3");
   stepRaf(env, 0);
@@ -906,15 +904,15 @@ test("Android canvas flip mirrors previous direction and respects first/last bou
   assert.equal(pages[1].classList.contains("is-active"), false);
 
   /* 末张下一张：忽略 */
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   stepRaf(env, 0);
   stepRaf(env, 800);
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   stepRaf(env, 0);
   stepRaf(env, 800);
   assert.equal(n.lbCount.textContent, "3 / 3");
   assert.equal(pages[2].classList.contains("is-active"), true);
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   assert.equal(canvas.classList.contains("is-on"), false);
   assert.equal(env.calls.rafQueue.size, 0);
   assert.equal(n.lbCount.textContent, "3 / 3");
@@ -928,7 +926,7 @@ test("Android canvas book flips with placeholders before photos ready and refres
   const parts = canvasBookParts(env);
   assert.equal(snapshotCanvases(env).length, 0, "no snapshot is built before any photo is shown");
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   const snaps = snapshotCanvases(env);
   assert.equal(snaps.length, 2, "placeholder snapshots are built on demand for the flip");
   const snapCtx = snaps[0]._ctx;
@@ -965,7 +963,7 @@ test("Android canvas book adapts canvas size to DPR and resize during a flip", a
   assert.equal(canvas.width, 600);
   assert.equal(canvas.height, 750);
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   stepRaf(env, 0);
   stepRaf(env, 400);
   pages[0].getBoundingClientRect = () => ({ width: 280, height: 350, left: 0, top: 0 });
@@ -994,7 +992,7 @@ test("Android canvas book cancels rAF on mid-flip close and keeps zoom/flight/de
   assert.equal(env.calls.flyIn, 1);
   assert.equal(env.calls.flyInTarget, imgs[0]);
 
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   stepRaf(env, 0);
   assert.equal(env.calls.rafQueue.size, 1);
   const staleRaf = Array.from(env.calls.rafQueue.values())[0];
@@ -1015,7 +1013,7 @@ test("Android canvas book cancels rAF on mid-flip close and keeps zoom/flight/de
   await flushUi();
   parts = canvasBookParts(env);
   imgs = parts.pages.map((page) => page.children[0].children[0]);
-  n.lbNext.fire("click", { preventDefault() {} });
+  env.doc.fire("keydown", { key: "ArrowRight", preventDefault() {} });
   stepRaf(env, 0);
   stepRaf(env, 800);
   assert.equal(n.lbCount.textContent, "2 / 3");

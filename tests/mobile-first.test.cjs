@@ -57,7 +57,7 @@ test("local asset cache versions stay in sync after bumping", () => {
   const versions = Array.from(html.matchAll(/\?v=([0-9a-z]+)/g)).map((m) => m[1]);
   assert.ok(versions.length >= 15);
   assert.equal(new Set(versions).size, 1);
-  assert.equal(versions[0], "20261229w");
+  assert.equal(versions[0], "20261229z");
 });
 
 test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", () => {
@@ -125,7 +125,7 @@ test("safe-area insets cover login, topbar, views, fixed controls and mobile lig
   assert.match(shell, /\.view\s*\{[^}]*padding-top:\s*calc\(76px \+ env\(safe-area-inset-top/);
   assert.match(shell, /#uploadFab\s*\{[^}]*right:\s*calc\(18px \+ env\(safe-area-inset-right/);
   assert.match(shell, /\.lb-stage\s*\{[^}]*env\(safe-area-inset-left/);
-  assert.match(shell, /\.lb-prev\s*\{\s*left:\s*max\(8px, env\(safe-area-inset-left/);
+  assert.match(shell, /\.lb-delete\s*\{[^}]*left:\s*max\(12px, env\(safe-area-inset-left/);
 });
 
 test("mobile lightbox uses small viewport units instead of vh", () => {

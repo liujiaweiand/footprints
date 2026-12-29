@@ -1496,7 +1496,7 @@ body.overlay-open {
   pointer-events: none;
 }
 
-/* 圆形翻页 / 关闭按钮：44px */
+/* 圆形关闭 / 删除 / 放大按钮：44px */
 .lb-round {
   position: absolute;
   z-index: 3;
@@ -1570,19 +1570,6 @@ body.overlay-open {
   .lb-delete:hover svg {
     stroke: #C2478C;
   }
-}
-
-.lb-nav {
-  top: 50%;
-  margin-top: -22px;
-}
-
-.lb-prev { left: 18px; }
-.lb-next { right: 18px; }
-
-.lb-nav svg {
-  width: 22px;
-  height: 22px;
 }
 
 /* 「放大查看」圆形按钮：紧邻关闭按钮左侧 */
@@ -1681,24 +1668,6 @@ body.overlay-open {
   mask-composite: exclude;
 }
 
-/* 框内细星轨发丝环：inset 11px + 圆角 11px 与外框 22px 圆角同心贴合（书本模式挂 #lbBookWrap::after，回退相框挂 .lb-frame-inner） */
-.lb-frame-inner,
-#lbBookWrap::after {
-  content: "";
-  position: absolute;
-  inset: 11px;
-  z-index: 4;
-  border-radius: 11px;
-  padding: 1.5px;
-  pointer-events: none;
-  background: conic-gradient(from var(--lb-holo-angle, 0deg), rgba(111, 198, 255, .85), rgba(169, 155, 255, .85), rgba(255, 139, 190, .85), rgba(255, 208, 92, .85), rgba(127, 230, 198, .85), rgba(111, 198, 255, .85));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: lb-holo-spin 6.5s linear infinite reverse;
-}
-
 /* 上一张：整本书水平镜像后执行 forward 卷页（屏幕上变成从左往右），
    页内装裱层再镜像回来，保证照片内容正向 */
 .lb-book-wrap.is-prev-mirror .lb-book {
@@ -1778,7 +1747,7 @@ body.overlay-open {
   animation: lb-holo-spin 4.2s linear infinite;
 }
 
-/* 框内：全息扫光 + 四角星轨霓虹角标 + 星芒（内层发丝环由 .lb-frame-inner / #lbBookWrap::after 覆盖） */
+/* 框内：全息扫光 + 四角星轨霓虹角标 + 星芒 */
 .lb-book-page::after,
 #lbFrame::after {
   content: "";
@@ -2233,14 +2202,6 @@ body.overlay-open {
     inset: calc(68px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right, 0px)) calc(56px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left, 0px));
   }
 
-  .lb-nav {
-    top: 36%;
-    margin-top: 0;
-  }
-
-  .lb-prev { left: max(8px, env(safe-area-inset-left, 0px)); }
-  .lb-next { right: max(8px, env(safe-area-inset-right, 0px)); }
-
   .lb-star.s5,
   .lb-star.s8 {
     display: none;
@@ -2256,10 +2217,8 @@ body.overlay-open {
   #lbSpinner::before,
   #lbFrame::before,
   #lbFrame::after,
-  .lb-frame-inner,
   .lb-book-page::before,
   .lb-book-page::after,
-  #lbBookWrap::after,
   .lb-zoom-spinner::before {
     animation: none !important;
   }
