@@ -272,20 +272,17 @@ test("renderGallery collection mode renders back bar, hides single-month chips a
   assert.equal(byClass(multi, "gallery-collection-title")[0].textContent, "全部照片");
 });
 
-test("app.js and index.html wire photo collections, tag inputs and the lightbox tag editor", () => {
+test("app.js and index.html wire photo collections and upload-time tag inputs", () => {
   const app = read("js/app.js");
   const html = read("index.html");
   const css = read("css/views.css");
   assert.match(html, /id="quickTags"/);
   assert.match(html, /id="entryTags"/);
   assert.match(html, /id="lbTags"/);
-  assert.match(html, /id="lbTagEdit"/);
-  assert.match(html, /id="tagEditorForm"/);
-  assert.match(html, /id="tagEditorInput"/);
+  assert.doesNotMatch(html, /id="lbTagEdit"|id="tagEditorForm"|id="tagEditorInput"/);
   assert.match(app, /action === "gallery-collection"/);
   assert.match(app, /action === "gallery-back"/);
-  assert.match(app, /action === "edit-tags"/);
-  assert.match(app, /api\.updateRecordTags/);
+  assert.doesNotMatch(app, /action === "edit-tags"|api\.updateRecordTags/);
   assert.match(app, /L\.photoTagGroups\(/);
   assert.match(app, /L\.filterUntaggedPhotos\(/);
   assert.match(app, /mode: "collections"/);

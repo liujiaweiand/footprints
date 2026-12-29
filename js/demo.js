@@ -404,17 +404,6 @@
         records.unshift(created);
         return [created];
       },
-      updateRecordTags: async function (token, recordId, tags) {
-        var clean = Array.isArray(tags) ? tags.slice() : [];
-        var found = false;
-        records = records.map(function (r) {
-          if (!r || r.id !== recordId) return r;
-          found = true;
-          return Object.assign({}, r, { tags: clean.slice() });
-        });
-        if (!found) return { ok: false, reason: "not_found" };
-        return { ok: true };
-      },
       uploadMedia: async function (token, media) {
         var data = media || {};
         uploads.set(data.id, { mime: data.mime, data: data.base64 });

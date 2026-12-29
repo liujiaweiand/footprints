@@ -1883,74 +1883,6 @@
     }
   }
 
-  /* ── 编辑标签：观片器说明卡进入，保存后同步相册筛选 ─────────── */
-  var pendingTagRecordId = "";
-
-  function findRecordById(id) {
-    for (var i = 0; i < state.records.length; i += 1) {
-      var record = state.records[i];
-      if (record && record.id != null && String(record.id) === String(id)) return record;
-    }
-    return null;
-  }
-
-  function openTagEditor() {
-    if (!state.session) return;
-    var recordId = UI.currentLightboxRecordId ? UI.currentLightboxRecordId() : "";
-    if (!recordId) return;
-    var record = findRecordById(recordId);
-    if (!record) {
-      UI.toast("记录不存在或已被删除。", "error");
-      return;
-    }
-    pendingTagRecordId = recordId;
-    var input = $("tagEditorInput");
-    if (input) input.value = L.recordTags(record).join(", ");
-    var saveBtn = $("tagEditorSave");
-    if (saveBtn) saveBtn.disabled = false;
-    notice($("tagEditorNotice"), "");
-    UI.openOverlay("tagEditorBackdrop");
-  }
-
-  async function submitTagEditor(event) {
-    if (event) event.preventDefault();
-    var recordId = pendingTagRecordId;
-    if (!recordId || !state.session) return;
-    var input = $("tagEditorInput");
-    var tags = L.parseTags(input ? input.value : "");
-    var saveBtn = $("tagEditorSave");
-    if (saveBtn) saveBtn.disabled = true;
-    notice($("tagEditorNotice"), "正在保存…", "ok");
-    try {
-      var result = await api.updateRecordTags(state.session.token, recordId, tags);
-      if (!result || result.ok === false) {
-        notice($("tagEditorNotice"), (result && result.reason === "not_found") ? "记录不存在或已被删除。" : "保存失败，请稍后重试。", "error");
-        if (saveBtn) saveBtn.disabled = false;
-        return;
-      }
-      var record = findRecordById(recordId);
-      if (record) record.tags = tags.slice();
-      pendingTagRecordId = "";
-      notice($("tagEditorNotice"), "");
-      UI.closeOverlay("tagEditorBackdrop");
-      UI.toast("标签已更新");
-      if (typeof UI.refreshLightboxMeta === "function") UI.refreshLightboxMeta();
-      if (state.view === "gallery") renderGalleryView();
-    } catch (error) {
-      if (handleUnauthorized(error)) {
-        pendingTagRecordId = "";
-        UI.closeOverlay("tagEditorBackdrop");
-        return;
-      }
-      var raw = error && error.message ? String(error.message) : "";
-      var message = /app_update_record_tags|PGRST202|Could not find the function|does not exist/i.test(raw)
-        ? "云端还没启用标签编辑，请先执行 sql/2026-12-29-update-record-tags.sql。"
-        : api.friendlyError(error, "保存失败，请稍后重试。");
-      notice($("tagEditorNotice"), message, "error");
-      if (saveBtn) saveBtn.disabled = false;
-    }
-  }
-
   /* ── 删除照片：观片器内发起，确认后调用 RPC 并刷新 ───────────── */
   var pendingDeleteMediaId = "";
 
@@ -2042,9 +1974,6 @@
     var editorForm = $("editorForm");
     if (editorForm) editorForm.addEventListener("submit", submitEditor);
 
-    var tagEditorForm = $("tagEditorForm");
-    if (tagEditorForm) tagEditorForm.addEventListener("submit", submitTagEditor);
-
     var entryFilesInput = $("entryFiles");
     if (entryFilesInput) entryFilesInput.addEventListener("change", syncEntryFilesLabel);
 
@@ -2058,7 +1987,6 @@
     UI.onOverlayClose("editorBackdrop", function () { resetPolish(); closeControlPopups(); });
     UI.onOverlayClose("quickUpload", function () { closeControlPopups(); });
     UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
-    UI.onOverlayClose("tagEditorBackdrop", function () { pendingTagRecordId = ""; });
     UI.onOverlayClose("lightbox", function () { cleanupWallFlightTrigger(); });
 
     /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut） */
@@ -2140,11 +2068,6 @@
         if (action === "gallery-back") {
           event.preventDefault();
           closeGalleryCollection();
-          return;
-        }
-        if (action === "edit-tags") {
-          event.preventDefault();
-          openTagEditor();
           return;
         }
         if (action === "gallery-more") {

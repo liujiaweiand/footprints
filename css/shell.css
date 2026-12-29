@@ -1357,22 +1357,6 @@ body.overlay-open {
   color: var(--ink-soft);
 }
 
-/* ── 编辑标签浮层（层级高于观片器 #lightbox 的 52） ────────────── */
-#tagEditorBackdrop {
-  z-index: 54;
-}
-
-#tagEditorBackdrop .overlay-card {
-  max-width: 420px;
-}
-
-.tag-editor-hint {
-  margin: 8px 0 0;
-  color: var(--ink-soft);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
 /* ═══════════════════════════════════════════════════════════════
    观片器 Lightbox：模糊奶白/梅紫底 / 漂浮星点 / 奶白卡纸相框 / 说明卡
    显隐仍由 [data-overlay] + .open 控制；#lightbox 仅覆写外观与布局
@@ -1961,43 +1945,6 @@ body.overlay-open {
   text-overflow: ellipsis;
 }
 
-.lb-tag-edit {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1.5px dashed rgba(143, 126, 232, .55);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .72);
-  color: var(--plum);
-  font-family: var(--font-round);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: .02em;
-  cursor: pointer;
-  transition:
-    transform .22s var(--ease-spring),
-    border-color .2s ease,
-    background-color .2s ease,
-    color .2s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-@media (hover: hover) {
-  .lb-tag-edit:hover {
-    transform: translateY(-1px);
-    border-color: var(--lavender-deep);
-    background: #fff;
-    color: var(--lavender-deep);
-  }
-}
-
-.lb-tag-edit:active {
-  transform: translateY(1px) scale(.98);
-}
-
 /* ── 放大查看层（#lbZoom）：盖在舞台上方；点空白不关闭，Esc / 右上角按钮返回
    滚轮 / 双指缩放围绕指针焦点，放大后单指拖动平移，双击 / 双点切换 ── */
 .lb-zoom {
@@ -2231,8 +2178,7 @@ body.overlay-open {
 
   #lbImg,
   .lb-zoom-img,
-  .lb-round,
-  .lb-tag-edit {
+  .lb-round {
     transition: none !important;
   }
 
@@ -2257,9 +2203,7 @@ body.overlay-open {
   .file-pick:hover,
   .file-pick:active,
   .lb-round:hover,
-  .lb-round:active,
-  .lb-tag-edit:hover,
-  .lb-tag-edit:active {
+  .lb-round:active {
     transform: none;
   }
 

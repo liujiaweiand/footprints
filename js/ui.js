@@ -634,9 +634,6 @@
       }
       tagsEl.classList.toggle("hidden", shownTags === 0);
     }
-    var tagEditBtn = doc.getElementById("lbTagEdit");
-    if (tagEditBtn) tagEditBtn.classList.toggle("hidden", !record.id);
-
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
 
@@ -2849,18 +2846,6 @@
     return item && item.mediaId ? item.mediaId : "";
   }
 
-  function currentLightboxRecordId() {
-    if (!lb.isOpen || !lb.items || !lb.items.length) return "";
-    var item = lb.items[lb.index];
-    var record = item && item.record;
-    return record && record.id != null ? String(record.id) : "";
-  }
-
-  function refreshLightboxMeta() {
-    if (!lb.isOpen || !lb.items || !lb.items.length) return;
-    lbRenderMeta(lb.index);
-  }
-
   function openLightbox(items, startIndex, opener) {
     var doc = getDoc();
     if (!doc) return;
@@ -2895,6 +2880,4 @@
   root.FootprintsUI.initLightbox = initLightbox;
   root.FootprintsUI.openLightbox = openLightbox;
   root.FootprintsUI.currentLightboxMediaId = currentLightboxMediaId;
-  root.FootprintsUI.currentLightboxRecordId = currentLightboxRecordId;
-  root.FootprintsUI.refreshLightboxMeta = refreshLightboxMeta;
 })(typeof window !== "undefined" ? window : globalThis);

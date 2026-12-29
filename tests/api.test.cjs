@@ -150,7 +150,6 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
     tags: ["户外", "春天"],
     mediaPaths: ["id-1", "id-2"],
   });
-  assert.deepEqual(await api.updateRecordTags("tok", "rec-1", ["户外", "日常"]), { received: "app_update_record_tags" });
   assert.deepEqual(await api.uploadMedia("tok", { id: "id-1", mime: "image/jpeg", base64: "QUJD" }), { received: "app_upload_media" });
   assert.deepEqual(await api.getMedia("tok", "id-1"), { received: "app_get_media" });
   assert.deepEqual(await api.deleteMedia("tok", "id-1"), { received: "app_delete_media" });
@@ -177,10 +176,6 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
         p_tags: ["户外", "春天"],
         p_media_paths: ["id-1", "id-2"],
       },
-    },
-    {
-      name: "app_update_record_tags",
-      params: { p_token: "tok", p_id: "rec-1", p_tags: ["户外", "日常"] },
     },
     { name: "app_upload_media", params: { p_token: "tok", p_id: "id-1", p_mime: "image/jpeg", p_data: "QUJD" } },
     { name: "app_get_media", params: { p_token: "tok", p_id: "id-1" } },
@@ -310,9 +305,6 @@ test("demo transport stores uploads, creates records and saves profile in memory
   assert.equal(created[0].happened_on, "2026-12-22");
   assert.deepEqual(created[0].tags, ["日常"]);
   assert.deepEqual(created[0].media_paths, ["new-media"]);
-  assert.deepEqual(await demo.updateRecordTags("demo", "demo-r1", ["日常", "户外"]), { ok: true });
-  assert.deepEqual((await demo.listRecords("demo")).find((r) => r.id === "demo-r1").tags, ["日常", "户外"]);
-  assert.deepEqual(await demo.updateRecordTags("demo", "missing-id", ["日常"]), { ok: false, reason: "not_found" });
   const second = await demo.createRecord("demo", {
     kind: "diary",
     title: "第二篇",
@@ -372,8 +364,6 @@ test("api demo mode delegates mutations to the demo transport", async () => {
   });
   assert.equal(created[0].id, "demo-r1");
   assert.deepEqual(created[0].tags, ["日常"]);
-  assert.deepEqual(await api.updateRecordTags("demo", "demo-r1", ["户外"]), { ok: true });
-  assert.deepEqual((await api.listRecords("demo")).find((r) => r.id === "demo-r1").tags, ["户外"]);
 });
 
 test("demo getMedia renders seeded media through canvas when document exists", async () => {

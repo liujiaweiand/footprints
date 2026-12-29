@@ -167,16 +167,6 @@
       });
     }
 
-    async function updateRecordTags(token, recordId, tags) {
-      var list = Array.isArray(tags) ? tags.slice() : [];
-      if (isDemo) return transport.updateRecordTags(token, recordId, list);
-      return callRpc("app_update_record_tags", {
-        p_token: token,
-        p_id: recordId,
-        p_tags: list
-      });
-    }
-
     async function uploadMedia(token, media) {
       var data = media || {};
       if (isDemo) {
@@ -251,7 +241,6 @@
       getProfile: getProfile,
       saveProfile: saveProfile,
       createRecord: createRecord,
-      updateRecordTags: updateRecordTags,
       uploadMedia: uploadMedia,
       getMedia: getMedia,
       deleteMedia: deleteMedia,
