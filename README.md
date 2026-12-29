@@ -130,6 +130,19 @@ npx serve -l 4173 .
 
 使用「发布为应用」能力发布 `C:/footprints`，并复用创建云服务时的同一 `applicationId`（`wbapp_rr8Df6wKsYTLgnNRtDDSwK`），以保持云端 Origin 匹配。
 
+### 已认领的正式地址（2026-12-29 确认，不要随意变更）
+
+| 项目 | 值 |
+| --- | --- |
+| 保留域名 | `baby-footprints-90536.app.workbuddy.host` |
+| 家人使用分享链接 | `https://baby-footprints-90536.app.workbuddy.host/?sharecode=RESZXUGNK7` |
+| 应用 ID | `wbapp_rr8Df6wKsYTLgnNRtDDSwK` |
+| 跳转入口 | `footprints.imliujw.top`（`CNAME`，仅跳转到上面的分享链接） |
+
+- **地址稳定性约定**：以后每次更新都覆盖同一应用，沿用上面的保留域名与分享链接；不重建应用、不换域名、不在 `main` 分支发布，避免家人保存的链接失效或云端 Origin 校验失败。
+- 若某次发布返回 `reserved-domain-not-claimed`（提示换用 `ap-shanghai.agentos-run.net` 临时地址）或 `applicationSyncWarning`，先用原参数重新发布一次，通常即可重新认领保留域名并恢复发布态，**不要**据此改用新地址或重建应用；仅当重试仍失败时再另行评估。
+- 2026-12-29 首次发布曾短暂返回临时地址 `https://3000-walhnola23tecqdoanmq3ikgmpcsrtdnsnh77wlp.ap-shanghai.agentos-run.net/`；同日重试后已恢复并认领保留域名，该临时地址不作为对外地址。
+
 > 注意：云端数据面会校验 `publishableKey` 与 Origin。若把站点另挂到 `footprints.imliujw.top` 而未在应用侧登记该域名，请求会被拒绝。因此域名只做跳转入口，站点本体运行在 WorkBuddy 分配域名上。
 
 > 手机浏览器可能缓存旧版 CSS / JS（导致按钮样式或图标错位）。每次发布前请递增 `index.html` 中本地 `css/*.css`、`js/*.js` 与 `cloud-config.js` 的 `?v=...` 版本号，强制客户端拉取新资源。
