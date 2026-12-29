@@ -1276,10 +1276,12 @@
   }
 
   /* ── 安卓 Canvas 2D 软页引擎 ───────────────────────────────────
-     每页在 base 图 data-shown 后按需合成离屏快照（纸页 + 金框 + 星徽 + 相纸 + 照片，
-     DPR 上限 2）；翻页时只用 rAF 在 .lb-flip-canvas 上画目标页裁剪曲线、卷页背面带
-     与内外渐变阴影，当前页 DOM 保持可见作静态底。动画完成才切换活动页并同步计数 /
-     说明卡 / 背景；空闲与关闭时停止 rAF 并释放快照 / 监听。 */
+     每页在 base 图 data-shown 后按需合成离屏快照（云上童话奶油纸页 + 粉彩糖屑 + 旋转粉彩霓虹环 + 四角星轨
+     角标 + 星芒 + 全息镭射相纸 + 照片，DPR 上限 2）；框内细发丝星轨与边框外围的贴纸徽章、插画角贴由
+     .lb-book-deco/.lb-frame-deco 与 #lbBookWrap::after/.lb-frame-inner 独立 DOM 装饰层
+     固定覆盖，不进入快照。翻页时只用 rAF 在 .lb-flip-canvas 上画目标页裁剪曲线、卷页背面带与内外渐变
+     阴影，当前页 DOM 保持可见作静态底。动画完成才切换活动页并同步计数 / 说明卡 / 背景；
+     空闲与关闭时停止 rAF 并释放快照 / 监听。 */
 
   function lbCanvasDropSnapshot(entry) {
     if (!entry || !entry.snapshot) return;
@@ -1351,9 +1353,9 @@
       } catch (error) { /* 忽略 */ }
     }
     if (typeof root.matchMedia === "function") {
-      try { return root.matchMedia("(max-width: 860px)").matches ? 9 : 11; } catch (error) { /* 忽略 */ }
+      try { return root.matchMedia("(max-width: 860px)").matches ? 11 : 13; } catch (error) { /* 忽略 */ }
     }
-    return state && state.width && state.width <= 400 ? 9 : 11;
+    return state && state.width && state.width <= 400 ? 11 : 13;
   }
 
   function lbCanvasSyncSize(state) {
@@ -1427,107 +1429,229 @@
     ctx.closePath();
   }
 
-  function lbCanvasDrawMedallion(ctx, cx, cy, size) {
-    var s = size / 24;
-    var ox = cx - size / 2;
-    var oy = cy - size / 2;
+  function lbCanvasDrawStarfieldDot(ctx, cx, cy, r, color, alpha) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function lbCanvasDrawSparkleStar(ctx, cx, cy, r, color, alpha) {
+    var inner = r * 0.34;
     ctx.save();
+    if (alpha != null) ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(cx, cy, size * 11 / 24, 0, Math.PI * 2);
-    ctx.fillStyle = "#FFF9EF";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(ox + 12 * s, oy + 3.4 * s);
-    ctx.bezierCurveTo(ox + 12.56 * s, oy + 7.65 * s, ox + 15.76 * s, oy + 10.85 * s, ox + 20 * s, oy + 11.4 * s);
-    ctx.bezierCurveTo(ox + 15.76 * s, oy + 11.95 * s, ox + 12.56 * s, oy + 15.15 * s, ox + 12 * s, oy + 19.4 * s);
-    ctx.bezierCurveTo(ox + 11.44 * s, oy + 15.15 * s, ox + 8.24 * s, oy + 11.95 * s, ox + 4 * s, oy + 11.4 * s);
-    ctx.bezierCurveTo(ox + 8.24 * s, oy + 10.85 * s, ox + 11.44 * s, oy + 7.65 * s, ox + 12 * s, oy + 3.4 * s);
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + inner, cy - inner);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx + inner, cy + inner);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - inner, cy + inner);
+    ctx.lineTo(cx - r, cy);
+    ctx.lineTo(cx - inner, cy - inner);
     ctx.closePath();
-    ctx.fillStyle = "#E6A02E";
     ctx.fill();
+    ctx.restore();
+  }
+
+  /* 与 --lb-paper-bg 的 88px 粉彩糖屑点阵同构，保证安卓快照与 DOM 童话纸底一致 */
+  function lbCanvasDrawConfetti(ctx, W, H) {
+    var dots = [
+      [12, 14, 2.6, "#FFB3CF"], [52, 10, 1.8, "#FFD97A"],
+      [32, 42, 2, "#9FE8CC"], [68, 46, 2.8, "#9AD8FF"],
+      [44, 74, 2.4, "#FFD97A"], [76, 78, 1.8, "#FFB3CF"]
+    ];
+    ctx.save();
+    for (var ty = 0; ty < H + 88; ty += 88) {
+      for (var tx = 0; tx < W + 88; tx += 88) {
+        for (var i = 0; i < dots.length; i += 1) {
+          lbCanvasDrawStarfieldDot(ctx, tx + dots[i][0], ty + dots[i][1], dots[i][2], dots[i][3], 0.5);
+        }
+        lbCanvasDrawSparkleStar(ctx, tx + 74, ty + 14.2, 5.2, "#FFE08F", 0.5);
+        lbCanvasDrawSparkleStar(ctx, tx + 14, ty + 59, 4, "#C3B9FF", 0.5);
+      }
+    }
+    ctx.restore();
+  }
+
+  /* 四角赛博霓虹角标（对齐 --lb-corner-*：44px 角标、渐变描边 + 内沿白线 + 端点圆珠） */
+  function lbCanvasDrawCornerBracket(ctx, ox, oy, size, flipX, flipY, c1, c2, dotColor) {
+    var s = size / 56;
+    function px(x) { return ox + (flipX ? (56 - x) : x) * s; }
+    function py(y) { return oy + (flipY ? (56 - y) : y) * s; }
+    var g = ctx.createLinearGradient(px(0), py(0), px(56), py(56));
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(px(4), py(36));
+    ctx.lineTo(px(4), py(16.5));
+    ctx.quadraticCurveTo(px(4), py(4), px(16.5), py(4));
+    ctx.lineTo(px(36), py(4));
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 4 * s;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px(13), py(34));
+    ctx.lineTo(px(13), py(16.5));
+    ctx.quadraticCurveTo(px(13), py(13), px(16.5), py(13));
+    ctx.lineTo(px(34), py(13));
+    ctx.strokeStyle = "rgba(255,255,255,.7)";
+    ctx.lineWidth = 1.3 * s;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px(43), py(4.5), 2.2 * s, 0, Math.PI * 2);
+    ctx.fillStyle = dotColor;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* 旋转霓虹环的静态快照版本：粉彩彩虹渐变描边 + 糖果柔光 */
+  function lbCanvasDrawNeonRing(ctx, W, H, radius) {
+    var g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "#6FC6FF");
+    g.addColorStop(0.22, "#A99BFF");
+    g.addColorStop(0.45, "#FF8BBE");
+    g.addColorStop(0.62, "#FFD05C");
+    g.addColorStop(0.82, "#7FE6C6");
+    g.addColorStop(1, "#6FC6FF");
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3;
+    ctx.save();
+    ctx.shadowColor = "rgba(154,216,255,.78)";
+    ctx.shadowBlur = 12;
+    lbCanvasRoundRect(ctx, 1.5, 1.5, W - 3, H - 3, Math.max(0, radius - 1.5));
+    ctx.strokeStyle = g;
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = "rgba(255,157,190,.68)";
+    ctx.shadowBlur = 10;
+    lbCanvasRoundRect(ctx, 1.5, 1.5, W - 3, H - 3, Math.max(0, radius - 1.5));
+    ctx.strokeStyle = g;
+    ctx.stroke();
+    ctx.restore();
+    lbCanvasRoundRect(ctx, 1.5, 1.5, W - 3, H - 3, Math.max(0, radius - 1.5));
+    ctx.strokeStyle = g;
+    ctx.stroke();
     ctx.restore();
   }
 
   function lbCanvasDrawPage(ctx, state, index, W, H, img) {
     if (!ctx || !(W > 0) || !(H > 0)) return;
-    var entry = state && state.entries ? state.entries[index] : null;
+    var pageRadius = 22;
     var xm = W * 0.07;
     var ym = H * 0.07;
     var wm = W * 0.86;
     var hm = H * 0.86;
     ctx.save();
-    lbCanvasRoundRect(ctx, 0, 0, W, H, 18);
+    lbCanvasRoundRect(ctx, 0, 0, W, H, pageRadius);
     ctx.save();
     ctx.clip();
-    /* 纸页底：暖纸渐变 + 三隅水彩晕染 */
-    var paper = ctx.createLinearGradient(0, 0, 0, H);
+    /* 云上童话纸底：暖纸渐变 + 四隅粉彩晕染 + 糖屑星点 */
+    var paper = ctx.createLinearGradient(0, 0, W * 0.3, H);
     paper.addColorStop(0, "#FFFEFB");
-    paper.addColorStop(0.5, "#FFFAF1");
-    paper.addColorStop(1, "#FFF4E6");
+    paper.addColorStop(0.5, "#FFF9F0");
+    paper.addColorStop(1, "#FFF1E3");
     ctx.fillStyle = paper;
     ctx.fillRect(0, 0, W, H);
     var wash = ctx.createRadialGradient(W * 0.06, H * 0.02, 0, W * 0.06, H * 0.02, Math.max(W * 0.58, H * 0.46));
-    wash.addColorStop(0, "rgba(255,214,230,.58)");
+    wash.addColorStop(0, "rgba(255,214,230,.68)");
     wash.addColorStop(1, "rgba(255,214,230,0)");
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, W, H);
     wash = ctx.createRadialGradient(W * 0.96, H * 0.06, 0, W * 0.96, H * 0.06, Math.max(W * 0.52, H * 0.4));
-    wash.addColorStop(0, "rgba(189,230,255,.44)");
+    wash.addColorStop(0, "rgba(189,230,255,.62)");
     wash.addColorStop(1, "rgba(189,230,255,0)");
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, W, H);
-    wash = ctx.createRadialGradient(W * 0.5, H * 1.08, 0, W * 0.5, H * 1.08, Math.max(W * 0.74, H * 0.52));
-    wash.addColorStop(0, "rgba(195,185,255,.4)");
+    wash = ctx.createRadialGradient(W * 0.5, H * 1.06, 0, W * 0.5, H * 1.06, Math.max(W * 0.72, H * 0.52));
+    wash.addColorStop(0, "rgba(195,185,255,.52)");
     wash.addColorStop(1, "rgba(195,185,255,0)");
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, W, H);
-    /* 烫金细框 + 内沿白高光 */
-    lbCanvasRoundRect(ctx, 9.5, 9.5, W - 19, H - 19, 12);
-    ctx.strokeStyle = "rgba(224,166,66,.52)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    lbCanvasRoundRect(ctx, 10.5, 10.5, W - 21, H - 21, 11);
-    ctx.strokeStyle = "rgba(255,255,255,.72)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    /* 照片区暖光 */
+    wash = ctx.createRadialGradient(W * 0.86, H * 0.86, 0, W * 0.86, H * 0.86, Math.max(W * 0.42, H * 0.32));
+    wash.addColorStop(0, "rgba(169,239,214,.32)");
+    wash.addColorStop(1, "rgba(169,239,214,0)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, W, H);
+    lbCanvasDrawConfetti(ctx, W, H);
+    /* 照片区粉彩氛围光 */
     ctx.save();
-    lbCanvasRoundRect(ctx, xm, ym, wm, hm, 12);
+    lbCanvasRoundRect(ctx, xm, ym, wm, hm, 16);
     ctx.clip();
-    var mountGlow = ctx.createRadialGradient(W * 0.5, H * 0.47, 0, W * 0.5, H * 0.47, Math.max(wm, hm) * 0.56);
-    mountGlow.addColorStop(0, "rgba(255,236,198,.42)");
-    mountGlow.addColorStop(1, "rgba(255,236,198,0)");
+    var mountGlow = ctx.createRadialGradient(xm + wm * 0.18, ym + hm * 0.14, 0, xm + wm * 0.18, ym + hm * 0.14, Math.max(wm * 0.58, hm * 0.46));
+    mountGlow.addColorStop(0, "rgba(255,157,190,.18)");
+    mountGlow.addColorStop(1, "rgba(255,157,190,0)");
+    ctx.fillStyle = mountGlow;
+    ctx.fillRect(xm, ym, wm, hm);
+    mountGlow = ctx.createRadialGradient(xm + wm * 0.84, ym + hm * 0.88, 0, xm + wm * 0.84, ym + hm * 0.88, Math.max(wm * 0.58, hm * 0.46));
+    mountGlow.addColorStop(0, "rgba(154,216,255,.2)");
+    mountGlow.addColorStop(1, "rgba(154,216,255,0)");
     ctx.fillStyle = mountGlow;
     ctx.fillRect(xm, ym, wm, hm);
     ctx.restore();
     if (img) {
       lbCanvasDrawPhotoMat(ctx, state, img, xm, ym, wm, hm, W, H);
     } else {
-      /* 未就绪占位：与书页骨架一致的斜向渐变块 */
+      /* 未就绪占位：与书页粉彩骨架一致的斜向渐变块 */
       var skX = xm + wm * 0.08;
       var skY = ym + hm * 0.08;
       var skW = wm * 0.84;
       var skH = hm * 0.84;
       var sk = ctx.createLinearGradient(skX, skY, skX + skW, skY + skH);
-      sk.addColorStop(0, "#FFE0EC");
-      sk.addColorStop(0.55, "#BDE6FF");
-      sk.addColorStop(1, "#C3B9FF");
+      sk.addColorStop(0, "rgba(255,224,236,.95)");
+      sk.addColorStop(0.5, "rgba(189,230,255,.92)");
+      sk.addColorStop(1, "rgba(195,185,255,.95)");
       ctx.save();
-      ctx.globalAlpha = 0.85;
-      lbCanvasRoundRect(ctx, skX, skY, skW, skH, 8);
+      ctx.globalAlpha = 0.9;
+      lbCanvasRoundRect(ctx, skX, skY, skW, skH, 10);
       ctx.fillStyle = sk;
       ctx.fill();
       ctx.restore();
     }
-    /* 四角星徽 */
-    lbCanvasDrawMedallion(ctx, 12, 12, 16);
-    lbCanvasDrawMedallion(ctx, W - 12, 12, 16);
-    lbCanvasDrawMedallion(ctx, 12, H - 12, 16);
-    lbCanvasDrawMedallion(ctx, W - 12, H - 12, 16);
+    /* 四角星轨霓虹角标 + 星芒（内层发丝环与边框外围徽章/插画贴纸由 DOM 装饰层覆盖） */
+    lbCanvasDrawCornerBracket(ctx, 9, 9, 44, false, false, "#5FC8FF", "#9B8CF2", "#5FC8FF");
+    lbCanvasDrawCornerBracket(ctx, W - 53, 9, 44, true, false, "#9B8CF2", "#FF7FB2", "#FF7FB2");
+    lbCanvasDrawCornerBracket(ctx, 9, H - 53, 44, false, true, "#3FD1AD", "#5FC8FF", "#3FD1AD");
+    lbCanvasDrawCornerBracket(ctx, W - 53, H - 53, 44, true, true, "#FF7FB2", "#F5C64F", "#F5C64F");
+    lbCanvasDrawSparkleStar(ctx, W - 39, 57, 11.9, "#4FB8FF", 0.35);
+    lbCanvasDrawSparkleStar(ctx, W - 39, 57, 9, "#4FB8FF", 1);
+    lbCanvasDrawSparkleStar(ctx, W - 39, 57, 4.1, "#FFFFFF", 0.92);
+    lbCanvasDrawSparkleStar(ctx, 52, H - 44, 10.6, "#FF6FAE", 0.35);
+    lbCanvasDrawSparkleStar(ctx, 52, H - 44, 8, "#FF6FAE", 1);
+    lbCanvasDrawSparkleStar(ctx, 52, H - 44, 3.7, "#FFFFFF", 0.92);
     ctx.restore();
-    lbCanvasRoundRect(ctx, 0.5, 0.5, Math.max(1, W - 1), Math.max(1, H - 1), 18);
-    ctx.strokeStyle = "rgba(224,166,66,.52)";
-    ctx.lineWidth = 1;
+    /* 旋转霓虹环（静态快照版） */
+    lbCanvasDrawNeonRing(ctx, W, H, pageRadius);
+    ctx.restore();
+  }
+
+  function lbCanvasDrawMatCorner(ctx, ox, oy, tri, c1, c2, flipX, flipY) {
+    var s = tri / 24;
+    function px(x) { return ox + (flipX ? (24 - x) : x) * s; }
+    function py(y) { return oy + (flipY ? (24 - y) : y) * s; }
+    var g = ctx.createLinearGradient(px(3), py(3), px(21), py(21));
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(px(3), py(7.2));
+    ctx.quadraticCurveTo(px(3), py(3), px(7.2), py(3));
+    ctx.lineTo(px(21), py(3));
+    ctx.lineTo(px(3), py(21));
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = 2.4 * s;
+    ctx.strokeStyle = "#FFFFFF";
     ctx.stroke();
     ctx.restore();
   }
@@ -1536,8 +1660,8 @@
     var nw = Number(img.naturalWidth) || 0;
     var nh = Number(img.naturalHeight) || 0;
     if (!(nw > 0) || !(nh > 0)) return;
-    var pad = state && state.matPad > 0 ? state.matPad : 11;
-    var border = 1;
+    var pad = state && state.matPad > 0 ? state.matPad : 13;
+    var border = 1.5;
     var availW = wm - 2 * (pad + border);
     var availH = hm - 2 * (pad + border);
     if (!(availW > 0) || !(availH > 0)) return;
@@ -1555,67 +1679,50 @@
     var matH = ch + 2 * (pad + border);
     var matX = xm + (wm - matW) / 2;
     var matY = ym + (hm - matH) / 2;
-    var radius = 14;
-    /* 卡纸柔影 */
+    var radius = 16;
+    /* 相纸暗影 */
     ctx.save();
-    ctx.shadowColor = "rgba(67,54,92,.22)";
-    ctx.shadowBlur = Math.min(24, W * 0.06);
-    ctx.shadowOffsetY = Math.min(10, H * 0.02);
+    ctx.shadowColor = "rgba(67,54,92,.28)";
+    ctx.shadowBlur = Math.min(26, W * 0.06);
+    ctx.shadowOffsetY = Math.min(12, H * 0.02);
     lbCanvasRoundRect(ctx, matX, matY, matW, matH, radius);
-    ctx.fillStyle = "#FFFDF8";
+    ctx.fillStyle = "#F4FAFF";
     ctx.fill();
     ctx.restore();
-    /* 暖白卡纸 + 四角烫金三角 */
+    /* 全息镭射相纸 + 四角霓虹棱镜相角 */
     ctx.save();
     lbCanvasRoundRect(ctx, matX, matY, matW, matH, radius);
     ctx.clip();
-    var matBg = ctx.createLinearGradient(matX, matY, matX, matY + matH);
+    var matBg = ctx.createLinearGradient(matX, matY, matX + matW, matY + matH);
     matBg.addColorStop(0, "#FFFFFF");
-    matBg.addColorStop(0.52, "#FFFDF8");
-    matBg.addColorStop(1, "#FFF7EB");
+    matBg.addColorStop(0.22, "#F0FAFF");
+    matBg.addColorStop(0.46, "#FFF0F8");
+    matBg.addColorStop(0.68, "#F4EEFF");
+    matBg.addColorStop(0.86, "#ECFFF8");
+    matBg.addColorStop(1, "#FFFFFF");
     ctx.fillStyle = matBg;
     ctx.fillRect(matX, matY, matW, matH);
-    var tri = Math.min(21, matW * 0.2, matH * 0.2);
+    var tri = Math.min(24, matW * 0.48, matH * 0.48);
     if (tri > 1) {
-      var gold = ctx.createLinearGradient(matX, matY, matX + tri, matY + tri);
-      gold.addColorStop(0, "#F9E3B4");
-      gold.addColorStop(1, "#E6AE54");
-      ctx.fillStyle = gold;
-      ctx.beginPath();
-      ctx.moveTo(matX, matY);
-      ctx.lineTo(matX + tri, matY);
-      ctx.lineTo(matX, matY + tri);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(matX + matW, matY);
-      ctx.lineTo(matX + matW - tri, matY);
-      ctx.lineTo(matX + matW, matY + tri);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(matX, matY + matH);
-      ctx.lineTo(matX + tri, matY + matH);
-      ctx.lineTo(matX, matY + matH - tri);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(matX + matW, matY + matH);
-      ctx.lineTo(matX + matW - tri, matY + matH);
-      ctx.lineTo(matX + matW, matY + matH - tri);
-      ctx.closePath();
-      ctx.fill();
+      lbCanvasDrawMatCorner(ctx, matX, matY, tri, "#8FD8FF", "#5BB8FF", false, false);
+      lbCanvasDrawMatCorner(ctx, matX + matW, matY, tri, "#FFA8D8", "#D67CFF", true, false);
+      lbCanvasDrawMatCorner(ctx, matX, matY + matH, tri, "#FFE58F", "#FFB05C", false, true);
+      lbCanvasDrawMatCorner(ctx, matX + matW, matY + matH, tri, "#8FF5DC", "#4CC6FF", true, true);
     }
     var imgX = matX + pad + border;
     var imgY = matY + pad + border;
     try {
       ctx.drawImage(img, imgX, imgY, Math.max(0.01, cw), Math.max(0.01, ch));
-    } catch (error) { /* 图片解码异常时保留卡纸底 */ }
+    } catch (error) { /* 图片解码异常时保留相纸底 */ }
     ctx.restore();
-    lbCanvasRoundRect(ctx, matX + 0.5, matY + 0.5, Math.max(1, matW - 1), Math.max(1, matH - 1), radius);
-    ctx.strokeStyle = "rgba(224,166,66,.55)";
-    ctx.lineWidth = 1;
+    ctx.save();
+    ctx.shadowColor = "rgba(154,216,255,.55)";
+    ctx.shadowBlur = 10;
+    lbCanvasRoundRect(ctx, matX + 0.75, matY + 0.75, Math.max(1, matW - 1.5), Math.max(1, matH - 1.5), radius);
+    ctx.strokeStyle = "rgba(255,143,190,.85)";
+    ctx.lineWidth = 1.5;
     ctx.stroke();
+    ctx.restore();
   }
 
   function lbCanvasEnsureSnapshot(state, index) {
@@ -1865,7 +1972,7 @@
     var p = lbCanvasEase(t);
     if (p <= 0) return;
     ctx.save();
-    lbCanvasRoundRect(ctx, 0, 0, W, H, 18);
+    lbCanvasRoundRect(ctx, 0, 0, W, H, 22);
     ctx.clip();
     if (p >= 1) {
       lbCanvasDrawPageLayer(ctx, state, frame.to, W, H);
@@ -2052,7 +2159,7 @@
       width: 0,
       height: 0,
       dpr: 1,
-      matPad: 11,
+      matPad: 13,
       sizeVersion: 0,
       resizeHandler: null,
       resizeObserver: null,

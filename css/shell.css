@@ -1358,29 +1358,59 @@ body.overlay-open {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   观片器 Lightbox：模糊奶白/梅紫底 / 漂浮星点 / 奶白卡纸相框 / 说明卡
+   观片器 Lightbox：模糊底 / 漂浮星点 / 云上童话全息霓虹相框 / 说明卡
    显隐仍由 [data-overlay] + .open 控制；#lightbox 仅覆写外观与布局
    ═══════════════════════════════════════════════════════════════ */
+@property --lb-holo-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --lb-sheen-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: -150%;
+}
+
 #lightbox {
   --lb-caption-w: clamp(250px, 24vw, 320px);
   --lb-frame-pad: 20px;
-  --lb-mat-pad: 11px;
-  /* 奶白绘本纸：细纸纹 + 三隅水彩晕染 + 暖纸底 */
+  --lb-mat-pad: 13px;
+  /* 云上童话纸底：细纸纹 + 粉彩糖屑星点 + 四隅水彩晕染 + 暖纸底 */
   --lb-paper-bg:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23g)' opacity='.055'/%3E%3C/svg%3E") 0 0 / 120px 120px repeat,
-    radial-gradient(58% 46% at 6% 2%, rgba(255, 214, 230, .58), rgba(255, 214, 230, 0) 70%),
-    radial-gradient(52% 40% at 96% 6%, rgba(189, 230, 255, .44), rgba(189, 230, 255, 0) 72%),
-    radial-gradient(74% 52% at 50% 108%, rgba(195, 185, 255, .4), rgba(195, 185, 255, 0) 72%),
-    linear-gradient(180deg, #FFFEFB 0%, #FFFAF1 50%, #FFF4E6 100%);
-  /* 照片装裱衬边：四角缎面烫金相角 + 暖白卡纸 */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='0 0 88 88'%3E%3Cg fill-opacity='.5'%3E%3Ccircle cx='12' cy='14' r='2.6' fill='%23FFB3CF'/%3E%3Ccircle cx='52' cy='10' r='1.8' fill='%23FFD97A'/%3E%3Cpath d='M74 9l1.6 3.6 3.6 1.6-3.6 1.6L74 19.4l-1.6-3.6L68.8 14.2l3.6-1.6z' fill='%23FFE08F'/%3E%3Ccircle cx='32' cy='42' r='2' fill='%239FE8CC'/%3E%3Ccircle cx='68' cy='46' r='2.8' fill='%239AD8FF'/%3E%3Cpath d='M14 55l1.2 2.8 2.8 1.2-2.8 1.2L14 63l-1.2-2.8L10 59l2.8-1.2z' fill='%23C3B9FF'/%3E%3Ccircle cx='44' cy='74' r='2.4' fill='%23FFD97A'/%3E%3Ccircle cx='76' cy='78' r='1.8' fill='%23FFB3CF'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 88px 88px repeat,
+    radial-gradient(58% 46% at 6% 2%, rgba(255, 214, 230, .68), rgba(255, 214, 230, 0) 70%),
+    radial-gradient(52% 40% at 96% 6%, rgba(189, 230, 255, .62), rgba(189, 230, 255, 0) 72%),
+    radial-gradient(70% 50% at 50% 106%, rgba(195, 185, 255, .52), rgba(195, 185, 255, 0) 72%),
+    radial-gradient(40% 30% at 86% 86%, rgba(169, 239, 214, .32), rgba(169, 239, 214, 0) 72%),
+    linear-gradient(165deg, #FFFEFB 0%, #FFF9F0 50%, #FFF1E3 100%);
+  /* 全息镭射相纸：银白虹彩渐变 + 四角霓虹棱镜相角 */
   --lb-mat-bg:
-    linear-gradient(135deg, #F9E3B4 0%, #E6AE54 49.5%, rgba(230, 174, 84, 0) 50%) left top / 21px 21px no-repeat,
-    linear-gradient(225deg, #F9E3B4 0%, #E6AE54 49.5%, rgba(230, 174, 84, 0) 50%) right top / 21px 21px no-repeat,
-    linear-gradient(45deg, #F9E3B4 0%, #E6AE54 49.5%, rgba(230, 174, 84, 0) 50%) left bottom / 21px 21px no-repeat,
-    linear-gradient(315deg, #F9E3B4 0%, #E6AE54 49.5%, rgba(230, 174, 84, 0) 50%) right bottom / 21px 21px no-repeat,
-    linear-gradient(180deg, #FFFFFF 0%, #FFFDF8 52%, #FFF7EB 100%);
-  /* 四角星徽：奶白圆底 + 金色四芒星，压在细框拐角上形成嵌饰 */
-  --lb-medallion: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23FFF9EF'/%3E%3Cpath fill='%23E6A02E' d='M12 3.4c.56 4.25 3.76 7.45 8 8-4.24.55-7.44 3.75-8 8-.56-4.25-3.76-7.45-8-8 4.24-.55 7.44-3.75 8-8z'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='3' y1='3' x2='21' y2='21' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%238FD8FF'/%3E%3Cstop offset='1' stop-color='%235BB8FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M3 7.2A4.2 4.2 0 0 1 7.2 3H21L3 21z' fill='url(%23g)' stroke='%23FFFFFF' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E") left top / 24px 24px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='21' y1='3' x2='3' y2='21' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23FFA8D8'/%3E%3Cstop offset='1' stop-color='%23D67CFF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M16.8 3A4.2 4.2 0 0 1 21 7.2V21L3 3z' fill='url(%23g)' stroke='%23FFFFFF' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E") right top / 24px 24px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='3' y1='21' x2='21' y2='3' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23FFE58F'/%3E%3Cstop offset='1' stop-color='%23FFB05C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M3 16.8A4.2 4.2 0 0 0 7.2 21H21L3 3z' fill='url(%23g)' stroke='%23FFFFFF' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E") left bottom / 24px 24px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='21' y1='21' x2='3' y2='3' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%238FF5DC'/%3E%3Cstop offset='1' stop-color='%234CC6FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M21 16.8A4.2 4.2 0 0 1 16.8 21H3L21 3z' fill='url(%23g)' stroke='%23FFFFFF' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E") right bottom / 24px 24px no-repeat,
+    linear-gradient(135deg, #FFFFFF 0%, #F0FAFF 22%, #FFF0F8 46%, #F4EEFF 68%, #ECFFF8 86%, #FFFFFF 100%);
+  /* 四角赛博霓虹角标：青紫 / 紫粉 / 薄荷青 / 粉黄 */
+  --lb-corner-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235FC8FF'/%3E%3Cstop offset='1' stop-color='%239B8CF2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 36V16.5a12.5 12.5 0 0 1 12.5-12.5H36' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M13 34V16.5a3.5 3.5 0 0 1 3.5-3.5H34' fill='none' stroke='%23FFFFFF' stroke-opacity='.7' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='43' cy='4.5' r='2.2' fill='%235FC8FF'/%3E%3C/svg%3E");
+  --lb-corner-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239B8CF2'/%3E%3Cstop offset='1' stop-color='%23FF7FB2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M52 36V16.5a12.5 12.5 0 0 0-12.5-12.5H20' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M43 34V16.5a3.5 3.5 0 0 0-3.5-3.5H22' fill='none' stroke='%23FFFFFF' stroke-opacity='.7' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='13' cy='4.5' r='2.2' fill='%23FF7FB2'/%3E%3C/svg%3E");
+  --lb-corner-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233FD1AD'/%3E%3Cstop offset='1' stop-color='%235FC8FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 20V39.5a12.5 12.5 0 0 0 12.5 12.5H36' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M13 22V39.5a3.5 3.5 0 0 0 3.5 3.5H34' fill='none' stroke='%23FFFFFF' stroke-opacity='.7' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='43' cy='51.5' r='2.2' fill='%233FD1AD'/%3E%3C/svg%3E");
+  --lb-corner-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF7FB2'/%3E%3Cstop offset='1' stop-color='%23F5C64F'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M52 20V39.5a12.5 12.5 0 0 1-12.5 12.5H20' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M43 22V39.5a3.5 3.5 0 0 1-3.5 3.5H22' fill='none' stroke='%23FFFFFF' stroke-opacity='.7' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='13' cy='51.5' r='2.2' fill='%23F5C64F'/%3E%3C/svg%3E");
+  /* 星芒贴光、四边糖果电路轨与四边中点贴纸徽章 */
+  --lb-sparkle-cyan: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0l2 9.4 9.4 2-9.4 2L12 24l-2-9.4L.6 12 10 10z' fill='%234FB8FF' opacity='.35'/%3E%3Cpath d='M12 1.5l1.8 8.7 8.7 1.8-8.7 1.8L12 22.5l-1.8-8.7L1.5 12l8.7-1.8z' fill='%234FB8FF'/%3E%3Cpath d='M12 7.2l.9 3.9 3.9.9-3.9.9-.9 3.9-.9-3.9-3.9-.9 3.9-.9z' fill='%23FFFFFF' opacity='.92'/%3E%3C/svg%3E");
+  --lb-sparkle-pink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0l2 9.4 9.4 2-9.4 2L12 24l-2-9.4L.6 12 10 10z' fill='%23FF6FAE' opacity='.35'/%3E%3Cpath d='M12 1.5l1.8 8.7 8.7 1.8-8.7 1.8L12 22.5l-1.8-8.7L1.5 12l8.7-1.8z' fill='%23FF6FAE'/%3E%3Cpath d='M12 7.2l.9 3.9 3.9.9-3.9.9-.9 3.9-.9-3.9-3.9-.9 3.9-.9z' fill='%23FFFFFF' opacity='.92'/%3E%3C/svg%3E");
+  /* 四边中点全息贴纸徽章：上笑脸星 / 下小火箭 / 左带环行星 / 右脉冲爱心 */
+  --lb-badge-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFA3D1'/%3E%3Cstop offset='.55' stop-color='%23C3B9FF'/%3E%3Cstop offset='1' stop-color='%239AD8FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15' fill='%23FF9DBE' opacity='.28'/%3E%3Ccircle cx='16' cy='16' r='12.8' fill='url(%23bg)' stroke='%23FFFFFF' stroke-width='1.8'/%3E%3Ccircle cx='16' cy='16' r='10.6' fill='none' stroke='%23FFFFFF' stroke-opacity='.35' stroke-width='.8'/%3E%3Cpath d='M16 6.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L16 20l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z' fill='%23FFE08F' stroke='%23FFFFFF' stroke-width='1.6' stroke-linejoin='round'/%3E%3Ccircle cx='13.8' cy='14.5' r='1.05' fill='%2343365C'/%3E%3Ccircle cx='18.2' cy='14.5' r='1.05' fill='%2343365C'/%3E%3Ccircle cx='12' cy='16.4' r='1.35' fill='%23FFA6CF' opacity='.9'/%3E%3Ccircle cx='20' cy='16.4' r='1.35' fill='%23FFA6CF' opacity='.9'/%3E%3Cpath d='M14.5 17c.75 1 2.25 1 3 0' fill='none' stroke='%2343365C' stroke-width='.95' stroke-linecap='round'/%3E%3C/svg%3E");
+  --lb-badge-rocket: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239AD8FF'/%3E%3Cstop offset='.55' stop-color='%23A6B8FF'/%3E%3Cstop offset='1' stop-color='%23C3B9FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15' fill='%239AD8FF' opacity='.28'/%3E%3Ccircle cx='16' cy='16' r='12.8' fill='url(%23bg)' stroke='%23FFFFFF' stroke-width='1.8'/%3E%3Ccircle cx='16' cy='16' r='10.6' fill='none' stroke='%23FFFFFF' stroke-opacity='.35' stroke-width='.8'/%3E%3Cg transform='rotate(40 16 16)'%3E%3Cpath d='M14.3 19.6h3.4l-1.7 4.6z' fill='%23FFD97A' stroke='%2343365C' stroke-width='.6' stroke-linejoin='round'/%3E%3Cpath d='M15.3 19.6h1.4l-.7 2.4z' fill='%23FF9A6A'/%3E%3Cpath d='M13 16.8l-3.4 2.6-.2-3.8z' fill='%239AD8FF' stroke='%2343365C' stroke-width='.7' stroke-linejoin='round'/%3E%3Cpath d='M19 16.8l3.4 2.6.2-3.8z' fill='%239AD8FF' stroke='%2343365C' stroke-width='.7' stroke-linejoin='round'/%3E%3Cpath d='M13 19.6V12.2c0-2.8 1.2-4.7 3-5.7 1.8 1 3 2.9 3 5.7v7.4z' fill='%23FFFBF5' stroke='%2343365C' stroke-width='.85' stroke-linejoin='round'/%3E%3Cpath d='M13 12.2c0-2.8 1.2-4.7 3-5.7 1.8 1 3 2.9 3 5.7z' fill='%23FF9DBE' stroke='%2343365C' stroke-width='.85' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='13.9' r='1.5' fill='%239AD8FF' stroke='%2343365C' stroke-width='.7'/%3E%3Ccircle cx='15.5' cy='13.4' r='.45' fill='%23FFFFFF'/%3E%3C/g%3E%3C/svg%3E");
+  --lb-badge-planet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23A9EFD6'/%3E%3Cstop offset='.55' stop-color='%239AD8FF'/%3E%3Cstop offset='1' stop-color='%23C3B9FF'/%3E%3C/linearGradient%3E%3ClinearGradient id='pl' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFC2EC'/%3E%3Cstop offset='1' stop-color='%23C3B9FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15' fill='%23A9EFD6' opacity='.26'/%3E%3Ccircle cx='16' cy='16' r='12.8' fill='url(%23bg)' stroke='%23FFFFFF' stroke-width='1.8'/%3E%3Ccircle cx='16' cy='16' r='10.6' fill='none' stroke='%23FFFFFF' stroke-opacity='.35' stroke-width='.8'/%3E%3Ccircle cx='16' cy='15.6' r='6.2' fill='url(%23pl)' stroke='%2343365C' stroke-width='.9'/%3E%3Cpath d='M13.4 12.6c1.1-1 2.5-1.5 4.1-1.4' fill='none' stroke='%23FFFFFF' stroke-opacity='.75' stroke-width='1.1' stroke-linecap='round'/%3E%3Cellipse cx='16' cy='16.2' rx='10.2' ry='3.4' transform='rotate(-18 16 16.2)' fill='none' stroke='%2343365C' stroke-width='2.6'/%3E%3Cellipse cx='16' cy='16.2' rx='10.2' ry='3.4' transform='rotate(-18 16 16.2)' fill='none' stroke='%23FFD97A' stroke-width='1.7'/%3E%3Ccircle cx='22.3' cy='12.4' r='1.1' fill='%23FFFFFF'/%3E%3C/svg%3E");
+  --lb-badge-heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFA3D1'/%3E%3Cstop offset='.55' stop-color='%23FF9DBE'/%3E%3Cstop offset='1' stop-color='%23FFD97A'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFFFFF'/%3E%3Cstop offset='1' stop-color='%23FFE0EC'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15' fill='%23FF9DBE' opacity='.28'/%3E%3Ccircle cx='16' cy='16' r='12.8' fill='url(%23bg)' stroke='%23FFFFFF' stroke-width='1.8'/%3E%3Ccircle cx='16' cy='16' r='10.6' fill='none' stroke='%23FFFFFF' stroke-opacity='.35' stroke-width='.8'/%3E%3Cpath d='M16 22.8c-.6-.5-6.6-4.2-6.6-8.5 0-2.4 1.9-4.1 4.2-4.1 1 0 1.9.5 2.4 1.3.5-.8 1.4-1.3 2.4-1.3 2.3 0 4.2 1.7 4.2 4.1 0 4.3-6 8-6.6 8.5z' fill='url(%23h)' stroke='%2343365C' stroke-width='.85' stroke-linejoin='round'/%3E%3Cpath d='M9.8 15.4h2.6l1.1-2 1.9 4 1.4-2.8h2.6' fill='none' stroke='%23E06AA8' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* 边框外围四角童话插画贴纸：云朵 / 月牙 / 纸飞机 / 热气球（呼应首页绘本元素） */
+  --lb-sticker-cloud: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23FFFFFF'/%3E%3Cstop offset='1' stop-color='%23DFF3FF'/%3E%3C/linearGradient%3E%3ClinearGradient id='u' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23BDE6FF'/%3E%3Cstop offset='1' stop-color='%23FFC2E4'/%3E%3C/linearGradient%3E%3Cfilter id='s' x='-40%25' y='-40%25' width='180%25' height='190%25'%3E%3CfeDropShadow dx='0' dy='1.1' stdDeviation='1.1' flood-color='%2343365C' flood-opacity='.3'/%3E%3C/filter%3E%3C/defs%3E%3Ccircle cx='18' cy='19' r='16' fill='%23FFD6EC' opacity='.24'/%3E%3Cg filter='url(%23s)'%3E%3Cpath d='M10.5 25.5h15.2a5 5 0 0 0 .8-9.9 7 7 0 0 0-13.4-1.8 5.8 5.8 0 0 0-2.6 11.7z' fill='url(%23c)' stroke='%23FFFFFF' stroke-width='3.2' stroke-linejoin='round'/%3E%3Cpath d='M10.5 25.5h15.2a5 5 0 0 0 .8-9.9 7 7 0 0 0-13.4-1.8 5.8 5.8 0 0 0-2.6 11.7z' fill='url(%23c)'/%3E%3Cpath d='M11.2 24.6c2.4 1.6 5 2.4 7.8 2.4 3 0 5.7-.8 8-2.3' fill='none' stroke='url(%23u)' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='15' cy='19.3' r='1.05' fill='%2343365C'/%3E%3Ccircle cx='21' cy='19.3' r='1.05' fill='%2343365C'/%3E%3Ccircle cx='13.2' cy='21.3' r='1.35' fill='%23FFA6CF' opacity='.9'/%3E%3Ccircle cx='22.8' cy='21.3' r='1.35' fill='%23FFA6CF' opacity='.9'/%3E%3Cpath d='M16.4 21.6c.9 1.05 2.3 1.05 3.2 0' fill='none' stroke='%2343365C' stroke-width='.95' stroke-linecap='round'/%3E%3Cpath d='M29 7.6l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z' fill='%23FFD97A' stroke='%23FFFFFF' stroke-width='.8' stroke-linejoin='round'/%3E%3Ccircle cx='7.8' cy='10.6' r='1.5' fill='%239AD8FF' stroke='%23FFFFFF' stroke-width='.7'/%3E%3C/g%3E%3C/svg%3E");
+  --lb-sticker-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFF3C4'/%3E%3Cstop offset='1' stop-color='%23FFD05C'/%3E%3C/linearGradient%3E%3Cfilter id='s' x='-40%25' y='-40%25' width='180%25' height='190%25'%3E%3CfeDropShadow dx='0' dy='1.1' stdDeviation='1.1' flood-color='%2343365C' flood-opacity='.3'/%3E%3C/filter%3E%3C/defs%3E%3Ccircle cx='18' cy='18' r='16' fill='%23FFE08F' opacity='.24'/%3E%3Cg filter='url(%23s)'%3E%3Cpath d='M24.4 8.8a10.6 10.6 0 1 0 3.4 17.2 9 9 0 0 1-3.4-17.2z' fill='url(%23m)' stroke='%23FFFFFF' stroke-width='3.2' stroke-linejoin='round'/%3E%3Cpath d='M24.4 8.8a10.6 10.6 0 1 0 3.4 17.2 9 9 0 0 1-3.4-17.2z' fill='url(%23m)'/%3E%3Cpath d='M27.4 22.4l1.25 2.8 2.8 1.25-2.8 1.25-1.25 2.8-1.25-2.8-2.8-1.25 2.8-1.25z' fill='%23FFE08F' stroke='%23FFFFFF' stroke-width='.9' stroke-linejoin='round'/%3E%3Ccircle cx='29.6' cy='9.2' r='1.6' fill='%23C3B9FF' stroke='%23FFFFFF' stroke-width='.7'/%3E%3Ccircle cx='8.6' cy='24.8' r='1.3' fill='%239AD8FF' stroke='%23FFFFFF' stroke-width='.6'/%3E%3C/g%3E%3C/svg%3E");
+  --lb-sticker-plane: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3ClinearGradient id='p' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFFFFF'/%3E%3Cstop offset='1' stop-color='%23DFF3FF'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23BDE6FF'/%3E%3Cstop offset='1' stop-color='%239AD8FF'/%3E%3C/linearGradient%3E%3Cfilter id='s' x='-40%25' y='-40%25' width='180%25' height='190%25'%3E%3CfeDropShadow dx='0' dy='1.1' stdDeviation='1.1' flood-color='%2343365C' flood-opacity='.3'/%3E%3C/filter%3E%3C/defs%3E%3Ccircle cx='18' cy='18' r='16' fill='%23BDE6FF' opacity='.22'/%3E%3Cg filter='url(%23s)'%3E%3Cpath d='M5.5 28.5c3.8-.8 6.2-2.8 8.2-6.4' fill='none' stroke='%23C3B9FF' stroke-width='1.7' stroke-linecap='round' stroke-dasharray='1.5 2.6'/%3E%3Cpath d='M31.5 9.5L7.5 19.2l9.8 4.2 4.4 9.3z' fill='url(%23p)' stroke='%23FFFFFF' stroke-width='3.2' stroke-linejoin='round'/%3E%3Cpath d='M31.5 9.5L7.5 19.2l9.8 4.2 4.4 9.3z' fill='url(%23p)'/%3E%3Cpath d='M31.5 9.5l-14.2 13.9 4.4 9.3z' fill='url(%23w)'/%3E%3Cpath d='M31.5 9.5L17.3 23.4' fill='none' stroke='%23FFFFFF' stroke-width='1' stroke-linecap='round' opacity='.85'/%3E%3Cpath d='M10 8.8l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z' fill='%23FFE08F' stroke='%23FFFFFF' stroke-width='.8' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E");
+  --lb-sticker-balloon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFB3D9'/%3E%3Cstop offset='.5' stop-color='%23C3B9FF'/%3E%3Cstop offset='1' stop-color='%239AD8FF'/%3E%3C/linearGradient%3E%3Cfilter id='s' x='-40%25' y='-40%25' width='180%25' height='190%25'%3E%3CfeDropShadow dx='0' dy='1.1' stdDeviation='1.1' flood-color='%2343365C' flood-opacity='.3'/%3E%3C/filter%3E%3C/defs%3E%3Ccircle cx='18' cy='16' r='16' fill='%23FFC2E4' opacity='.25'/%3E%3Cg filter='url(%23s)'%3E%3Cpath d='M18 4.2c5.2 0 9 3.8 9 8.6 0 4.2-4.2 7.8-6.6 10.8h-4.8C13.2 20.6 9 17 9 12.8c0-4.8 3.8-8.6 9-8.6z' fill='url(%23b)' stroke='%23FFFFFF' stroke-width='3.2' stroke-linejoin='round'/%3E%3Cpath d='M18 4.2c5.2 0 9 3.8 9 8.6 0 4.2-4.2 7.8-6.6 10.8h-4.8C13.2 20.6 9 17 9 12.8c0-4.8 3.8-8.6 9-8.6z' fill='url(%23b)'/%3E%3Cpath d='M18 4.6c-2.4 2.8-3.5 6.3-3.5 8.3 0 3.6 1.3 7.1 3.1 10.4M18 4.6c2.4 2.8 3.5 6.3 3.5 8.3 0 3.6-1.3 7.1-3.1 10.4' fill='none' stroke='%23FFFFFF' stroke-opacity='.65' stroke-width='1.05'/%3E%3Cpath d='M15.2 23.8v3M20.8 23.8v3' stroke='%23E6B85C' stroke-width='1'/%3E%3Crect x='14.7' y='26.6' width='6.6' height='4.6' rx='1.6' fill='%23FFD97A' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Crect x='14.7' y='26.6' width='6.6' height='4.6' rx='1.6' fill='%23FFCE72'/%3E%3Cpath d='M16.2 27.9h3.6' stroke='%23E6AE54' stroke-width='1' stroke-linecap='round'/%3E%3Ccircle cx='28.5' cy='9.2' r='1.5' fill='%23FFE08F' stroke='%23FFFFFF' stroke-width='.7'/%3E%3C/g%3E%3C/svg%3E");
   z-index: 52;
   align-items: center;
   justify-items: center;
@@ -1594,6 +1624,7 @@ body.overlay-open {
    容器宽度决定书页大小（书页比例 4:5，由 StPageFlip 用 padding-bottom 撑高）；
    #lbFrame 在书本模式下隐藏，两者占同一舞台网格位。 */
 .lb-book-wrap {
+  position: relative;
   grid-column: 1;
   grid-row: 1;
   justify-self: center;
@@ -1602,6 +1633,70 @@ body.overlay-open {
   pointer-events: auto;
   touch-action: none;
   animation: lb-frame-in .38s var(--ease-spring) both;
+}
+
+/* 相框边框外围装饰：贴纸徽章 / 插画角贴挂在 ::before，圆角星轨细环挂在 ::after。
+   书本模式用 #lbBookWrap 内常驻 .lb-book-deco（不随 StPageFlip / Canvas 页重建，也不受
+   页内 overflow:hidden 裁剪）；回退相框用 #lbFrame 内 .lb-frame-deco。
+   deco 外扩 19px：贴纸 34px 居中于边框外沿；四角插画贴纸按外沿圆角 45° 弧点内收至 7px；
+   星轨细环 inset 16px（边框外 3px）、圆角 25px（边框 22px 圆角 + 3px）与四角同心贴合。 */
+.lb-frame-deco,
+.lb-book-deco {
+  position: absolute;
+  inset: -19px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.lb-frame-deco::before,
+.lb-book-deco::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    var(--lb-badge-star) 50% 2px / 34px 34px no-repeat,
+    var(--lb-badge-rocket) 50% calc(100% - 2px) / 34px 34px no-repeat,
+    var(--lb-badge-planet) 2px 50% / 34px 34px no-repeat,
+    var(--lb-badge-heart) calc(100% - 2px) 50% / 34px 34px no-repeat,
+    var(--lb-sticker-cloud) 7px 7px / 34px 34px no-repeat,
+    var(--lb-sticker-moon) calc(100% - 7px) 7px / 34px 34px no-repeat,
+    var(--lb-sticker-plane) 7px calc(100% - 7px) / 34px 34px no-repeat,
+    var(--lb-sticker-balloon) calc(100% - 7px) calc(100% - 7px) / 34px 34px no-repeat;
+}
+
+.lb-frame-deco::after,
+.lb-book-deco::after {
+  content: "";
+  position: absolute;
+  inset: 16px;
+  z-index: 0;
+  border-radius: 25px;
+  padding: 2px;
+  pointer-events: none;
+  background: conic-gradient(from 0deg, rgba(111, 198, 255, .95), rgba(169, 155, 255, .95), rgba(255, 139, 190, .95), rgba(255, 208, 92, .95), rgba(127, 230, 198, .95), rgba(111, 198, 255, .95));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* 框内细星轨发丝环：inset 11px + 圆角 11px 与外框 22px 圆角同心贴合（书本模式挂 #lbBookWrap::after，回退相框挂 .lb-frame-inner） */
+.lb-frame-inner,
+#lbBookWrap::after {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  z-index: 4;
+  border-radius: 11px;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(from var(--lb-holo-angle, 0deg), rgba(111, 198, 255, .85), rgba(169, 155, 255, .85), rgba(255, 139, 190, .85), rgba(255, 208, 92, .85), rgba(127, 230, 198, .85), rgba(111, 198, 255, .85));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: lb-holo-spin 6.5s linear infinite reverse;
 }
 
 /* 上一张：整本书水平镜像后执行 forward 卷页（屏幕上变成从左往右），
@@ -1655,44 +1750,62 @@ body.overlay-open {
   box-sizing: border-box;
   overflow: hidden;
   background: var(--lb-paper-bg);
-  border: 1px solid rgba(224, 166, 66, .52);
-  border-radius: 18px;
+  border: 0;
+  border-radius: 22px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .95),
-    0 4px 0 rgba(255, 251, 244, .96),
-    0 5px 0 rgba(226, 208, 248, .8),
-    0 6px 0 rgba(186, 166, 224, .5),
-    0 16px 26px rgba(20, 12, 48, .3),
-    0 26px 56px rgba(20, 12, 48, .44),
-    0 0 64px rgba(255, 214, 232, .22);
+    0 0 0 1px rgba(255, 255, 255, .85),
+    0 0 20px rgba(255, 157, 190, .42),
+    0 0 46px rgba(154, 216, 255, .38),
+    0 0 88px rgba(195, 185, 255, .36),
+    0 20px 48px rgba(67, 54, 92, .34);
 }
 
-/* 烫金细框：嵌在纸页边缘内侧，内沿再压一道白高光 */
+/* 旋转霓虹渐变描边：conic 渐变经 content-box 遮罩挖空成 3px 发光环 */
 .lb-book-page::before,
 #lbFrame::before {
   content: "";
   position: absolute;
-  inset: 9px;
-  z-index: 2;
-  border-radius: 12px;
-  border: 1px solid rgba(224, 166, 66, .52);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .72), inset 0 0 24px rgba(232, 178, 96, .12);
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  padding: 3px;
   pointer-events: none;
+  background: conic-gradient(from var(--lb-holo-angle, 0deg), #6FC6FF 0deg, #A99BFF 70deg, #FF8BBE 140deg, #FFD05C 200deg, #7FE6C6 270deg, #6FC6FF 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: lb-holo-spin 4.2s linear infinite;
 }
 
-/* 四角星徽嵌饰：压在细框拐角上，翻页镜像时左右对称 */
+/* 框内：全息扫光 + 四角星轨霓虹角标 + 星芒（内层发丝环由 .lb-frame-inner / #lbBookWrap::after 覆盖） */
 .lb-book-page::after,
 #lbFrame::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 5;
+  border-radius: inherit;
   pointer-events: none;
   background:
-    var(--lb-medallion) 4px 4px / 16px 16px no-repeat,
-    var(--lb-medallion) calc(100% - 4px) 4px / 16px 16px no-repeat,
-    var(--lb-medallion) 4px calc(100% - 4px) / 16px 16px no-repeat,
-    var(--lb-medallion) calc(100% - 4px) calc(100% - 4px) / 16px 16px no-repeat;
+    linear-gradient(112deg, rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, .55) 45%, rgba(255, 205, 235, .4) 50%, rgba(190, 235, 255, .38) 55%, rgba(255, 255, 255, 0) 65%) var(--lb-sheen-x, -150%) 0 / 260% 100% no-repeat,
+    var(--lb-corner-tl) 9px 9px / 44px 44px no-repeat,
+    var(--lb-corner-tr) calc(100% - 9px) 9px / 44px 44px no-repeat,
+    var(--lb-corner-bl) 9px calc(100% - 9px) / 44px 44px no-repeat,
+    var(--lb-corner-br) calc(100% - 9px) calc(100% - 9px) / 44px 44px no-repeat,
+    var(--lb-sparkle-cyan) calc(100% - 48px) 48px / 18px 18px no-repeat,
+    var(--lb-sparkle-pink) 44px calc(100% - 52px) / 16px 16px no-repeat;
+  animation: lb-holo-sheen 4.8s ease-in-out infinite;
+}
+
+@keyframes lb-holo-spin {
+  from { --lb-holo-angle: 0deg; }
+  to { --lb-holo-angle: 360deg; }
+}
+
+@keyframes lb-holo-sheen {
+  0%, 12% { --lb-sheen-x: 160%; }
+  62%, 100% { --lb-sheen-x: -150%; }
 }
 
 .lb-book-mount {
@@ -1702,7 +1815,9 @@ body.overlay-open {
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: radial-gradient(64% 54% at 50% 47%, rgba(255, 236, 198, .42), rgba(255, 236, 198, 0) 72%);
+  background:
+    radial-gradient(58% 46% at 18% 14%, rgba(255, 157, 190, .18), rgba(255, 157, 190, 0) 72%),
+    radial-gradient(58% 46% at 84% 88%, rgba(154, 216, 255, .2), rgba(154, 216, 255, 0) 72%);
 }
 
 .lb-book-mount.is-loading::before {
@@ -1710,7 +1825,7 @@ body.overlay-open {
   position: absolute;
   inset: 8%;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--blush) 0%, var(--sky-soft) 55%, var(--lavender) 100%);
+  background: linear-gradient(135deg, rgba(255, 224, 236, .95) 0%, rgba(189, 230, 255, .92) 48%, rgba(195, 185, 255, .95) 100%);
   background-size: 170% 170%;
   opacity: .85;
   animation: pola-shimmer 1.8s ease-in-out infinite alternate;
@@ -1727,14 +1842,14 @@ body.overlay-open {
   width: auto;
   height: auto;
   padding: var(--lb-mat-pad);
-  border: 1px solid rgba(224, 166, 66, .55);
-  border-radius: 14px;
+  border: 1.5px solid rgba(255, 143, 190, .85);
+  border-radius: 16px;
   background: var(--lb-mat-bg);
   box-shadow:
-    0 2px 4px rgba(67, 54, 92, .14),
-    0 10px 24px rgba(67, 54, 92, .22),
-    0 22px 44px rgba(67, 54, 92, .14),
-    0 0 30px rgba(255, 217, 122, .22);
+    0 0 0 1px rgba(255, 255, 255, .85),
+    0 0 18px rgba(154, 216, 255, .42),
+    0 0 42px rgba(255, 157, 190, .28),
+    0 14px 30px rgba(67, 54, 92, .28);
   object-fit: contain;
   opacity: 0;
   transition: opacity .24s ease;
@@ -1747,20 +1862,20 @@ body.overlay-open {
   opacity: 1;
 }
 
-/* 照片装裱：奶白卡纸衬边 + 烫金发丝边 + 四角相角 + 层叠柔影（回退相框 #lbImg 共用） */
+/* 照片装裱：全息镭射相纸 + 霓虹棱镜相角 + 青粉霓虹光晕（回退相框 #lbImg 共用） */
 #lbImg {
   padding: var(--lb-mat-pad);
-  border: 1px solid rgba(224, 166, 66, .55);
-  border-radius: 14px;
+  border: 1.5px solid rgba(255, 143, 190, .85);
+  border-radius: 16px;
   background: var(--lb-mat-bg);
   box-shadow:
-    0 2px 4px rgba(67, 54, 92, .14),
-    0 10px 24px rgba(67, 54, 92, .22),
-    0 22px 44px rgba(67, 54, 92, .14),
-    0 0 30px rgba(255, 217, 122, .22);
+    0 0 0 1px rgba(255, 255, 255, .85),
+    0 0 18px rgba(154, 216, 255, .42),
+    0 0 42px rgba(255, 157, 190, .28),
+    0 14px 30px rgba(67, 54, 92, .28);
 }
 
-/* 奶白卡纸相框：内衬 #lbImg + 骨架微光 #lbSpinner */
+/* 云上童话全息霓虹相框：暖纸糖屑底 + 旋转粉彩霓虹环 + 赛博角标 + 扫光（与书本页 .lb-book-page 成对） */
 #lbFrame {
   position: relative;
   grid-column: 1;
@@ -1773,17 +1888,15 @@ body.overlay-open {
   min-height: min(210px, 30svh);
   margin: 0;
   padding: var(--lb-frame-pad);
-  border: 1px solid rgba(224, 166, 66, .52);
+  border: 0;
   border-radius: 22px;
   background: var(--lb-paper-bg);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .95),
-    0 4px 0 rgba(255, 251, 244, .96),
-    0 5px 0 rgba(226, 208, 248, .8),
-    0 6px 0 rgba(186, 166, 224, .5),
-    0 16px 26px rgba(20, 12, 48, .3),
-    0 26px 56px rgba(20, 12, 48, .44),
-    0 0 64px rgba(255, 214, 232, .22);
+    0 0 0 1px rgba(255, 255, 255, .85),
+    0 0 20px rgba(255, 157, 190, .42),
+    0 0 46px rgba(154, 216, 255, .38),
+    0 0 88px rgba(195, 185, 255, .36),
+    0 20px 48px rgba(67, 54, 92, .34);
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -1838,16 +1951,16 @@ body.overlay-open {
   position: absolute;
   inset: calc(var(--lb-frame-pad) + 1px);
   z-index: 0;
-  border-radius: 12px;
+  border-radius: 16px;
   overflow: hidden;
-  background: linear-gradient(135deg, rgba(255, 224, 236, .92) 0%, rgba(189, 230, 255, .88) 48%, rgba(195, 185, 255, .92) 100%);
+  background: linear-gradient(135deg, rgba(255, 224, 236, .95) 0%, rgba(189, 230, 255, .92) 48%, rgba(195, 185, 255, .95) 100%);
 }
 
 #lbSpinner::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, rgba(255, 251, 245, 0) 28%, rgba(255, 251, 245, .8) 50%, rgba(255, 251, 245, 0) 72%);
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 28%, rgba(255, 255, 255, .62) 50%, rgba(255, 255, 255, 0) 72%);
   transform: translateX(-100%);
   animation: lb-shimmer 1.5s ease-in-out infinite;
 }
@@ -2036,36 +2149,11 @@ body.overlay-open {
   right: 18px;
 }
 
-.lb-zoom-hint {
-  position: absolute;
-  left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 2;
-  transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-  margin: 0;
-  padding: 6px 16px;
-  border: 2px solid rgba(255, 255, 255, .5);
-  border-radius: 999px;
-  background: rgba(255, 251, 245, .88);
-  color: var(--plum);
-  font-family: var(--font-round);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: .04em;
-  text-align: center;
-  pointer-events: none;
-  box-shadow: 0 8px 18px rgba(10, 6, 32, .32);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
 /* ── 观片器移动端：说明卡下移到照片下方并可滚动 ───────────────── */
 @media (max-width: 860px) {
   #lightbox {
     --lb-frame-pad: 16px;
-    --lb-mat-pad: 9px;
+    --lb-mat-pad: 11px;
   }
 
   .lb-backdrop-img {
@@ -2090,18 +2178,18 @@ body.overlay-open {
     min-width: min(260px, 64vw);
     min-height: min(190px, 24svh);
     padding: var(--lb-frame-pad);
-    border-radius: 20px;
+    border-radius: 22px;
   }
 
   #lbImg {
     max-width: min(88vw, calc(100vw - 76px));
     max-height: min(72svh, calc(100svh - 200px - 32svh));
-    border-radius: 12px;
+    border-radius: 16px;
   }
 
   #lbSpinner {
     inset: calc(var(--lb-frame-pad) + 1px);
-    border-radius: 12px;
+    border-radius: 16px;
   }
 
   .lb-caption {
@@ -2145,12 +2233,6 @@ body.overlay-open {
     inset: calc(68px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right, 0px)) calc(56px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left, 0px));
   }
 
-  .lb-zoom-hint {
-    bottom: calc(14px + env(safe-area-inset-bottom));
-    padding: 5px 12px;
-    font-size: 11.5px;
-  }
-
   .lb-nav {
     top: 36%;
     margin-top: 0;
@@ -2172,6 +2254,12 @@ body.overlay-open {
   #lbImg.is-ready,
   .lb-star,
   #lbSpinner::before,
+  #lbFrame::before,
+  #lbFrame::after,
+  .lb-frame-inner,
+  .lb-book-page::before,
+  .lb-book-page::after,
+  #lbBookWrap::after,
   .lb-zoom-spinner::before {
     animation: none !important;
   }
