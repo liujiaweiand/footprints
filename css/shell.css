@@ -1650,7 +1650,8 @@ body.overlay-open {
 .lb-book-simple .lb-book-page.is-flip-prev {
   display: block;
   z-index: 2;
-  animation: lb-simple-turn-prev 520ms cubic-bezier(.3, 0, .2, 1) both;
+  transform-origin: right center;
+  animation: lb-simple-turn-prev 520ms cubic-bezier(.4, 0, .2, 1) both;
 }
 
 @keyframes lb-simple-turn-next {
@@ -1660,9 +1661,9 @@ body.overlay-open {
 }
 
 @keyframes lb-simple-turn-prev {
-  0% { transform: rotateY(-86deg); opacity: 0; }
-  25% { opacity: 1; }
-  100% { transform: rotateY(0deg); opacity: 1; }
+  0% { transform: rotateY(0deg); opacity: 1; }
+  65% { transform: rotateY(62deg); opacity: 1; }
+  100% { transform: rotateY(86deg); opacity: 0; }
 }
 
 .lb-book-page {

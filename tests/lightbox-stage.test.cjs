@@ -591,15 +591,15 @@ test("Android uses the lightweight transform-only book flip instead of StPageFli
   assert.equal(pages[0].classList.contains("is-flip-next"), false);
   assert.equal(pages[1].classList.contains("is-active"), true);
 
-  /* 上一张：上一页从左侧书脊 unfold 覆盖当前页 */
+  /* 上一张：当前页向右折走（镜像方向），上一页已铺在下方 */
   n.lbPrev.fire("click", { preventDefault() {} });
-  assert.equal(pages[0].classList.contains("is-flip-prev"), true);
-  assert.equal(pages[1].classList.contains("is-active"), true);
+  assert.equal(pages[0].classList.contains("is-active"), true);
+  assert.equal(pages[1].classList.contains("is-flip-prev"), true);
   runTimers(env.calls, 520);
   assert.equal(n.lbCount.textContent, "1 / 3");
   assert.equal(pages[0].classList.contains("is-active"), true);
-  assert.equal(pages[0].classList.contains("is-flip-prev"), false);
   assert.equal(pages[1].classList.contains("is-active"), false);
+  assert.equal(pages[1].classList.contains("is-flip-prev"), false);
 
   env.UI.closeOverlay("lightbox");
   assert.equal(env.calls.flyOutTarget, imgs[0], "flight target still points at the active page photo");

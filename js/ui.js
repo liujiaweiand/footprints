@@ -1255,7 +1255,9 @@
       targetEl.classList.add("is-active");
       currentEl.classList.add("is-flip-next");
     } else {
-      targetEl.classList.add("is-flip-prev");
+      /* 上一张：当前页向右折走，露出下方上一页（与下一张向左折走镜像相反） */
+      targetEl.classList.add("is-active");
+      currentEl.classList.add("is-flip-prev");
     }
     if (typeof root.setTimeout === "function") {
       state.simpleTimer = root.setTimeout(function () {
