@@ -129,3 +129,73 @@ test("photoMonths sorts by key desc and puts undated months last; filter handles
   assert.deepEqual(lib.filterPhotosByMonth(photos, "").map((p) => p.mediaId), ["x", "y", "z", "w", "v"]);
   assert.deepEqual(lib.filterPhotosByMonth(photos, "all").map((p) => p.mediaId), ["x", "y", "z", "w", "v"]);
 });
+
+test("parseTags splits comma variants, trims and dedupes", () => {
+  assert.deepEqual(lib.parseTags(" 日常, 户外，日常、旅行 "), ["日常", "户外", "旅行"]);
+  assert.deepEqual(lib.parseTags("  "), []);
+  assert.deepEqual(lib.parseTags(" , ， 、 "), []);
+  assert.deepEqual(lib.parseTags(null), []);
+  assert.deepEqual(lib.parseTags(undefined), []);
+  assert.deepEqual(lib.parseTags("a,b,a"), ["a", "b"]);
+});
+
+test("recordTags trims stored arrays and ignores bad values without splitting punctuation", () => {
+  assert.deepEqual(lib.recordTags({ tags: [" 户外 ", "", null, "户外", "旅行"] }), ["户外", "旅行"]);
+  assert.deepEqual(lib.recordTags({ tags: ["a,b"] }), ["a,b"]);
+  assert.deepEqual(lib.recordTags({ tags: null }), []);
+  assert.deepEqual(lib.recordTags({}), []);
+  assert.deepEqual(lib.recordTags(null), []);
+});
+
+test("photoTagCounts counts photos per tag ordered by count then first appearance", () => {
+  const photo = (id, date, tags) => {
+    const record = rec(id, date, "photo", ["m-" + id]);
+    record.tags = tags;
+    return { record, mediaId: id };
+  };
+  const photos = [
+    photo("a", "2026-12-02", ["户外", "日常"]),
+    photo("b", "2026-12-01", ["户外"]),
+    photo("c", "2026-11-01", ["户外", "日常", "旅行"]),
+  ];
+  assert.deepEqual(lib.photoTagCounts(photos), [
+    { name: "户外", count: 3 },
+    { name: "日常", count: 2 },
+    { name: "旅行", count: 1 },
+  ]);
+  const tied = [
+    photo("x", "2026-12-03", ["夏天"]),
+    photo("y", "2026-12-02", ["冬天"]),
+    photo("z", "2026-12-01", ["夏天", "冬天"]),
+  ];
+  assert.deepEqual(lib.photoTagCounts(tied), [
+    { name: "夏天", count: 2 },
+    { name: "冬天", count: 2 },
+  ]);
+  assert.deepEqual(lib.photoTagCounts([]), []);
+  assert.deepEqual(lib.photoTagCounts(null), []);
+});
+
+test("filterPhotosByTag and filterPhotos combine tag and month with AND", () => {
+  const photo = (id, date, tags) => {
+    const record = rec(id, date, "photo", ["m-" + id]);
+    record.tags = tags;
+    return { record, mediaId: id };
+  };
+  const photos = [
+    photo("a", "2026-12-02", ["户外", "日常"]),
+    photo("b", "2026-12-01", ["户外"]),
+    photo("c", "2026-11-01", ["户外", "日常", "旅行"]),
+  ];
+  assert.deepEqual(lib.filterPhotosByTag(photos, "户外").map((p) => p.mediaId), ["a", "b", "c"]);
+  assert.deepEqual(lib.filterPhotosByTag(photos, "日常").map((p) => p.mediaId), ["a", "c"]);
+  assert.deepEqual(lib.filterPhotosByTag(photos, "all").map((p) => p.mediaId), ["a", "b", "c"]);
+  assert.deepEqual(lib.filterPhotosByTag(photos, "").map((p) => p.mediaId), ["a", "b", "c"]);
+  assert.deepEqual(lib.filterPhotosByTag(photos, "旅行").map((p) => p.mediaId), ["c"]);
+  assert.deepEqual(lib.filterPhotosByTag(photos, "不存在"), []);
+  assert.deepEqual(lib.filterPhotos(photos, { tag: "日常", month: "2026-12" }).map((p) => p.mediaId), ["a"]);
+  assert.deepEqual(lib.filterPhotos(photos, { tag: "all", month: "2026-11" }).map((p) => p.mediaId), ["c"]);
+  assert.deepEqual(lib.filterPhotos(photos, { tag: "旅行", month: "2026-12" }), []);
+  assert.deepEqual(lib.filterPhotos(photos, { tag: "all", month: "all" }).map((p) => p.mediaId), ["a", "b", "c"]);
+  assert.deepEqual(lib.filterPhotos(photos, null).map((p) => p.mediaId), ["a", "b", "c"]);
+});

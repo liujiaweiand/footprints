@@ -968,6 +968,35 @@
     return bar;
   }
 
+  /* 标签胶囊：全部 + 有照片的标签（label + 照片数）；没有标签时不渲染整行 */
+  function tagChip(name, label, count, active) {
+    var btn = el("button", "chip tag-chip" + (active ? " active" : ""));
+    btn.type = "button";
+    btn.setAttribute("data-action", "gallery-tag");
+    btn.setAttribute("data-tag", name);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    btn.appendChild(el("span", "tag-chip-label", label));
+    if (count !== undefined && count !== null) {
+      btn.appendChild(el("span", "tag-chip-count", count));
+    }
+    return btn;
+  }
+
+  function buildTagChips(tags, activeTag) {
+    if (!Array.isArray(tags) || !tags.length) return null;
+    var active = activeTag || "all";
+    var bar = el("div", "tag-chips");
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "按标签筛选");
+    bar.appendChild(tagChip("all", "全部", undefined, active === "all"));
+    tags.forEach(function (item) {
+      if (!item || !item.name) return;
+      var name = String(item.name);
+      bar.appendChild(tagChip(name, name, item.count, active === name));
+    });
+    return bar;
+  }
+
   /* 相册手账墙：按 wallCardMeta 预估高度用 masonryColumns 贪心均衡分列，空列不渲染；
      每列 .gallery-col（附带 .wall-col 语义别名，样式由 css/views.css 的
      .gallery-col 规则接管）直接子元素 = 拍立得按钮；列内 4 张一循环做宽窄 /
@@ -1005,15 +1034,21 @@
     return wall;
   }
 
-  /* ── renderGallery(rootEl, { photos, months, activeMonth, shown }) ──
-     photos：已按 activeMonth 过滤后的完整列表；months：photoMonths(allPhotos)；
-     activeMonth："all" 或 "YYYY-MM"；shown：当前已显示数量（默认 60）。 */
+  /* ── renderGallery(rootEl, { photos, months, activeMonth, tags, activeTag, totalPhotos, shown }) ──
+     photos：已按当前标签 + 月份过滤后的列表；months：photoMonths(全部照片)；
+     activeMonth："all" 或 "YYYY-MM"；tags：photoTagCounts(全部照片) 的 { name, count }；
+     activeTag："all" 或标签名；totalPhotos：全部照片数（区分空相册与空筛选结果）；
+     shown：当前已显示数量（默认 60）。 */
   function renderGallery(rootEl, model) {
     if (!rootEl) return;
     var data = model || {};
     var photos = Array.isArray(data.photos) ? data.photos : [];
     var months = Array.isArray(data.months) ? data.months : [];
+    var tags = Array.isArray(data.tags) ? data.tags : [];
     var activeMonth = data.activeMonth ? String(data.activeMonth) : "all";
+    var activeTag = data.activeTag ? String(data.activeTag) : "all";
+    var totalRaw = Number(data.totalPhotos);
+    var hasAnyPhoto = isFinite(totalRaw) ? totalRaw > 0 : photos.length > 0;
     var shownRaw = Number(data.shown);
     var shown = isFinite(shownRaw) && shownRaw > 0 ? Math.floor(shownRaw) : GALLERY_DEFAULT_SHOWN;
     rootEl.textContent = "";
@@ -1036,7 +1071,7 @@
     head.appendChild(upload);
     rootEl.appendChild(head);
 
-    if (!photos.length) {
+    if (!hasAnyPhoto) {
       /* 空相册：不渲染筛选条，直接空状态 + CTA */
       var cta = el("button", "btn primary", "放一张新照片");
       cta.type = "button";
@@ -1048,7 +1083,21 @@
       return;
     }
 
+    var tagBar = buildTagChips(tags, activeTag);
+    if (tagBar) rootEl.appendChild(tagBar);
     rootEl.appendChild(buildMonthChips(months, activeMonth));
+
+    if (!photos.length) {
+      /* 标签 + 月份组合筛选后为空：保留筛选条，给出重置入口 */
+      var reset = el("button", "btn ghost", "查看全部照片");
+      reset.type = "button";
+      reset.setAttribute("data-action", "gallery-reset");
+      var emptyFiltered = emptyState("#ill-frame", "这个筛选下还没有照片", "换个标签或月份看看吧", reset);
+      emptyFiltered.classList.add("gallery-empty", "gallery-empty-filter");
+      emptyFiltered.setAttribute("data-reveal", "");
+      rootEl.appendChild(emptyFiltered);
+      return;
+    }
 
     var cols = galleryColCount();
     rootEl.appendChild(buildGalleryWall(photos.slice(0, shown), cols));

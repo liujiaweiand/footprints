@@ -9,6 +9,10 @@
   var VIEW_NAMES = ["home", "timeline", "gallery", "diary", "settings"];
   var MAX_FILES_PER_RECORD = 30;
   var GALLERY_BATCH = 60;
+
+  function defaultGalleryState() {
+    return { month: "all", tag: "all", shown: GALLERY_BATCH };
+  }
   var PASSWORD_RULE = "密码至少需要 6 位，且不超过 128 位。";
   var AUTH_COPY = {
     login: {
@@ -86,7 +90,7 @@
     quickUrls: [],
     quickUploading: false,
     quickUploadToken: 0,
-    gallery: { month: "all", shown: GALLERY_BATCH }
+    gallery: { month: "all", tag: "all", shown: GALLERY_BATCH }
   };
 
   var media = window.FootprintsMedia.create({
@@ -406,7 +410,7 @@
     state.profile = null;
     state.loadedOnce = false;
     state.loadFailed = false;
-    state.gallery = { month: "all", shown: GALLERY_BATCH };
+    state.gallery = defaultGalleryState();
     /* 作废进行中的快捷上传并解除面板忙锁 */
     state.quickUploadToken += 1;
     setQuickUploading(false);
@@ -559,12 +563,14 @@
     if (state.quickUploading) return;
     var dateEl = $("quickDate");
     var captionEl = $("quickCaption");
+    var tagsEl = $("quickTags");
     var filesEl = $("quickFiles");
     if (dateEl) {
       dateEl.value = todayLocal();
       syncControl(dateEl);
     }
     if (captionEl) captionEl.value = "";
+    if (tagsEl) tagsEl.value = "";
     if (filesEl) filesEl.value = "";
     setQuickUploading(false);
     notice($("quickNotice"), "");
@@ -594,7 +600,7 @@
       dateEl.value = todayLocal();
       syncControl(dateEl);
     }
-    ["entryTitle", "entryContent", "entryFiles"].forEach(function (id) {
+    ["entryTitle", "entryContent", "entryTags", "entryFiles"].forEach(function (id) {
       var node = $(id);
       if (node) node.value = "";
     });
@@ -896,10 +902,11 @@
     } else if (list === "wall") {
       raw = L.pickHomeData(state.records).photos;
     } else if (list === "gallery") {
-      /* 相册：用当前月份过滤后的完整列表（不只已显示的批次），
+      /* 相册：用当前标签 + 月份过滤后的完整列表（不只已显示的批次），
          观片器才能翻到过滤结果的最后一张 */
       var galleryMonth = state.gallery ? state.gallery.month : "all";
-      raw = L.filterPhotosByMonth(L.collectPhotos(state.records), galleryMonth);
+      var galleryTag = state.gallery ? state.gallery.tag : "all";
+      raw = L.filterPhotos(L.collectPhotos(state.records), { month: galleryMonth, tag: galleryTag });
     }
     var birthDate = state.profile ? state.profile.birth_date : "";
     return raw.map(function (item) {
@@ -1087,8 +1094,8 @@
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
-  /* ── 相册页：月份筛选 + 分批加载 ─────────────────────────────── */
-  /* options.flip=true（仅月份筛选传入）：重渲染前采样 .pola-btn 矩形快照，
+  /* ── 相册页：标签 / 月份筛选 + 分批加载 ─────────────────────── */
+  /* options.flip=true（筛选切换时传入）：重渲染前采样 .pola-btn 矩形快照，
      渲染后由 Flip 把仍然存在的卡片从旧位置平滑重排到新位置；没有共有卡片
      时不启动 Flip，照常走通用 reveal 入场。 */
   function renderGalleryView(options) {
@@ -1107,9 +1114,10 @@
       }
     }
     if (M && typeof M.killAll === "function") M.killAll();
-    if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
+    if (!state.gallery) state.gallery = defaultGalleryState();
     var allPhotos = L.collectPhotos(state.records);
     var months = L.photoMonths(allPhotos);
+    var tagOptions = L.photoTagCounts(allPhotos);
     var month = state.gallery.month || "all";
     if (month !== "all") {
       var monthExists = false;
@@ -1119,10 +1127,22 @@
       if (!monthExists) month = "all";
     }
     state.gallery.month = month;
+    var tag = state.gallery.tag || "all";
+    if (tag !== "all") {
+      var tagExists = false;
+      for (var t = 0; t < tagOptions.length; t += 1) {
+        if (tagOptions[t] && tagOptions[t].name === tag) { tagExists = true; break; }
+      }
+      if (!tagExists) tag = "all";
+    }
+    state.gallery.tag = tag;
     V.renderGallery(galleryRoot, {
-      photos: L.filterPhotosByMonth(allPhotos, month),
+      photos: L.filterPhotos(allPhotos, { month: month, tag: tag }),
       months: months,
       activeMonth: month,
+      tags: tagOptions,
+      activeTag: tag,
+      totalPhotos: allPhotos.length,
       shown: state.gallery.shown
     });
     media.mountLazy(galleryRoot);
@@ -1179,25 +1199,48 @@
     if (M && typeof M.refresh === "function") M.refresh();
   }
 
-  /* 切换月份：回到第一批加载量，并把键盘焦点还给选中的 chip */
-  function changeGalleryMonth(month) {
-    if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
-    state.gallery.month = month || "all";
-    state.gallery.shown = GALLERY_BATCH;
-    renderGalleryView({ flip: true });
+  /* 筛选切换后把键盘焦点还给选中的 chip */
+  function focusGalleryChip(action, attr, value) {
     var galleryRoot = $("view-gallery");
     if (!galleryRoot) return;
-    var chips = galleryRoot.querySelectorAll('[data-action="gallery-month"]');
+    var chips = galleryRoot.querySelectorAll('[data-action="' + action + '"]');
     for (var i = 0; i < chips.length; i += 1) {
-      if (chips[i].getAttribute("data-month") === state.gallery.month) {
+      if (chips[i].getAttribute(attr) === value) {
         try { chips[i].focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
-        break;
+        return;
       }
     }
   }
 
+  /* 切换月份：回到第一批加载量，并把键盘焦点还给选中的 chip */
+  function changeGalleryMonth(month) {
+    if (!state.gallery) state.gallery = defaultGalleryState();
+    state.gallery.month = month || "all";
+    state.gallery.shown = GALLERY_BATCH;
+    renderGalleryView({ flip: true });
+    focusGalleryChip("gallery-month", "data-month", state.gallery.month);
+  }
+
+  /* 切换标签：与月份筛选叠加（AND），回到第一批加载量并归还焦点 */
+  function changeGalleryTag(tag) {
+    if (!state.gallery) state.gallery = defaultGalleryState();
+    state.gallery.tag = tag || "all";
+    state.gallery.shown = GALLERY_BATCH;
+    renderGalleryView({ flip: true });
+    focusGalleryChip("gallery-tag", "data-tag", state.gallery.tag);
+  }
+
+  function resetGalleryFilters() {
+    if (!state.gallery) state.gallery = defaultGalleryState();
+    state.gallery.month = "all";
+    state.gallery.tag = "all";
+    state.gallery.shown = GALLERY_BATCH;
+    renderGalleryView({ flip: true });
+    focusGalleryChip("gallery-tag", "data-tag", "all");
+  }
+
   function showMoreGallery() {
-    if (!state.gallery) state.gallery = { month: "all", shown: GALLERY_BATCH };
+    if (!state.gallery) state.gallery = defaultGalleryState();
     var previous = state.gallery.shown;
     state.gallery.shown += GALLERY_BATCH;
     renderGalleryView();
@@ -1210,7 +1253,10 @@
       try { more.focus({ preventScroll: true }); } catch (error) { /* 忽略 */ }
       return;
     }
-    var photos = L.filterPhotosByMonth(L.collectPhotos(state.records), state.gallery.month || "all");
+    var photos = L.filterPhotos(L.collectPhotos(state.records), {
+      month: state.gallery.month || "all",
+      tag: state.gallery.tag || "all"
+    });
     var firstNew = photos[previous];
     var targetId = firstNew && firstNew.mediaId ? String(firstNew.mediaId) : "";
     if (!targetId) return;
@@ -1304,8 +1350,10 @@
       return;
     }
     var captionEl = $("quickCaption");
+    var tagsEl = $("quickTags");
     var caption = captionEl ? captionEl.value.trim() : "";
     var title = caption || L.defaultPhotoTitle(date);
+    var tags = L.parseTags(tagsEl ? tagsEl.value : "");
 
     var submitId = (state.quickUploadToken += 1);
     var panel = $("quickUpload");
@@ -1330,6 +1378,7 @@
         title: title,
         content: "",
         happenedOn: date,
+        tags: tags,
         mediaPaths: ids
       });
       var created = Array.isArray(saved) ? saved[0] : saved;
@@ -1386,10 +1435,12 @@
     var dateEl = $("entryDate");
     var titleEl = $("entryTitle");
     var contentEl = $("entryContent");
+    var tagsEl = $("entryTags");
     var filesEl = $("entryFiles");
     var date = dateEl ? dateEl.value : "";
     var title = titleEl ? titleEl.value.trim() : "";
     var content = contentEl ? contentEl.value.trim() : "";
+    var tags = L.parseTags(tagsEl ? tagsEl.value : "");
     var files = filesEl && filesEl.files ? Array.prototype.slice.call(filesEl.files) : [];
 
     if (!date) {
@@ -1432,6 +1483,7 @@
         title: title,
         content: content,
         happenedOn: date,
+        tags: tags,
         mediaPaths: ids
       });
       var created = Array.isArray(saved) ? saved[0] : saved;
@@ -1770,6 +1822,74 @@
     }
   }
 
+  /* ── 编辑标签：观片器说明卡进入，保存后同步相册筛选 ─────────── */
+  var pendingTagRecordId = "";
+
+  function findRecordById(id) {
+    for (var i = 0; i < state.records.length; i += 1) {
+      var record = state.records[i];
+      if (record && record.id != null && String(record.id) === String(id)) return record;
+    }
+    return null;
+  }
+
+  function openTagEditor() {
+    if (!state.session) return;
+    var recordId = UI.currentLightboxRecordId ? UI.currentLightboxRecordId() : "";
+    if (!recordId) return;
+    var record = findRecordById(recordId);
+    if (!record) {
+      UI.toast("记录不存在或已被删除。", "error");
+      return;
+    }
+    pendingTagRecordId = recordId;
+    var input = $("tagEditorInput");
+    if (input) input.value = L.recordTags(record).join(", ");
+    var saveBtn = $("tagEditorSave");
+    if (saveBtn) saveBtn.disabled = false;
+    notice($("tagEditorNotice"), "");
+    UI.openOverlay("tagEditorBackdrop");
+  }
+
+  async function submitTagEditor(event) {
+    if (event) event.preventDefault();
+    var recordId = pendingTagRecordId;
+    if (!recordId || !state.session) return;
+    var input = $("tagEditorInput");
+    var tags = L.parseTags(input ? input.value : "");
+    var saveBtn = $("tagEditorSave");
+    if (saveBtn) saveBtn.disabled = true;
+    notice($("tagEditorNotice"), "正在保存…", "ok");
+    try {
+      var result = await api.updateRecordTags(state.session.token, recordId, tags);
+      if (!result || result.ok === false) {
+        notice($("tagEditorNotice"), (result && result.reason === "not_found") ? "记录不存在或已被删除。" : "保存失败，请稍后重试。", "error");
+        if (saveBtn) saveBtn.disabled = false;
+        return;
+      }
+      var record = findRecordById(recordId);
+      if (record) record.tags = tags.slice();
+      pendingTagRecordId = "";
+      notice($("tagEditorNotice"), "");
+      UI.closeOverlay("tagEditorBackdrop");
+      UI.toast("标签已更新");
+      if (typeof UI.refreshLightboxMeta === "function") UI.refreshLightboxMeta();
+      if (state.view === "gallery") renderGalleryView();
+    } catch (error) {
+      if (handleUnauthorized(error)) {
+        pendingTagRecordId = "";
+        UI.closeOverlay("tagEditorBackdrop");
+        return;
+      }
+      var raw = error && error.message ? String(error.message) : "";
+      var message = /app_update_record_tags|PGRST202|Could not find the function|does not exist/i.test(raw)
+        ? "云端还没启用标签编辑，请先执行 sql/2026-12-29-update-record-tags.sql。"
+        : api.friendlyError(error, "保存失败，请稍后重试。");
+      notice($("tagEditorNotice"), message, "error");
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
   /* ── 删除照片：观片器内发起，确认后调用 RPC 并刷新 ───────────── */
   var pendingDeleteMediaId = "";
 
@@ -1861,6 +1981,9 @@
     var editorForm = $("editorForm");
     if (editorForm) editorForm.addEventListener("submit", submitEditor);
 
+    var tagEditorForm = $("tagEditorForm");
+    if (tagEditorForm) tagEditorForm.addEventListener("submit", submitTagEditor);
+
     var entryFilesInput = $("entryFiles");
     if (entryFilesInput) entryFilesInput.addEventListener("change", syncEntryFilesLabel);
 
@@ -1874,6 +1997,7 @@
     UI.onOverlayClose("editorBackdrop", function () { resetPolish(); closeControlPopups(); });
     UI.onOverlayClose("quickUpload", function () { closeControlPopups(); });
     UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
+    UI.onOverlayClose("tagEditorBackdrop", function () { pendingTagRecordId = ""; });
     UI.onOverlayClose("lightbox", function () { cleanupWallFlightTrigger(); });
 
     /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut） */
@@ -1945,6 +2069,21 @@
         if (action === "gallery-month") {
           event.preventDefault();
           changeGalleryMonth(actionTrigger.getAttribute("data-month"));
+          return;
+        }
+        if (action === "gallery-tag") {
+          event.preventDefault();
+          changeGalleryTag(actionTrigger.getAttribute("data-tag"));
+          return;
+        }
+        if (action === "gallery-reset") {
+          event.preventDefault();
+          resetGalleryFilters();
+          return;
+        }
+        if (action === "edit-tags") {
+          event.preventDefault();
+          openTagEditor();
           return;
         }
         if (action === "gallery-more") {

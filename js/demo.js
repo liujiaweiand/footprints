@@ -45,7 +45,7 @@
   }
 
   function buildSeedRecords() {
-    return [
+    var records = [
       {
         id: "demo-p5",
         kind: "photo",
@@ -159,6 +159,26 @@
         media_paths: []
       }
     ];
+    var seedTags = {
+      "demo-p5": ["节日", "冬天"],
+      "demo-m6": ["第一次"],
+      "demo-p4": ["户外", "秋天"],
+      "demo-d3": ["日常"],
+      "demo-p3": ["户外", "旅行"],
+      "demo-m5": ["第一次"],
+      "demo-d2": ["日常"],
+      "demo-m4": ["第一次"],
+      "demo-p2": ["第一次", "夏天"],
+      "demo-m3": ["第一次"],
+      "demo-p1": ["户外", "日常"],
+      "demo-d1": ["日常"],
+      "demo-m2": ["第一次"],
+      "demo-m1": ["第一次"]
+    };
+    return records.map(function (record) {
+      record.tags = Array.isArray(seedTags[record.id]) ? seedTags[record.id].slice() : [];
+      return record;
+    });
   }
 
   function hashString(value) {
@@ -377,11 +397,23 @@
           title: typeof data.title === "string" ? data.title : "",
           content: typeof data.content === "string" ? data.content : "",
           happened_on: typeof data.happenedOn === "string" ? data.happenedOn : "",
+          tags: Array.isArray(data.tags) ? data.tags.slice() : [],
           media_paths: Array.isArray(data.mediaPaths) ? data.mediaPaths.slice() : []
         };
         nextRecordId += 1;
         records.unshift(created);
         return [created];
+      },
+      updateRecordTags: async function (token, recordId, tags) {
+        var clean = Array.isArray(tags) ? tags.slice() : [];
+        var found = false;
+        records = records.map(function (r) {
+          if (!r || r.id !== recordId) return r;
+          found = true;
+          return Object.assign({}, r, { tags: clean.slice() });
+        });
+        if (!found) return { ok: false, reason: "not_found" };
+        return { ok: true };
       },
       uploadMedia: async function (token, media) {
         var data = media || {};

@@ -616,6 +616,27 @@
       bodyEl.scrollTop = 0;
     }
 
+    var tagsEl = lbById("lbTags");
+    if (tagsEl) {
+      tagsEl.textContent = "";
+      var rawTags = Array.isArray(record.tags) ? record.tags : [];
+      var seenTags = Object.create(null);
+      var shownTags = 0;
+      for (var t = 0; t < rawTags.length; t += 1) {
+        var tag = rawTags[t] === null || typeof rawTags[t] === "undefined" ? "" : String(rawTags[t]).trim();
+        if (!tag || seenTags[tag]) continue;
+        seenTags[tag] = true;
+        var chip = doc.createElement("span");
+        chip.className = "lb-tag";
+        chip.textContent = tag;
+        tagsEl.appendChild(chip);
+        shownTags += 1;
+      }
+      tagsEl.classList.toggle("hidden", shownTags === 0);
+    }
+    var tagEditBtn = doc.getElementById("lbTagEdit");
+    if (tagEditBtn) tagEditBtn.classList.toggle("hidden", !record.id);
+
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
 
@@ -2775,6 +2796,11 @@
     });
     var bodyEl = doc.getElementById("lbBody");
     if (bodyEl) bodyEl.classList.add("hidden");
+    var tagsEl = doc.getElementById("lbTags");
+    if (tagsEl) {
+      tagsEl.textContent = "";
+      tagsEl.classList.add("hidden");
+    }
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
   }
@@ -2823,6 +2849,18 @@
     return item && item.mediaId ? item.mediaId : "";
   }
 
+  function currentLightboxRecordId() {
+    if (!lb.isOpen || !lb.items || !lb.items.length) return "";
+    var item = lb.items[lb.index];
+    var record = item && item.record;
+    return record && record.id != null ? String(record.id) : "";
+  }
+
+  function refreshLightboxMeta() {
+    if (!lb.isOpen || !lb.items || !lb.items.length) return;
+    lbRenderMeta(lb.index);
+  }
+
   function openLightbox(items, startIndex, opener) {
     var doc = getDoc();
     if (!doc) return;
@@ -2857,4 +2895,6 @@
   root.FootprintsUI.initLightbox = initLightbox;
   root.FootprintsUI.openLightbox = openLightbox;
   root.FootprintsUI.currentLightboxMediaId = currentLightboxMediaId;
+  root.FootprintsUI.currentLightboxRecordId = currentLightboxRecordId;
+  root.FootprintsUI.refreshLightboxMeta = refreshLightboxMeta;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -64,6 +64,33 @@
     return head + out;
   }
 
+  function parseTags(value) {
+    if (value === null || typeof value === "undefined") return [];
+    var parts = String(value).split(/[,，、]/);
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < parts.length; i += 1) {
+      var tag = parts[i].trim();
+      if (!tag || seen[tag]) continue;
+      seen[tag] = true;
+      out.push(tag);
+    }
+    return out;
+  }
+
+  function recordTags(record) {
+    var raw = record && Array.isArray(record.tags) ? record.tags : [];
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < raw.length; i += 1) {
+      var tag = raw[i] === null || typeof raw[i] === "undefined" ? "" : String(raw[i]).trim();
+      if (!tag || seen[tag]) continue;
+      seen[tag] = true;
+      out.push(tag);
+    }
+    return out;
+  }
+
   function defaultPhotoTitle(dateISO) {
     if (!dateISO) return "照片";
     return formatDate(dateISO) + " 的照片";
@@ -213,6 +240,47 @@
     return list.filter(function (photo) {
       return monthKey(photo && photo.record && photo.record.happened_on) === key;
     });
+  }
+
+  /* 相册标签选项：按照片数倒序，同数量按首次出现（日期新→旧）排序 */
+  function photoTagCounts(photos) {
+    var list = Array.isArray(photos) ? photos : [];
+    var counts = Object.create(null);
+    var order = Object.create(null);
+    var names = [];
+    for (var i = 0; i < list.length; i += 1) {
+      var tags = recordTags(list[i] && list[i].record);
+      for (var j = 0; j < tags.length; j += 1) {
+        var tag = tags[j];
+        if (!Object.prototype.hasOwnProperty.call(counts, tag)) {
+          counts[tag] = 0;
+          order[tag] = names.length;
+          names.push(tag);
+        }
+        counts[tag] += 1;
+      }
+    }
+    names.sort(function (a, b) {
+      if (counts[a] !== counts[b]) return counts[b] - counts[a];
+      return order[a] - order[b];
+    });
+    return names.map(function (name) {
+      return { name: name, count: counts[name] };
+    });
+  }
+
+  function filterPhotosByTag(photos, tag) {
+    var list = Array.isArray(photos) ? photos : [];
+    if (!tag || tag === "all") return list.slice();
+    var wanted = String(tag);
+    return list.filter(function (photo) {
+      return recordTags(photo && photo.record).indexOf(wanted) !== -1;
+    });
+  }
+
+  function filterPhotos(photos, filters) {
+    var opts = filters || {};
+    return filterPhotosByMonth(filterPhotosByTag(photos, opts.tag), opts.month);
   }
 
   function wallColumns(items, colCount) {
@@ -392,6 +460,8 @@
     monthAge: monthAge,
     daysTogether: daysTogether,
     thumbId: thumbId,
+    parseTags: parseTags,
+    recordTags: recordTags,
     defaultPhotoTitle: defaultPhotoTitle,
     validateUploadBatch: validateUploadBatch,
     stats: stats,
@@ -403,6 +473,9 @@
     pickHomeData: pickHomeData,
     photoMonths: photoMonths,
     filterPhotosByMonth: filterPhotosByMonth,
+    photoTagCounts: photoTagCounts,
+    filterPhotosByTag: filterPhotosByTag,
+    filterPhotos: filterPhotos,
     wallColumns: wallColumns,
     wallCardMeta: wallCardMeta,
     masonryColumns: masonryColumns,

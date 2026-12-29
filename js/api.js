@@ -145,12 +145,14 @@
 
     async function createRecord(token, record) {
       var data = record || {};
+      var tags = Array.isArray(data.tags) ? data.tags.slice() : [];
       if (isDemo) {
         return transport.createRecord(token, {
           kind: data.kind,
           title: data.title,
           content: data.content,
           happenedOn: data.happenedOn,
+          tags: tags,
           mediaPaths: data.mediaPaths
         });
       }
@@ -160,9 +162,18 @@
         p_title: data.title,
         p_content: data.content,
         p_happened_on: data.happenedOn,
-        /* 标签功能已移除；保留空数组以满足数据库函数参数签名 */
-        p_tags: [],
+        p_tags: tags,
         p_media_paths: data.mediaPaths
+      });
+    }
+
+    async function updateRecordTags(token, recordId, tags) {
+      var list = Array.isArray(tags) ? tags.slice() : [];
+      if (isDemo) return transport.updateRecordTags(token, recordId, list);
+      return callRpc("app_update_record_tags", {
+        p_token: token,
+        p_id: recordId,
+        p_tags: list
       });
     }
 
@@ -240,6 +251,7 @@
       getProfile: getProfile,
       saveProfile: saveProfile,
       createRecord: createRecord,
+      updateRecordTags: updateRecordTags,
       uploadMedia: uploadMedia,
       getMedia: getMedia,
       deleteMedia: deleteMedia,

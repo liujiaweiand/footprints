@@ -57,7 +57,7 @@ test("local asset cache versions stay in sync after bumping", () => {
   const versions = Array.from(html.matchAll(/\?v=([0-9a-z]+)/g)).map((m) => m[1]);
   assert.ok(versions.length >= 15);
   assert.equal(new Set(versions).size, 1);
-  assert.equal(versions[0], "20261229g");
+  assert.equal(versions[0], "20261229i");
 });
 
 test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", () => {
@@ -108,6 +108,9 @@ test("touch targets meet the 44px mobile minimum or expand via pseudo hit area",
   assert.match(shell, /\.quick-thumb-remove::after\s*\{[^}]*inset:\s*-5px/);
   assert.match(views, /\.month-chip\s*\{[^}]*min-height:\s*44px/);
   assert.doesNotMatch(views, /\.month-chip\s*\{[^}]*min-height:\s*(36|38)px/);
+  assert.match(views, /\.tag-chip\s*\{[^}]*min-height:\s*44px/);
+  assert.doesNotMatch(views, /\.tag-chip\s*\{[^}]*min-height:\s*(36|38)px/);
+  assert.match(shell, /\.lb-tag-edit\s*\{[^}]*min-height:\s*44px/);
   assert.match(home, /\.section-head > \.btn\.ghost\s*\{[^}]*min-height:\s*44px/);
   assert.match(views, /#view-settings \.form-actions \.btn\s*\{[^}]*min-height:\s*44px/);
   assert.match(shell, /\.ai-polish-btn\.btn\s*\{[^}]*min-height:\s*44px/);
@@ -153,6 +156,8 @@ test("hover transforms are guarded behind (hover: hover) so mobile taps do not s
   assert.match(base, /@media\s*\(hover:\s*hover\)\s*\{\s*\.btn:hover\s*\{/);
   assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.pola-btn:hover\s*\{/);
   assert.match(views, /@media\s*\(hover:\s*hover\)\s*\{\s*\.month-chip:hover\s*\{/);
+  assert.match(views, /@media\s*\(hover:\s*hover\)\s*\{\s*\.tag-chip:hover\s*\{/);
+  assert.match(shell, /@media\s*\(hover:\s*hover\)\s*\{\s*\.lb-tag-edit:hover\s*\{/);
   assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.hero-pola-slot:hover\s*\{/);
   assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.wall-col:hover\s*\{/);
   assert.match(home, /@media\s*\(hover:\s*hover\)\s*\{\s*\.wall-col \.pola-btn:hover\s*\{/);
@@ -177,6 +182,8 @@ test("hover transforms are guarded behind (hover: hover) so mobile taps do not s
   assert.doesNotMatch(homeLeft, /\.wall-col:hover\s*\{/);
   assert.doesNotMatch(homeLeft, /\.wall-col \.pola-btn:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.month-chip:hover\s*\{/);
+  assert.doesNotMatch(viewsLeft, /\.tag-chip:hover\s*\{/);
+  assert.doesNotMatch(shellLeft, /\.lb-tag-edit:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.tl-card:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.tl-thumb:hover\s*\{/);
   assert.doesNotMatch(viewsLeft, /\.gallery-col:hover\s*\{/);

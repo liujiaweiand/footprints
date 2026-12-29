@@ -147,8 +147,10 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
     title: "公园的下午",
     content: "正文",
     happenedOn: "2026-04-19",
+    tags: ["户外", "春天"],
     mediaPaths: ["id-1", "id-2"],
   });
+  assert.deepEqual(await api.updateRecordTags("tok", "rec-1", ["户外", "日常"]), { received: "app_update_record_tags" });
   assert.deepEqual(await api.uploadMedia("tok", { id: "id-1", mime: "image/jpeg", base64: "QUJD" }), { received: "app_upload_media" });
   assert.deepEqual(await api.getMedia("tok", "id-1"), { received: "app_get_media" });
   assert.deepEqual(await api.deleteMedia("tok", "id-1"), { received: "app_delete_media" });
@@ -172,9 +174,13 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
         p_title: "公园的下午",
         p_content: "正文",
         p_happened_on: "2026-04-19",
-        p_tags: [],
+        p_tags: ["户外", "春天"],
         p_media_paths: ["id-1", "id-2"],
       },
+    },
+    {
+      name: "app_update_record_tags",
+      params: { p_token: "tok", p_id: "rec-1", p_tags: ["户外", "日常"] },
     },
     { name: "app_upload_media", params: { p_token: "tok", p_id: "id-1", p_mime: "image/jpeg", p_data: "QUJD" } },
     { name: "app_get_media", params: { p_token: "tok", p_id: "id-1" } },
@@ -244,12 +250,17 @@ test("demo seed records match the brief counts and UUID media invariants", async
   assert.equal(byKind("diary").length, 3);
   assert.equal(byKind("photo").length, 5);
 
-  const required = ["id", "kind", "title", "content", "happened_on", "media_paths"];
+  const required = ["id", "kind", "title", "content", "happened_on", "tags", "media_paths"];
   records.forEach((record) => {
     required.forEach((key) => assert.ok(Object.prototype.hasOwnProperty.call(record, key), record.id + " missing " + key));
     assert.match(record.happened_on, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(Array.isArray(record.tags));
+    assert.ok(record.tags.every((tag) => typeof tag === "string" && tag.length > 0));
     assert.ok(Array.isArray(record.media_paths));
   });
+  const photoTags = new Set(byKind("photo").flatMap((r) => r.tags));
+  assert.ok(photoTags.has("户外"));
+  assert.ok(photoTags.has("日常"));
   assert.equal(new Set(records.map((r) => r.id)).size, 14);
 
   const milestonePairs = byKind("milestone").map((r) => r.title + "@" + r.happened_on);
@@ -291,12 +302,17 @@ test("demo transport stores uploads, creates records and saves profile in memory
     title: "新的下午",
     content: "",
     happenedOn: "2026-12-22",
+    tags: ["日常"],
     mediaPaths: ["new-media"],
   });
   assert.equal(created.length, 1);
   assert.equal(created[0].id, "demo-r1");
   assert.equal(created[0].happened_on, "2026-12-22");
+  assert.deepEqual(created[0].tags, ["日常"]);
   assert.deepEqual(created[0].media_paths, ["new-media"]);
+  assert.deepEqual(await demo.updateRecordTags("demo", "demo-r1", ["日常", "户外"]), { ok: true });
+  assert.deepEqual((await demo.listRecords("demo")).find((r) => r.id === "demo-r1").tags, ["日常", "户外"]);
+  assert.deepEqual(await demo.updateRecordTags("demo", "missing-id", ["日常"]), { ok: false, reason: "not_found" });
   const second = await demo.createRecord("demo", {
     kind: "diary",
     title: "第二篇",
@@ -351,9 +367,13 @@ test("api demo mode delegates mutations to the demo transport", async () => {
     title: "演示",
     content: "",
     happenedOn: "2026-12-22",
+    tags: ["日常"],
     mediaPaths: [],
   });
   assert.equal(created[0].id, "demo-r1");
+  assert.deepEqual(created[0].tags, ["日常"]);
+  assert.deepEqual(await api.updateRecordTags("demo", "demo-r1", ["户外"]), { ok: true });
+  assert.deepEqual((await api.listRecords("demo")).find((r) => r.id === "demo-r1").tags, ["户外"]);
 });
 
 test("demo getMedia renders seeded media through canvas when document exists", async () => {

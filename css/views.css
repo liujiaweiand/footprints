@@ -231,6 +231,103 @@
   color: #fff;
 }
 
+/* ── 标签筛选条：置于月份胶囊上方，横向滚动的薰衣草胶囊（无标签时不渲染） ── */
+.tag-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 4px 2px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.tag-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.tag-chip {
+  flex: 0 0 auto;
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 44px;
+  padding: 6px 13px 6px 15px;
+  border: 1.5px solid var(--lavender);
+  font-family: var(--font-round);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  box-shadow: 0 2px 0 rgba(143, 126, 232, .24);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition:
+    transform .22s var(--ease-spring),
+    box-shadow .22s var(--ease-out),
+    border-color .2s ease,
+    color .2s ease,
+    background-color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tag-chip-label {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .tag-chip:hover {
+    transform: translateY(-2px);
+    border-color: var(--lavender-deep);
+    box-shadow: 0 4px 0 rgba(143, 126, 232, .28);
+  }
+}
+
+.tag-chip:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(143, 126, 232, .24);
+}
+
+.tag-chip.active {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--lavender-deep), var(--plum));
+  color: #fff;
+  box-shadow: 0 3px 0 #5B4B9A;
+}
+
+@media (hover: hover) {
+  .tag-chip.active:hover {
+    transform: translateY(-2px);
+    border-color: transparent;
+    box-shadow: 0 5px 0 #5B4B9A;
+  }
+}
+
+.tag-chip.active:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #5B4B9A;
+}
+
+.tag-chip-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(195, 185, 255, .32);
+  color: var(--plum);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.tag-chip.active .tag-chip-count {
+  background: rgba(255, 255, 255, .28);
+  color: #fff;
+}
+
 /* ── 相册照片墙：错落手账拼贴墙（不等宽列 / 挑选大图 / 彩纸胶带 / 手账纸衬底）
    断点与 js/views.js 的 galleryColCount() 保持一致：桌面 4 列 / ≤1080px 3 列 /
    ≤720px 2 列。列宽不等宽 + 每列不同下沉高度；列内卡片按 4 张循环微调宽度
@@ -566,6 +663,16 @@
     font-size: 12.5px;
   }
 
+  .tag-chips {
+    gap: 7px;
+  }
+
+  .tag-chip {
+    min-height: 44px;
+    padding: 5px 11px 5px 13px;
+    font-size: 12.5px;
+  }
+
   .gallery-col:nth-child(2) {
     margin-top: 42px;
   }
@@ -624,6 +731,7 @@
 /* ── 减少动效：胶囊与按钮不做位移动画（显隐由 FootprintsMotion 跳过） ── */
 @media (prefers-reduced-motion: reduce) {
   .month-chip,
+  .tag-chip,
   .view-head > .btn.primary,
   .view-head-actions .btn.primary,
   .gallery-more.btn.ghost {
@@ -633,7 +741,11 @@
   .month-chip:hover,
   .month-chip:active,
   .month-chip.active:hover,
-  .month-chip.active:active {
+  .month-chip.active:active,
+  .tag-chip:hover,
+  .tag-chip:active,
+  .tag-chip.active:hover,
+  .tag-chip.active:active {
     transform: none;
   }
 }

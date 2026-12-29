@@ -270,6 +270,7 @@ function loadUI(opts) {
   const ids = [
     ["lbBackdropA", "IMG"], ["lbBackdropB", "IMG"], ["lbFrame", "FIGURE"], ["lbImg", "IMG"],
     ["lbBookWrap", "DIV"], ["lbSpinner", "DIV"], ["lbTitle", "H2"], ["lbMeta", "P"], ["lbBody", "P"],
+    ["lbTags", "DIV"], ["lbTagEdit", "BUTTON"],
     ["lbCount", "SPAN"], ["lbPrev", "BUTTON"], ["lbNext", "BUTTON"],
     ["lbZoom", "DIV"], ["lbZoomStage", "DIV"], ["lbZoomCanvas", "DIV"], ["lbZoomImg", "IMG"],
     ["lbZoomSpinner", "DIV"], ["lbZoomClose", "BUTTON"], ["lbZoomOpen", "BUTTON"],
@@ -504,6 +505,29 @@ test("openLightbox renders the first photo and fades the blurred backdrop in on 
   n.lbBackdropA.onload();
   assert.equal(n.lbBackdropA.classList.contains("is-on"), true);
   assert.equal(n.lbBackdropB.classList.contains("is-on"), false);
+});
+
+test("lightbox renders record tags and exposes current record id for the tag editor", async () => {
+  const env = loadUI({});
+  const items = uiItems();
+  items[0].record.tags = [];
+  env.UI.openLightbox(items, 0);
+  await flushUi();
+  const n = env.nodes;
+  assert.equal(n.lbTags.classList.contains("hidden"), true);
+  assert.equal(n.lbTagEdit.classList.contains("hidden"), false);
+  assert.equal(env.UI.currentLightboxRecordId(), "r1");
+
+  items[0].record.tags = [" 户外 ", "日常", "户外", ""];
+  env.UI.refreshLightboxMeta();
+  assert.equal(n.lbTags.classList.contains("hidden"), false);
+  assert.deepEqual(n.lbTags.children.map((c) => c.textContent), ["户外", "日常"]);
+  assert.ok(n.lbTags.children.every((c) => c.className === "lb-tag"));
+
+  items[0].record = {};
+  env.UI.refreshLightboxMeta();
+  assert.equal(n.lbTagEdit.classList.contains("hidden"), true);
+  assert.equal(env.UI.currentLightboxRecordId(), "");
 });
 
 test("legacy fallback switches photos immediately via keys and buttons", async () => {
