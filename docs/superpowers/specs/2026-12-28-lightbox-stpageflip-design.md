@@ -44,6 +44,9 @@
   - 预热范围扩为 ±2：相邻两张预取原图，再远一张只预取缩略图，连续快翻时新页也有图可立即铺页。
   - 模糊背景双图层原为同时淡入淡出，两层半透明叠加会令背景亮暗闪一下；改为新层压在上层淡入、旧层保持不透明垫底，淡入完成后（600ms）再移除旧层 `is-on`，并清理挂起定时器。
 - 回归：新增无 Image 桩 / 假 Image 测试覆盖双层交叉淡入、底层换图与背景旧层延迟移除，`node --test` 230 项全绿；headless Chrome 实测翻页、快翻、镜像上一张、开合飞行与关闭无报错、无空帧。
+- 移动端补充修正（用户反馈电脑正常、手机翻页仍闪烁）：
+  - 手机上触摸滑动会进入 StPageFlip 的 `user_fold` 跟手折叠路径（桌面按钮 / 键盘不会），右滑还会与 `lbBindBookPrevDrag` 的 pointer 镜像上一张争抢（库在 portrait 下的 BACK fold 几何错误已禁用，但 fold 前向折叠仍可能与镜像翻页叠加），表现为折叠画面冻结后硬切、照片闪跳。
+  - 现改为 `#lbBookWrap` 捕获阶段拦截 `touchstart/touchmove/touchend/touchcancel`（`stopPropagation` + `preventDefault`，仅 PointerEvent 可用时生效），触摸翻转全部由 pointer 手势触发：左滑 ≥36px `flipNext`、右滑 ≥36px 镜像 `flipPrev`、轻点放大；与桌面按钮 / 键盘走同一程序化卷页路径，`.lb-book-wrap` 加 `touch-action: none`。同时移除上一轮实验性的 `will-change: transform` / `backface-visibility: hidden`，降低移动端 WebKit 合成层裁剪闪烁风险。
 
 ## 6. 验收
 

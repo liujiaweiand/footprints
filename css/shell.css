@@ -1600,6 +1600,7 @@ body.overlay-open {
   align-self: center;
   width: min(60vw, 520px, calc((100svh - 170px) * 0.8));
   pointer-events: auto;
+  touch-action: none;
   animation: lb-frame-in .38s var(--ease-spring) both;
 }
 
@@ -1628,9 +1629,6 @@ body.overlay-open {
     0 16px 26px rgba(20, 12, 48, .3),
     0 26px 56px rgba(20, 12, 48, .44),
     0 0 64px rgba(255, 214, 232, .22);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  will-change: transform;
 }
 
 /* 烫金细框：嵌在纸页边缘内侧，内沿再压一道白高光 */
@@ -1707,8 +1705,6 @@ body.overlay-open {
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
 }
 
 .lb-book-img[data-shown] {

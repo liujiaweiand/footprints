@@ -330,6 +330,7 @@
   var LB_ZOOM_DOUBLE = 2.5;
   var LB_BACKDROP_FADE_MS = 600;
   var LB_BOOK_CROSSFADE_MS = 280;
+  var LB_BOOK_SWIPE_MIN = 36;
 
   var lb = {
     bound: false,
@@ -1198,18 +1199,32 @@
     lbStep(key === "ArrowRight" ? 1 : -1);
   }
 
-  /* 书本模式慢速右滑：库内 portrait BACK 折页已禁用（几何错误），这里补一条
-     右滑手势兜底——松手位移 ≥36px 触发 flipPrev（镜像正翻）。左滑仍交给
-     StPageFlip 原生跟手卷页；若与库内快速右滑重复触发，镜像翻页包装器会幂等忽略。
-     未拖动（位移 < 8px）的轻点打开放大查看层。 */
+  /* 书本模式触摸手势：屏蔽 StPageFlip 自带 touch 折叠（触屏跟手 fold 在移动端会与
+     镜像上一张 / pointer 手势争抢，造成照片闪跳），统一由 pointer 手势驱动与桌面
+     按钮相同的程序化翻页——左滑 ≥36px flipNext、右滑 ≥36px flipPrev（镜像正翻）、
+     轻点打开放大查看层；桌面鼠标仍保留库内角标悬停，鼠标左拖不抢原生折页。 */
   function lbBindBookPrevDrag(wrap) {
     var doc = getDoc();
     if (!doc) return;
+    function blockBookTouch(event) {
+      if (typeof root.PointerEvent !== "function") return;
+      if (!lb.isOpen || lbZoomState.open) return;
+      var state = lb.book;
+      if (!state || !state.alive) return;
+      if (typeof event.stopPropagation === "function") event.stopPropagation();
+      if ((event.type === "touchstart" || event.type === "touchmove") && typeof event.preventDefault === "function") {
+        event.preventDefault();
+      }
+    }
+    ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (name) {
+      wrap.addEventListener(name, blockBookTouch, { passive: false, capture: true });
+    });
     wrap.addEventListener("pointerdown", function (event) {
       if (!lb.isOpen || lbZoomState.open || !lb.book || !lb.book.alive) return;
       if (event.pointerType === "mouse" && typeof event.button === "number" && event.button !== 0) return;
       lb.bookDrag = {
         id: event.pointerId,
+        pointerType: event.pointerType || "",
         x: typeof event.clientX === "number" ? event.clientX : 0,
         y: typeof event.clientY === "number" ? event.clientY : 0,
         axis: ""
@@ -1233,7 +1248,11 @@
       var dx = (typeof event.clientX === "number" ? event.clientX : 0) - start.x;
       var dy = (typeof event.clientY === "number" ? event.clientY : 0) - start.y;
       if (start.axis === "right") {
-        if (dx >= 36 && dx > Math.abs(dy)) lbStep(-1);
+        if (dx >= LB_BOOK_SWIPE_MIN && dx > Math.abs(dy)) lbStep(-1);
+        return;
+      }
+      if (start.axis === "left") {
+        if (start.pointerType !== "mouse" && dx <= -LB_BOOK_SWIPE_MIN && -dx > Math.abs(dy)) lbStep(1);
         return;
       }
       if (start.axis || Math.abs(dx) > LB_TAP_SLOP || Math.abs(dy) > LB_TAP_SLOP) return;

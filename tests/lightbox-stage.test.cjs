@@ -54,7 +54,7 @@ test("StPageFlip book mode wires script, container and page styles", () => {
   assert.match(css, /\.lb-book-img\s*\{[^}]*object-fit:\s*contain/);
   assert.match(css, /\.lb-book-img\s*\{[^}]*position:\s*absolute/);
   assert.match(css, /\.lb-book-img\[data-shown\]\s*\{[^}]*opacity:\s*1/);
-  assert.match(css, /\.lb-book-page\s*\{[^}]*will-change:\s*transform/);
+  assert.match(css, /\.lb-book-wrap\s*\{[^}]*touch-action:\s*none/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book\s*\{[^}]*scaleX\(-1\)/);
   assert.match(css, /\.lb-book-wrap\.is-prev-mirror\s+\.lb-book-mount\s*\{[^}]*scaleX\(-1\)/);
   assert.match(css, /@media \(max-width: 860px\)\s*\{[\s\S]*\.lb-book-wrap\s*\{[^}]*width:/);
@@ -189,6 +189,7 @@ function loadUI(opts) {
   const sandbox = {
     document: doc,
     FootprintsMotion: motion,
+    PointerEvent: function PointerEvent() {},
     matchMedia(query) {
       return { matches: !!o.reduced && query.indexOf("prefers-reduced-motion") !== -1 };
     },
@@ -534,7 +535,7 @@ test("book mode flies from the trigger thumbnail to the book photo and back from
   assert.equal(env.calls.flyOutTarget, imgs[1], "fly-out must start from the current (flipped) book page");
 });
 
-test("book mode right drag triggers prev through the flipPrev wrapper", async () => {
+test("book mode pointer swipes flip both ways and touch fold events stay blocked", async () => {
   const env = loadUI({ useBook: true });
   env.UI.openLightbox(uiItems(), 0);
   await flushUi();
@@ -543,6 +544,27 @@ test("book mode right drag triggers prev through the flipPrev wrapper", async ()
   env.doc.fire("pointermove", { pointerId: 7, clientX: 180, clientY: 202 });
   env.doc.fire("pointerup", { pointerId: 7, clientX: 180, clientY: 202 });
   assert.equal(env.calls.flipPrev, 1);
+
+  /* 触屏左滑走程序化 flipNext，不再进入库内跟手 fold；桌面鼠标左拖不抢原生折页 */
+  wrap.fire("pointerdown", { pointerId: 8, pointerType: "touch", clientX: 200, clientY: 200, button: 0 });
+  env.doc.fire("pointermove", { pointerId: 8, clientX: 120, clientY: 202 });
+  env.doc.fire("pointerup", { pointerId: 8, clientX: 120, clientY: 202 });
+  assert.equal(env.calls.flipNext, 1);
+
+  wrap.fire("pointerdown", { pointerId: 9, pointerType: "mouse", clientX: 200, clientY: 200, button: 0 });
+  env.doc.fire("pointermove", { pointerId: 9, clientX: 120, clientY: 202 });
+  env.doc.fire("pointerup", { pointerId: 9, clientX: 120, clientY: 202 });
+  assert.equal(env.calls.flipNext, 1, "mouse drag keeps native StPageFlip fold");
+
+  let stopped = 0;
+  let prevented = 0;
+  wrap.fire("touchstart", {
+    type: "touchstart",
+    stopPropagation() { stopped += 1; },
+    preventDefault() { prevented += 1; }
+  });
+  assert.equal(stopped, 1, "touchstart is stopped in capture before reaching StPageFlip fold handlers");
+  assert.equal(prevented, 1);
 });
 
 function setupZoomStage(env) {
