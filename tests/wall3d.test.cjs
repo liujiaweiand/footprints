@@ -140,7 +140,7 @@ test("wall3dLayout journey grows with corridor count and clamps scroll height", 
   assert.ok(n30.length > n20.length);
   assert.equal(n60.cards.length, 60);
   assert.equal(n60.cards.filter((c) => c.role === "corridor").length, 54);
-  assert.equal(n60.heightVh, 1200);
+  assert.equal(n60.heightVh, 1500);
   assert.ok(n60.heightVh > n30.heightVh);
   assert.ok(n60.length > n30.length);
   assert.ok(lib.wall3dLayout(2.9).count === 2);
@@ -232,9 +232,9 @@ test("wall3d.js adapts layout to viewport aspect and glides near cards off scree
   assert.match(src, /function syncLayout\(\)/);
   assert.match(src, /syncLayout\(\);/);
   assert.match(src, /function smootherstep\(/);
-  assert.match(src, /EXIT_NEAR_DEPTH = 2\.8/);
-  assert.match(src, /EXIT_FAR_DEPTH = 5\.8/);
-  assert.match(src, /smootherstep\(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth\)/);
+  assert.match(src, /EXIT_NEAR_DEPTH = 0\.4/);
+  assert.match(src, /EXIT_FAR_DEPTH = 5\.2/);
+  assert.match(src, /smoothstep\(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth\)/);
   assert.match(src, /nearOpacity = 1 - smootherstep\(EXIT_OPACITY_START, 1, exitK\)/);
   assert.match(src, /Math\.cos\(angle\)/);
   assert.match(src, /Math\.sin\(angle\)/);

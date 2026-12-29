@@ -42,8 +42,8 @@
   var FRAME_PAD = 34;
   var CAPTION_H = 118;
   var SHADOW_MARGIN = 44;
-  var EXIT_NEAR_DEPTH = 2.8;
-  var EXIT_FAR_DEPTH = 5.8;
+  var EXIT_NEAR_DEPTH = 0.4;
+  var EXIT_FAR_DEPTH = 5.2;
   var EXIT_OPACITY_START = 0.55;
   var EXIT_CLEARANCE = 0.35;
   var LOAD_CONCURRENCY = 6;
@@ -575,8 +575,12 @@
 
     function cardSizeFor(spec, bakedAspect) {
       var feat = spec.feature && spec.role !== "finale" ? 1.12 : 1;
-      var desktopScale = mobile ? 1 : 1.48;
-      var cardW = 1.68 * spec.size * feat * desktopScale;
+      var viewScale = 1;
+      if (!mobile) {
+        var wide = Math.max(0, Math.min(1, (measureAspect() - 0.7) / 0.9));
+        viewScale = 1.22 + wide * 0.36;
+      }
+      var cardW = 1.94 * spec.size * feat * viewScale;
       return { width: cardW, height: cardW / bakedAspect };
     }
 
@@ -623,7 +627,7 @@
         ? opts.formatDate(record.happened_on)
         : (typeof L.formatDate === "function" ? L.formatDate(record.happened_on) : "");
       var largeSet = photos.length > 36;
-      var resScale = mobile ? (largeSet ? 0.64 : 0.72) : (largeSet ? 0.9 : 1);
+      var resScale = mobile ? (largeSet ? 0.68 : 0.76) : (largeSet ? 0.92 : 1);
       var baked = makePolaroidTexture(img, spec.shape, title, date, spec.tape, resScale);
       if (!baked) return;
       var sized = cardSizeFor(spec, baked.aspect);
@@ -810,7 +814,7 @@
         var nearOpacity = 1;
         if (c.spec.role !== "finale" && depth < EXIT_FAR_DEPTH) {
           /* 近镜头照片按各自角度平滑滑出 / 上浮离开，只在贴边时柔和淡出 */
-          exitK = 1 - smootherstep(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth);
+          exitK = 1 - smoothstep(EXIT_NEAR_DEPTH, EXIT_FAR_DEPTH, depth);
           if (exitK > 0) {
             var halfVisX = Math.max(0.001, depth) * halfTan * camAspect;
             var halfVisY = Math.max(0.001, depth) * halfTan;

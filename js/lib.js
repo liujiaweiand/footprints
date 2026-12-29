@@ -355,8 +355,8 @@
      + 1 张终点主图；x 坐标按视口宽高比横向展开（竖屏比例 0.46 时为 1×，
      宽屏最多 4.6×），纵向与纵深不变。返回与 home.photos 对齐的卡片
      （含 wallCardMeta 的形状与大图标记）、相机路径点、路径长度与建议
-     滚动高度（100vh 舞台 + 行程，30 张后每多一张增加 16vh 行程，
-     上限 1200vh）。卡片 pos 为 Three.js 世界坐标
+     滚动高度（100vh 舞台 + 行程，30 张后每多一张增加 26vh 行程，
+     上限 1500vh）。卡片 pos 为 Three.js 世界坐标
      （z 负方向为前进方向），坐标基准为竖屏手机。 ── */
   var WALL3D_HERO_SLOTS = [
     { pos: [-0.22, 0.12, 0.6], size: 1.06, rotZ: 0.055, yaw: 0.12, tape: "rose" },
@@ -483,7 +483,7 @@
       var dz = path[k][2] - path[k - 1][2];
       length += Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
-    var scrollCap = 620 + Math.max(0, Math.min(n - 30, 30)) * 16;
+    var scrollCap = 620 + Math.max(0, Math.min(n - 30, 30)) * 26;
     var scrollDelta = Math.max(70, Math.min(scrollCap, Math.round(length * 9)));
     return {
       mode: mode,

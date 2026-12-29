@@ -568,7 +568,7 @@ test("index.html wires bgm toggle, music icons, script order and app boot init",
   assert.match(buttonHtml[0], /class="bgm-note"/);
   assert.match(buttonHtml[0], /class="bgm-wave bgm-wave-1"/);
   assert.match(buttonHtml[0], /class="bgm-wave bgm-wave-2"/);
-  assert.ok(html.includes("js/music.js?v=20261229l"));
+  assert.ok(html.includes("js/music.js?v=20261229o"));
   assert.ok(html.indexOf("js/music.js") < html.indexOf("js/app.js"));
   assert.match(app, /window\.FootprintsMusic[\s\S]{0,80}\.init\(\)/);
   assert.match(app, /function boot\(\) \{\s*if \(window\.FootprintsMusic/);
