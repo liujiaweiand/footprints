@@ -574,15 +574,14 @@ test("index.html wires bgm toggle, music icons, script order and app boot init",
   assert.match(app, /function boot\(\) \{\s*if \(window\.FootprintsMusic/);
 });
 
-test("shell.css styles a 46px safe-area bgm toggle with hover/reduced-motion guards", () => {
+test("shell.css styles a top-right safe-area bgm toggle with hover/reduced-motion guards", () => {
   const css = read("css/shell.css");
   const app = read("js/app.js");
-  assert.match(css, /\.bgm-toggle\s*\{[^}]*width:\s*46px;[^}]*height:\s*46px/s);
-  assert.match(css, /\.bgm-toggle\s*\{[^}]*left:\s*calc\(18px \+ env\(safe-area-inset-left/s);
-  assert.match(css, /\.bgm-toggle\s*\{[^}]*bottom:\s*calc\(92px \+ env\(safe-area-inset-bottom/s);
+  assert.match(css, /\.bgm-toggle\s*\{[^}]*top:\s*calc\(10px \+ env\(safe-area-inset-top[^}]*right:\s*max\(18px,\s*env\(safe-area-inset-right/s);
+  assert.match(css, /\.bgm-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
   assert.match(css, /\.bgm-toggle\s*\{[^}]*z-index:\s*31/s);
   assert.match(css, /\.bgm-toggle\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /body:has\(#loginView:not\(\.hidden\)\)\s*\.bgm-toggle,\s*body\.login-open\s*\.bgm-toggle\s*\{[^}]*top:\s*calc\(14px \+ env\(safe-area-inset-top/s);
+  assert.match(css, /body:has\(#loginView:not\(\.hidden\)\)\s*\.bgm-toggle,\s*body\.login-open\s*\.bgm-toggle\s*\{[^}]*top:\s*calc\(14px \+ env\(safe-area-inset-top[^}]*width:\s*46px;[^}]*height:\s*46px/s);
   assert.match(app, /document\.body\.classList\.add\("login-open"\)/);
   assert.match(app, /document\.body\.classList\.remove\("login-open"\)/);
   assert.match(css, /@media\s*\(hover:\s*hover\)\s*\{\s*\.bgm-toggle:hover\s*\{/);

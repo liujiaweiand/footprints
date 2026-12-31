@@ -25,6 +25,12 @@
   --lavender-deep: #8F7EE8;
   --plum: #6C5AA8;
 
+  /* 深色可读强调（白字 / 白图标可达 WCAG 4.5:1 的莓果色；粉彩底承载文字时改用墨紫 ink） */
+  --berry: #B93E6E;
+  --berry-deep: #9C355C;
+  --berry-soft: #C4476A;
+  --danger-ink: #B8432F;
+
   /* 圆角 / 阴影 / 缓动 */
   --radius-sm: 12px;
   --radius-control: 14px;
@@ -260,7 +266,8 @@ p {
 .btn.primary {
   border-color: transparent;
   background: linear-gradient(135deg, var(--rose), var(--coral));
-  color: #fff;
+  /* 粉彩渐变上使用墨紫字：对比度 4.89–5.63:1，贴合纸卡印刷感 */
+  color: var(--ink);
   box-shadow: 0 4px 0 var(--rose-deep);
 }
 
@@ -312,19 +319,19 @@ p {
 
 .btn.danger {
   background: #fff;
-  border-color: rgba(230, 106, 85, .55);
-  color: var(--coral-deep);
-  box-shadow: 0 4px 0 rgba(230, 106, 85, .32);
+  border-color: rgba(184, 67, 47, .45);
+  color: var(--danger-ink);
+  box-shadow: 0 4px 0 rgba(184, 67, 47, .26);
 }
 
 @media (hover: hover) {
   .btn.danger:hover {
-    box-shadow: 0 6px 0 rgba(230, 106, 85, .32);
+    box-shadow: 0 6px 0 rgba(184, 67, 47, .26);
   }
 }
 
 .btn.danger:active {
-  box-shadow: 0 2px 0 rgba(230, 106, 85, .32);
+  box-shadow: 0 2px 0 rgba(184, 67, 47, .26);
 }
 
 .btn-sm {
@@ -473,7 +480,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 @media (hover: hover) {
@@ -696,7 +703,7 @@ select:-webkit-autofill:focus {
 }
 
 .date-trigger.is-empty .date-value {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 .date-icon {
@@ -822,7 +829,7 @@ select:-webkit-autofill:focus {
 .select-option[aria-selected="true"] .select-option-mark {
   border-color: transparent;
   background: linear-gradient(135deg, var(--rose), var(--coral));
-  color: #fff;
+  color: var(--ink);
   box-shadow: 0 2px 0 var(--rose-deep);
 }
 
@@ -977,12 +984,12 @@ body.calendar-open {
 }
 
 .calendar-day.is-outside {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   font-weight: 600;
 }
 
 .calendar-day.is-today {
-  color: var(--rose-deep);
+  color: var(--plum);
   background: rgba(255, 255, 255, .7);
   box-shadow: inset 0 0 0 1.5px var(--rose);
 }
@@ -999,7 +1006,7 @@ body.calendar-open {
 
 .calendar-day.is-selected,
 .calendar-day.is-selected.is-outside {
-  color: #fff;
+  color: var(--ink);
   background: linear-gradient(135deg, var(--rose), var(--coral));
   box-shadow: 0 3px 0 var(--rose-deep);
 }
@@ -1046,7 +1053,7 @@ body.calendar-open {
 .chip.active {
   border-color: transparent;
   background: linear-gradient(135deg, var(--rose), var(--coral));
-  color: #fff;
+  color: var(--ink);
   box-shadow: 0 3px 0 var(--rose-deep);
 }
 

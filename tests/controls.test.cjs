@@ -24,7 +24,7 @@ test("controls date helpers parse, format and reject invalid YYYY-MM-DD values",
   assert.equal(C.parseYmd(""), null);
   assert.equal(C.parseYmd("2026-1-2"), null);
   assert.equal(C.toYmd(2024, 0, 5), "2024-01-05");
-  assert.equal(C.formatDisplay("2024-01-05"), "2024/01/05");
+  assert.equal(C.formatDisplay("2024-01-05"), "2024.01.05");
   assert.equal(C.formatDisplay("not-a-date"), "");
 });
 

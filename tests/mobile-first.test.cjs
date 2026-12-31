@@ -64,7 +64,7 @@ test("local asset cache versions stay in sync after bumping", () => {
     return match[1];
   });
   assert.equal(new Set(versions).size, 1);
-  assert.ok(versions[0] >= "20261231a", "cache version regressed: " + versions[0]);
+  assert.ok(versions[0] >= "20261231b", "cache version regressed: " + versions[0]);
 });
 
 test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", () => {

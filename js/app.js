@@ -122,6 +122,7 @@
   var wallFlightFocusBtn = null;
   var polish = { controller: null, requestId: 0, text: "", done: false, streaming: false };
   var editor = { recordId: "", kind: "", mediaPaths: [] };
+  var scrollTuck = { lastY: 0, queued: false };
   var story = {
     controller: null, requestId: 0, raw: "", title: "", body: "",
     done: false, streaming: false, previousTitle: "", opener: null
@@ -295,21 +296,33 @@
   }
 
   var PENDING_VIEW_TEXT = {
-    timeline: "成长时间轴加载中",
-    gallery: "照片墙加载中",
-    diary: "成长日记加载中"
+    timeline: "正在翻开时间轴…",
+    gallery: "正在翻开照片墙…",
+    diary: "正在翻开日记…"
   };
 
-  /* 首次加载完成前（加载中 / 失败）进入其余视图：只显示占位或失败提示，
-     不把尚未加载的数据误报成「空」 */
+  /* 首次加载完成前（加载中 / 失败）进入其余视图：加载中显示云朵 + 纸卡骨架，
+     失败仍给明确提示；不把尚未加载的数据误报成「空」 */
   function renderViewPending(root, view) {
     if (!root) return;
     root.textContent = "";
-    root.appendChild(V.el(
-      "div",
-      "empty",
-      state.loadFailed ? "读取记录失败，请回到首页重试。" : (PENDING_VIEW_TEXT[view] || "")
-    ));
+    if (state.loadFailed) {
+      root.appendChild(V.el("div", "empty", "读取记录失败，请回到首页重试。"));
+      return;
+    }
+    var wrap = V.el("div", "view-skeleton");
+    wrap.setAttribute("role", "status");
+    wrap.setAttribute("aria-live", "polite");
+    wrap.appendChild(svgUse("cloud", "view-skeleton-cloud", "0 0 220 120"));
+    wrap.appendChild(V.el("p", "view-skeleton-text", PENDING_VIEW_TEXT[view] || ""));
+    for (var i = 0; i < 2; i += 1) {
+      var card = V.el("div", "view-skeleton-card");
+      card.appendChild(V.el("span", "view-skeleton-line"));
+      card.appendChild(V.el("span", "view-skeleton-line w-70"));
+      card.appendChild(V.el("span", "view-skeleton-line w-55"));
+      wrap.appendChild(card);
+    }
+    root.appendChild(wrap);
   }
 
   /* 密码框显示 / 隐藏切换：输入类型与无障碍标签同步更新（图标由 aria-pressed 驱动） */
@@ -395,11 +408,40 @@
     switchView("home");
   }
 
+  /* 滚动收起悬浮控件：向下滚动隐藏上传 FAB / 音乐开关，向上或回顶时恢复，
+     避免长时间压住卡片正文与操作按钮 */
+  function updateScrollTuck() {
+    scrollTuck.queued = false;
+    if (!state.session) {
+      if (document.body) document.body.classList.remove("controls-tucked");
+      scrollTuck.lastY = 0;
+      return;
+    }
+    var y = typeof window.scrollY === "number" ? window.scrollY : (window.pageYOffset || 0);
+    var last = scrollTuck.lastY;
+    scrollTuck.lastY = y;
+    if (!document.body) return;
+    if (y <= 60) {
+      document.body.classList.remove("controls-tucked");
+      return;
+    }
+    var dy = y - last;
+    if (dy > 10 && y > 140) document.body.classList.add("controls-tucked");
+    else if (dy < -10) document.body.classList.remove("controls-tucked");
+  }
+
+  function showFloatingControls() {
+    scrollTuck.lastY = typeof window.scrollY === "number" ? window.scrollY : (window.pageYOffset || 0);
+    if (document.body) document.body.classList.remove("controls-tucked");
+  }
+
   function switchView(view) {
     if (VIEW_NAMES.indexOf(view) === -1) view = "home";
     state.view = view;
     setDreamAway(view !== "home");
     if (view !== "home") dreamSetProgress(0.20);
+    if (document.body) document.body.classList.toggle("hide-upload-fab", view !== "home");
+    showFloatingControls();
     if (M && typeof M.scrollToTop === "function") M.scrollToTop();
     else if (typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
     VIEW_NAMES.forEach(function (name) {
@@ -457,6 +499,12 @@
     destroyWall3d();
     wall3dDisabled = false;
     state.session = null;
+    scrollTuck.lastY = 0;
+    scrollTuck.queued = false;
+    if (document.body) {
+      document.body.classList.remove("controls-tucked");
+      document.body.classList.remove("hide-upload-fab");
+    }
     state.records = [];
     state.profile = null;
     state.loadedOnce = false;
@@ -513,6 +561,10 @@
   function renderQuickPreview() {
     var count = $("quickCount");
     if (count) count.textContent = "已选 " + state.quickFiles.length + " 张";
+    var selected = count && count.parentNode;
+    if (selected && selected.classList) {
+      selected.classList.toggle("is-empty", state.quickFiles.length === 0);
+    }
     var host = $("quickPreview");
     if (!host) return;
     host.textContent = "";
@@ -635,6 +687,49 @@
     editor.recordId = "";
     editor.kind = "";
     editor.mediaPaths = [];
+    var host = $("entryExisting");
+    if (host) {
+      host.textContent = "";
+      host.classList.add("hidden");
+    }
+  }
+
+  function isCoarsePointer() {
+    try {
+      return typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function photoPickCopy() {
+    return isCoarsePointer() ? "点击选择照片" : "点击选择照片，或把照片拖进来";
+  }
+
+  /* 编辑态：在「照片」文件区上方展示已有照片缩略图条，直观确认保留内容 */
+  function renderEditorExistingPhotos() {
+    var host = $("entryExisting");
+    if (!host) return;
+    host.textContent = "";
+    var paths = editor.recordId && Array.isArray(editor.mediaPaths) ? editor.mediaPaths : [];
+    if (!paths.length) {
+      host.classList.add("hidden");
+      return;
+    }
+    host.classList.remove("hidden");
+    paths.forEach(function (mediaId) {
+      var fig = document.createElement("figure");
+      fig.className = "entry-existing-thumb";
+      var img = document.createElement("img");
+      img.alt = "已有照片";
+      img.setAttribute("data-media-id", String(mediaId));
+      img.setAttribute("data-variant", "thumb");
+      img.setAttribute("loading", "lazy");
+      img.setAttribute("draggable", "false");
+      fig.appendChild(img);
+      host.appendChild(fig);
+    });
+    if (media && typeof media.mountLazy === "function") media.mountLazy(host);
   }
 
   function syncEntryFilesLabel() {
@@ -649,13 +744,13 @@
       } else if (existing > 0) {
         titleEl.textContent = "已有 " + existing + " 张照片，可再选新照片追加";
       } else {
-        titleEl.textContent = "点击选择照片，或把照片拖进来";
+        titleEl.textContent = photoPickCopy();
       }
       return;
     }
     titleEl.textContent = count > 0
       ? "已选 " + count + " 张照片，点击可重新选择"
-      : "点击选择照片，或把照片拖进来";
+      : photoPickCopy();
   }
 
   function setEditorChrome(editing) {
@@ -692,6 +787,7 @@
       var node = $(id);
       if (node) node.value = "";
     });
+    renderEditorExistingPhotos();
     syncEntryFilesLabel();
     resetPolish();
     notice($("editorNotice"), "");
@@ -734,6 +830,7 @@
     }
     var filesEl = $("entryFiles");
     if (filesEl) filesEl.value = "";
+    renderEditorExistingPhotos();
     syncEntryFilesLabel();
     resetPolish();
     notice($("editorNotice"), "");
@@ -1330,6 +1427,18 @@
     wireMotion(galleryRoot);
     if (M && typeof M.refresh === "function") M.refresh();
     if (flipState && M && typeof M.flipPola === "function") M.flipPola(galleryRoot, flipState);
+    var monthBar = galleryRoot.querySelector(".month-chips");
+    if (monthBar) {
+      syncMonthChipsFade(monthBar);
+      monthBar.addEventListener("scroll", function () { syncMonthChipsFade(monthBar); }, { passive: true });
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(function () {
+          if (monthBar.isConnected !== false) centerGalleryActiveChip();
+        });
+      } else {
+        centerGalleryActiveChip();
+      }
+    }
   }
 
   /* ── 时间轴页「成长小路」：按月份分组的全部记录 ──────────────── */
@@ -1375,13 +1484,51 @@
     }
   }
 
-  /* 切换月份：回到第一批加载量，并把键盘焦点还给选中的 chip */
+  /* 月份筛选条：滚动边缘渐隐 + 激活胶囊居中滚动（重渲染后不丢失横向位置） */
+  function syncMonthChipsFade(bar) {
+    if (!bar) return;
+    var max = bar.scrollWidth - bar.clientWidth;
+    var scrollable = max > 2;
+    bar.classList.toggle("is-scrollable", scrollable);
+    bar.classList.toggle("is-scrolled", scrollable && bar.scrollLeft > 2);
+    bar.classList.toggle("is-at-end", scrollable && bar.scrollLeft >= max - 2);
+  }
+
+  function centerGalleryActiveChip() {
+    var galleryRoot = $("view-gallery");
+    if (!galleryRoot) return;
+    var bar = galleryRoot.querySelector(".month-chips");
+    if (!bar) return;
+    syncMonthChipsFade(bar);
+    var chip = bar.querySelector(".month-chip.active");
+    if (!chip || bar.scrollWidth <= bar.clientWidth + 2) return;
+    /* 只滚动横向胶囊条本身，不触发页面纵向跳动 */
+    var target = chip.offsetLeft - (bar.clientWidth - chip.offsetWidth) / 2;
+    var max = bar.scrollWidth - bar.clientWidth;
+    if (target < 0) target = 0;
+    if (target > max) target = max;
+    var reduce = false;
+    try {
+      reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch (error) {
+      reduce = false;
+    }
+    if (typeof bar.scrollTo === "function") {
+      try { bar.scrollTo({ left: target, behavior: reduce ? "auto" : "smooth" }); }
+      catch (error2) { bar.scrollLeft = target; }
+    } else {
+      bar.scrollLeft = target;
+    }
+  }
+
+  /* 切换月份：回到第一批加载量，并把键盘焦点与横向位置交给选中的 chip */
   function changeGalleryMonth(month) {
     if (!state.gallery) state.gallery = defaultGalleryState();
     state.gallery.month = month || "all";
     state.gallery.shown = GALLERY_BATCH;
     renderGalleryView({ flip: true });
     focusGalleryChip("gallery-month", "data-month", state.gallery.month);
+    centerGalleryActiveChip();
   }
 
   /* 点开照片集：进入该集合的照片墙，重置月份与分批并聚焦返回按钮 */
@@ -2369,6 +2516,41 @@
     window.addEventListener("dragover", onWindowDragOver);
     window.addEventListener("dragleave", onWindowDragLeave);
     window.addEventListener("drop", onWindowDrop);
+
+    window.addEventListener("scroll", function () {
+      if (scrollTuck.queued) return;
+      scrollTuck.queued = true;
+      if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(updateScrollTuck);
+      else updateScrollTuck();
+    }, { passive: true });
+
+    window.addEventListener("resize", function () {
+      if (state.view !== "gallery") return;
+      var galleryRoot = $("view-gallery");
+      var bar = galleryRoot ? galleryRoot.querySelector(".month-chips") : null;
+      if (bar) syncMonthChipsFade(bar);
+    });
+
+    /* 触屏软键盘弹出时，把浮层内的聚焦字段滚到可视区中部，避免被键盘/底部按钮遮挡 */
+    document.addEventListener("focusin", function (event) {
+      var target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      var card = target.closest(".overlay-card");
+      if (!card) return;
+      var tag = target.tagName ? String(target.tagName).toUpperCase() : "";
+      var isField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
+        (target.classList && (target.classList.contains("select-trigger") || target.classList.contains("date-trigger")));
+      if (!isField || !isCoarsePointer()) return;
+      window.setTimeout(function () {
+        if (document.activeElement !== target) return;
+        var reduce = false;
+        try {
+          reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        } catch (error) { reduce = false; }
+        try { target.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); }
+        catch (error2) { try { target.scrollIntoView(); } catch (error3) { /* 忽略 */ } }
+      }, 280);
+    }, true);
 
     UI.initOverlays();
     UI.initLightbox({

@@ -305,7 +305,7 @@
 
     var cta = el("div", "hero-cta");
     cta.setAttribute("data-hero-enter", "");
-    var uploadBtn = el("button", "btn primary", "放一张新照片");
+    var uploadBtn = el("button", "btn primary", "贴一张新照片");
     uploadBtn.type = "button";
     uploadBtn.setAttribute("data-action", "open-upload");
     cta.appendChild(uploadBtn);
@@ -521,7 +521,7 @@
       return section;
     }
 
-    var cta = el("button", "btn primary", "放一张新照片");
+    var cta = el("button", "btn primary", "贴一张新照片");
     cta.type = "button";
     cta.setAttribute("data-action", "open-upload");
     var empty = emptyState(
@@ -898,7 +898,7 @@
 
     var cta = el("div", "ending-cta");
     cta.setAttribute("data-reveal", "pop");
-    var btn = el("button", "btn primary", "放一张新照片");
+    var btn = el("button", "btn primary", "贴一张新照片");
     btn.type = "button";
     btn.setAttribute("data-action", "open-upload");
     cta.appendChild(btn);
@@ -1111,7 +1111,7 @@
     copy.appendChild(titleRow);
     copy.appendChild(el("p", "view-sub", "把日子一张张贴起来"));
     head.appendChild(copy);
-    var upload = el("button", "btn primary", "添加照片");
+    var upload = el("button", "btn primary", "贴新照片");
     upload.type = "button";
     upload.setAttribute("data-action", "open-upload");
     head.appendChild(upload);
@@ -1119,7 +1119,7 @@
 
     if (mode === "collections") {
       if (!hasTotal || totalRaw <= 0 || !collections.length) {
-        var cta = el("button", "btn primary", "放一张新照片");
+        var cta = el("button", "btn primary", "贴一张新照片");
         cta.type = "button";
         cta.setAttribute("data-action", "open-upload");
         var empty = emptyState("#ill-frame", "相册还是空的", "贴一张照片吧", cta);
@@ -1146,7 +1146,7 @@
         return;
       }
       /* 空相册（兼容旧调用）：直接空状态 + CTA */
-      var legacyCta = el("button", "btn primary", "放一张新照片");
+      var legacyCta = el("button", "btn primary", "贴一张新照片");
       legacyCta.type = "button";
       legacyCta.setAttribute("data-action", "open-upload");
       var legacyEmpty = emptyState("#ill-frame", "相册还是空的", "贴一张照片吧", legacyCta);
@@ -1213,18 +1213,22 @@
     var suffix = rec.title ? "：" + String(rec.title) : "";
     var actions = el("div", "record-actions");
 
-    var editBtn = el("button", "record-action", "编辑");
+    var editBtn = el("button", "record-action");
     editBtn.type = "button";
     editBtn.setAttribute("data-action", "edit-record");
     editBtn.setAttribute("data-record-id", id);
     editBtn.setAttribute("aria-label", "编辑记录" + suffix);
+    editBtn.appendChild(svgUse("ico-edit", "record-action-icon", "0 0 24 24"));
+    editBtn.appendChild(el("span", "", "编辑"));
     actions.appendChild(editBtn);
 
-    var deleteBtn = el("button", "record-action record-action-danger", "删除");
+    var deleteBtn = el("button", "record-action record-action-danger");
     deleteBtn.type = "button";
     deleteBtn.setAttribute("data-action", "delete-record");
     deleteBtn.setAttribute("data-record-id", id);
     deleteBtn.setAttribute("aria-label", "删除记录" + suffix);
+    deleteBtn.appendChild(svgUse("ico-trash", "record-action-icon", "0 0 24 24"));
+    deleteBtn.appendChild(el("span", "", "删除"));
     actions.appendChild(deleteBtn);
     return actions;
   }

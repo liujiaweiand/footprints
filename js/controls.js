@@ -55,7 +55,8 @@
   function formatDisplay(value) {
     var parts = parseYmd(value);
     if (!parts) return "";
-    return parts.year + "/" + pad2(parts.month + 1) + "/" + pad2(parts.day);
+    /* 与内容区日期（2026.12.20）保持同一绘本排印格式 */
+    return parts.year + "." + pad2(parts.month + 1) + "." + pad2(parts.day);
   }
 
   function todayParts() {
