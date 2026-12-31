@@ -1341,20 +1341,28 @@ body.overlay-open {
   }
 }
 
-/* ── 删除照片确认卡（层级高于观片器 #lightbox 的 52） ────────── */
-#deletePhotoBackdrop {
+/* ── 删除照片 / 删除记录确认卡（层级高于观片器 #lightbox 的 52） ── */
+#deletePhotoBackdrop,
+#deleteRecordBackdrop {
   z-index: 54;
 }
 
-#deletePhotoBackdrop .overlay-card {
+#deletePhotoBackdrop .overlay-card,
+#deleteRecordBackdrop .overlay-card {
   max-width: 420px;
 }
 
-#deletePhotoBackdrop .delete-photo-copy {
+#deletePhotoBackdrop .delete-photo-copy,
+#deleteRecordBackdrop .delete-photo-copy {
   margin: 0;
   font-size: 14px;
   line-height: 1.75;
   color: var(--ink-soft);
+}
+
+/* 编辑器浮层允许叠在观片器上方（从说明卡进入编辑） */
+#editorBackdrop {
+  z-index: 56;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -2009,6 +2017,21 @@ body.overlay-open {
   flex-wrap: wrap;
   gap: 6px 8px;
   min-width: 0;
+}
+
+/* 说明卡操作行：编辑记录 / 保存分享（44px 触控目标） */
+.lb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lb-edit-record,
+.lb-save {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 13px;
 }
 
 .lb-tag {

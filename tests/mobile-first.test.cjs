@@ -54,10 +54,17 @@ test("fonts load early via preconnect and link tags instead of CSS @import", () 
 
 test("local asset cache versions stay in sync after bumping", () => {
   const html = read("index.html");
-  const versions = Array.from(html.matchAll(/\?v=([0-9a-z]+)/g)).map((m) => m[1]);
-  assert.ok(versions.length >= 15);
+  const refs = Array.from(html.matchAll(/(?:href|src)="([^"]+\.(?:css|js)(?:\?[^"]*)?)"/g)).map((m) => m[1]);
+  const local = refs.filter((ref) => !/^(?:https?:|data:|\/\/)/.test(ref));
+  assert.ok(local.length >= 15, "expected local css/js asset references");
+  const versions = local.map((ref) => {
+    const match = /\?v=([0-9a-z]+)$/.exec(ref);
+    assert.ok(match, "local asset missing ?v= cache version: " + ref);
+    assert.match(match[1], /^\d{8}[a-z]+$/, "unexpected cache version format in " + ref);
+    return match[1];
+  });
   assert.equal(new Set(versions).size, 1);
-  assert.equal(versions[0], "20261229z");
+  assert.equal(versions[0], "20261231a");
 });
 
 test("base.css prevents iOS input zoom, text autosizing and double-tap zoom", () => {

@@ -404,6 +404,47 @@
         records.unshift(created);
         return [created];
       },
+      updateRecord: async function (token, id, record) {
+        var data = record || {};
+        var found = false;
+        records = records.map(function (r) {
+          if (!r || r.id !== id) return r;
+          found = true;
+          return Object.assign({}, r, {
+            title: typeof data.title === "string" ? data.title : r.title,
+            content: typeof data.content === "string" ? data.content : r.content,
+            happened_on: typeof data.happenedOn === "string" ? data.happenedOn : r.happened_on,
+            tags: Array.isArray(data.tags) ? data.tags.slice() : r.tags,
+            media_paths: Array.isArray(data.mediaPaths) ? data.mediaPaths.slice() : r.media_paths
+          });
+        });
+        return found ? { ok: true } : { ok: false, reason: "not_found" };
+      },
+      deleteRecord: async function (token, id) {
+        var target = null;
+        for (var i = 0; i < records.length; i += 1) {
+          if (records[i] && records[i].id === id) { target = records[i]; break; }
+        }
+        if (!target) return { ok: false, reason: "not_found" };
+        records = records.filter(function (r) { return !r || r.id !== id; });
+        var paths = Array.isArray(target.media_paths) ? target.media_paths : [];
+        paths.forEach(function (mediaId) {
+          if (!mediaId) return;
+          var thumb = thumbOf(mediaId);
+          deleted.add(mediaId);
+          if (thumb) deleted.add(thumb);
+          uploads.delete(mediaId);
+          if (thumb) uploads.delete(thumb);
+        });
+        records = records.map(function (r) {
+          var list = Array.isArray(r.media_paths) ? r.media_paths : [];
+          var filtered = list.filter(function (p) { return paths.indexOf(p) === -1; });
+          return filtered.length === list.length ? r : Object.assign({}, r, { media_paths: filtered });
+        }).filter(function (r) {
+          return !(r && r.kind === "photo" && Array.isArray(r.media_paths) && r.media_paths.length === 0);
+        });
+        return { ok: true };
+      },
       uploadMedia: async function (token, media) {
         var data = media || {};
         uploads.set(data.id, { mime: data.mime, data: data.base64 });

@@ -150,6 +150,14 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
     tags: ["户外", "春天"],
     mediaPaths: ["id-1", "id-2"],
   });
+  assert.deepEqual(await api.updateRecord("tok", "r-1", {
+    title: "改过的标题",
+    content: "改过的正文",
+    happenedOn: "2026-04-20",
+    tags: ["户外"],
+    mediaPaths: ["id-1"],
+  }), { received: "app_update_record" });
+  assert.deepEqual(await api.deleteRecord("tok", "r-1"), { received: "app_delete_record" });
   assert.deepEqual(await api.uploadMedia("tok", { id: "id-1", mime: "image/jpeg", base64: "QUJD" }), { received: "app_upload_media" });
   assert.deepEqual(await api.getMedia("tok", "id-1"), { received: "app_get_media" });
   assert.deepEqual(await api.deleteMedia("tok", "id-1"), { received: "app_delete_media" });
@@ -177,6 +185,19 @@ test("real mode maps every api call to the legacy RPC name and params", async ()
         p_media_paths: ["id-1", "id-2"],
       },
     },
+    {
+      name: "app_update_record",
+      params: {
+        p_token: "tok",
+        p_id: "r-1",
+        p_title: "改过的标题",
+        p_content: "改过的正文",
+        p_happened_on: "2026-04-20",
+        p_tags: ["户外"],
+        p_media_paths: ["id-1"],
+      },
+    },
+    { name: "app_delete_record", params: { p_token: "tok", p_id: "r-1" } },
     { name: "app_upload_media", params: { p_token: "tok", p_id: "id-1", p_mime: "image/jpeg", p_data: "QUJD" } },
     { name: "app_get_media", params: { p_token: "tok", p_id: "id-1" } },
     { name: "app_delete_media", params: { p_token: "tok", p_id: "id-1" } },
@@ -364,6 +385,52 @@ test("api demo mode delegates mutations to the demo transport", async () => {
   });
   assert.equal(created[0].id, "demo-r1");
   assert.deepEqual(created[0].tags, ["日常"]);
+  assert.deepEqual(await api.updateRecord("demo", "demo-r1", {
+    title: "演示改",
+    content: "改后正文",
+    happenedOn: "2026-12-23",
+    tags: ["改后标签"],
+    mediaPaths: [],
+  }), { ok: true });
+  const updatedList = await api.listRecords("demo");
+  assert.equal(updatedList.find((r) => r.id === "demo-r1").title, "演示改");
+  assert.deepEqual(await api.deleteRecord("demo", "demo-r1"), { ok: true });
+  assert.equal((await api.listRecords("demo")).some((r) => r.id === "demo-r1"), false);
+});
+
+test("demo transport updates records in place and deletes their media on deleteRecord", async () => {
+  const demo = demoMod.create({ search: "?demo=1" });
+  const before = await demo.listRecords("demo");
+  const target = before.find((r) => r.kind === "diary");
+  assert.deepEqual(await demo.updateRecord("demo", target.id, {
+    title: "改后的标题",
+    content: "改后的正文",
+    happenedOn: "2026-12-30",
+    tags: ["新标签", "日常"],
+    mediaPaths: [],
+  }), { ok: true });
+  let after = await demo.listRecords("demo");
+  const found = after.find((r) => r.id === target.id);
+  assert.equal(found.title, "改后的标题");
+  assert.equal(found.content, "改后的正文");
+  assert.equal(found.happened_on, "2026-12-30");
+  assert.deepEqual(found.tags, ["新标签", "日常"]);
+  assert.equal(found.kind, target.kind);
+  assert.equal(after.length, before.length);
+
+  assert.deepEqual(await demo.updateRecord("demo", "missing-record", { title: "x" }), { ok: false, reason: "not_found" });
+  assert.deepEqual(await demo.deleteRecord("demo", "missing-record"), { ok: false, reason: "not_found" });
+
+  const photoRec = after.find((r) => r.kind === "photo" && r.media_paths.length > 0);
+  const mediaId = photoRec.media_paths[0];
+  const thumbId = lib.thumbId(mediaId);
+  assert.deepEqual(await demo.deleteRecord("demo", photoRec.id), { ok: true });
+  after = await demo.listRecords("demo");
+  assert.equal(after.some((r) => r.id === photoRec.id), false);
+  assert.equal(after.length, before.length - 1);
+  assert.deepEqual(await demo.getMedia("demo", mediaId), { ok: false });
+  assert.deepEqual(await demo.getMedia("demo", thumbId), { ok: false });
+  assert.equal(after.flatMap((r) => r.media_paths).includes(mediaId), false);
 });
 
 test("demo getMedia renders seeded media through canvas when document exists", async () => {

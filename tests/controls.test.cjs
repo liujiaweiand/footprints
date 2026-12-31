@@ -101,5 +101,5 @@ test("app.js initializes controls, syncs programmatic values and closes popups w
   assert.match(app, /syncControl\(birthEl\)/);
   assert.match(app, /focusControl\(dateEl\)/);
   assert.match(app, /UI\.onOverlayClose\("quickUpload", function \(\) \{ closeControlPopups\(\); \}\)/);
-  assert.match(app, /UI\.onOverlayClose\("editorBackdrop", function \(\) \{ resetPolish\(\); closeControlPopups\(\); \}\)/);
+  assert.match(app, /UI\.onOverlayClose\("editorBackdrop", function \(\) \{ resetPolish\(\); closeControlPopups\(\); resetEditorState\(\); \}\)/);
 });

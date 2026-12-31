@@ -353,7 +353,8 @@
     backdropSlot: -1,
     backdropRequest: 0,
     book: null,
-    bookDrag: null
+    bookDrag: null,
+    saveBusy: false
   };
 
   var lbZoomState = {
@@ -636,6 +637,13 @@
     }
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
+
+    var editBtn = lbById("lbEditRecord");
+    if (editBtn) {
+      var recordId = record.id === undefined || record.id === null ? "" : String(record.id);
+      editBtn.setAttribute("data-record-id", recordId);
+      editBtn.classList.toggle("hidden", !recordId);
+    }
 
     lbSetBackdrop(item.mediaId);
     return { item: item, title: title, mediaId: item.mediaId ? String(item.mediaId) : "" };
@@ -2901,6 +2909,148 @@
     }
     var caption = lb.caption || doc.querySelector("#lightbox .lb-caption");
     if (caption) caption.scrollTop = 0;
+    var editBtn = doc.getElementById("lbEditRecord");
+    if (editBtn) {
+      editBtn.setAttribute("data-record-id", "");
+      editBtn.classList.add("hidden");
+    }
+    lb.saveBusy = false;
+    var saveBtn = doc.getElementById("lbSave");
+    if (saveBtn) saveBtn.disabled = false;
+  }
+
+  /* ── 保存 / 分享当前照片（观片器说明卡按钮） ────────────────────
+     优先 Web Share API 分享文件（手机分享面板可直接存相册 / 发微信），
+     不支持或分享失败时回退 <a download> 下载原图；用户主动取消分享不触发下载。 */
+  function lbSaveExt(mime) {
+    var type = String(mime || "").toLowerCase();
+    if (type.indexOf("image/png") === 0) return "png";
+    if (type.indexOf("image/gif") === 0) return "gif";
+    if (type.indexOf("image/webp") === 0) return "webp";
+    return "jpg";
+  }
+
+  function lbSaveFilename(item, mime) {
+    var record = (item && item.record) || {};
+    var rawTitle = item && item.title ? String(item.title) : (record.title ? String(record.title) : "");
+    var title = rawTitle.replace(/[\\/:*?"<>|\r\n\t]+/g, "").trim().slice(0, 40);
+    var date = record.happened_on ? String(record.happened_on).slice(0, 10) : "";
+    var base = title || (date ? "footprints-" + date : "footprints");
+    if (title && date && title.indexOf(date.slice(0, 4)) === -1) base = title + "-" + date;
+    return base + "." + lbSaveExt(mime);
+  }
+
+  function lbResolveSaveUrl(item) {
+    var mediaId = item && item.mediaId ? String(item.mediaId) : "";
+    var fallback = "";
+    if (lb.img && lb.img.src) fallback = String(lb.img.src);
+    if (!fallback && typeof lbCurrentBookTarget === "function") {
+      var target = lbCurrentBookTarget();
+      if (target && target.src) fallback = String(target.src);
+    }
+    if (mediaId && typeof lb.getFullUrl === "function") {
+      try {
+        var pending = lb.getFullUrl(mediaId);
+        if (pending && typeof pending.then === "function") {
+          return Promise.resolve(pending).then(function (url) {
+            return url || fallback;
+          }, function () { return fallback; });
+        }
+      } catch (error) { /* 回退当前显示图片 */ }
+    }
+    return Promise.resolve(fallback);
+  }
+
+  function lbFetchBlob(url) {
+    if (!url || typeof root.fetch !== "function") return Promise.resolve(null);
+    try {
+      return Promise.resolve(root.fetch(url)).then(function (response) {
+        if (!response || (typeof response.ok === "boolean" && !response.ok)) return null;
+        return typeof response.blob === "function" ? response.blob() : null;
+      }).catch(function () { return null; });
+    } catch (error) {
+      return Promise.resolve(null);
+    }
+  }
+
+  function lbDownloadPhoto(url, filename) {
+    var doc = getDoc();
+    if (!doc || !url) return false;
+    var a = doc.createElement("a");
+    a.href = url;
+    a.download = filename || "";
+    a.rel = "noopener";
+    if (a.style) a.style.display = "none";
+    var parent = doc.body || doc.documentElement;
+    if (parent && typeof parent.appendChild === "function") parent.appendChild(a);
+    try {
+      if (typeof a.click === "function") a.click();
+      else return false;
+    } catch (error) {
+      return false;
+    }
+    root.setTimeout(function () {
+      if (a.parentNode && typeof a.parentNode.removeChild === "function") a.parentNode.removeChild(a);
+    }, 1000);
+    return true;
+  }
+
+  function lbCanShareFiles(file) {
+    try {
+      return !!(root.navigator &&
+        typeof root.navigator.share === "function" &&
+        typeof root.navigator.canShare === "function" &&
+        file && root.navigator.canShare({ files: [file] }));
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function saveLightboxPhoto() {
+    if (!lb.isOpen || !lb.items || !lb.items.length) return false;
+    var item = lb.items[lb.index];
+    if (!item || !item.mediaId) return false;
+    if (lb.saveBusy) return false;
+    var btn = lbById("lbSave");
+    lb.saveBusy = true;
+    if (btn) btn.disabled = true;
+    try {
+      var url = await lbResolveSaveUrl(item);
+      if (!url) {
+        toast("照片还没准备好，请稍后再试。", "error");
+        return false;
+      }
+      var blob = await lbFetchBlob(url);
+      var mime = blob && blob.type ? String(blob.type) : "";
+      var filename = lbSaveFilename(item, mime);
+      var file = null;
+      if (blob) {
+        if (typeof root.File === "function") {
+          try { file = new root.File([blob], filename, { type: mime || "image/jpeg" }); }
+          catch (error) { file = null; }
+        }
+        if (!file && typeof blob.name === "string") file = blob;
+      }
+      if (file && lbCanShareFiles(file)) {
+        try {
+          var record = item.record || {};
+          await root.navigator.share({
+            files: [file],
+            title: item.title || record.title || "成长照片"
+          });
+          return true;
+        } catch (error) {
+          if (error && error.name === "AbortError") return false;
+          /* 分享失败（含手势失效）回退下载 */
+        }
+      }
+      var downloaded = lbDownloadPhoto(url, filename);
+      if (!downloaded) toast("保存失败，请稍后重试。", "error");
+      return downloaded;
+    } finally {
+      lb.saveBusy = false;
+      if (btn) btn.disabled = false;
+    }
   }
 
   function initLightbox(deps) {
@@ -2923,6 +3073,8 @@
     if (frame) lbBindSwipe(frame);
     var bookWrap = doc.getElementById("lbBookWrap");
     if (bookWrap) lbBindBookPrevDrag(bookWrap);
+    var saveBtn = doc.getElementById("lbSave");
+    if (saveBtn) saveBtn.addEventListener("click", function () { saveLightboxPhoto(); });
     lbBindZoom(doc);
     doc.addEventListener("keydown", lbOnKeydown);
   }
@@ -2967,4 +3119,5 @@
   root.FootprintsUI.initLightbox = initLightbox;
   root.FootprintsUI.openLightbox = openLightbox;
   root.FootprintsUI.currentLightboxMediaId = currentLightboxMediaId;
+  root.FootprintsUI.saveLightboxPhoto = saveLightboxPhoto;
 })(typeof window !== "undefined" ? window : globalThis);

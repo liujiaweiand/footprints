@@ -1206,6 +1206,29 @@
     return btn;
   }
 
+  /* 记录操作（编辑 / 删除）：时间轴卡片与日记手账页共用，委托 app.js [data-action] */
+  function buildRecordActions(record) {
+    var rec = record || {};
+    var id = rec.id === undefined || rec.id === null ? "" : String(rec.id);
+    var suffix = rec.title ? "：" + String(rec.title) : "";
+    var actions = el("div", "record-actions");
+
+    var editBtn = el("button", "record-action", "编辑");
+    editBtn.type = "button";
+    editBtn.setAttribute("data-action", "edit-record");
+    editBtn.setAttribute("data-record-id", id);
+    editBtn.setAttribute("aria-label", "编辑记录" + suffix);
+    actions.appendChild(editBtn);
+
+    var deleteBtn = el("button", "record-action record-action-danger", "删除");
+    deleteBtn.type = "button";
+    deleteBtn.setAttribute("data-action", "delete-record");
+    deleteBtn.setAttribute("data-record-id", id);
+    deleteBtn.setAttribute("aria-label", "删除记录" + suffix);
+    actions.appendChild(deleteBtn);
+    return actions;
+  }
+
   /* 记录卡片：类型徽章 + 日期 + 月龄 chip + 文楷标题 + 正文 + 缩略图 */
   function buildTimelineCard(record, birthDate) {
     var L = root.FootprintsLib;
@@ -1251,6 +1274,7 @@
       });
       card.appendChild(thumbs);
     }
+    if (rec.id) card.appendChild(buildRecordActions(rec));
     return card;
   }
 
@@ -1375,6 +1399,7 @@
       });
       card.appendChild(thumbs);
     }
+    if (rec.id) card.appendChild(buildRecordActions(rec));
     return card;
   }
 

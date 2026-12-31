@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   media.js — 照片压缩、缩略图、上传、会话级缓存、懒加载与补传
+   media.js — 照片压缩、缩略图、上传、会话级缓存与 IndexedDB 缩略图持久缓存、懒加载与补传
    产出 window.FootprintsMedia / module.exports = { create }。
    浏览器专用 API（canvas / Image / FileReader / IntersectionObserver）
    只在 preparePhoto / mountLazy / 默认 makeThumb 被真正调用时才会触碰。
@@ -26,6 +26,21 @@
   var THUMB_MAX_BASE64 = 300000;
   var LAZY_ROOT_MARGIN = "320px";
   var UPLOAD_CONCURRENCY = 4;
+  var LAZY_CONCURRENCY = 4;
+  var THUMB_CACHE_DB = "footprints-media-cache";
+  var THUMB_CACHE_VERSION = 1;
+  var THUMB_CACHE_DATA_STORE = "thumbs";
+  var THUMB_CACHE_META_STORE = "meta";
+  var THUMB_CACHE_META_INDEX = "lastUsed";
+  var THUMB_CACHE_MAX_BYTES = 50 * 1024 * 1024;
+  var THUMB_CACHE_STAMP = 0;
+
+  function nextThumbStamp() {
+    var now = Date.now();
+    if (THUMB_CACHE_STAMP < now) THUMB_CACHE_STAMP = now;
+    THUMB_CACHE_STAMP += 1;
+    return THUMB_CACHE_STAMP;
+  }
 
   function base64ToBlob(base64, mime) {
     var binary = atob(base64);
@@ -107,9 +122,265 @@
     return { mime: "image/jpeg", base64: base64 };
   }
 
+  /* 缩略图 IndexedDB 持久缓存：按媒体 id 存 base64 + mime，独立 meta 表记录大小与
+     lastUsed，超容量按 LRU 淘汰；不可用 / 打开失败 / 演示模式时静默停用。 */
+  function createThumbCache(factory, maxBytes) {
+    var limit = typeof maxBytes === "number" && maxBytes > 0 ? maxBytes : THUMB_CACHE_MAX_BYTES;
+    var disabled = !factory || typeof factory.open !== "function";
+    var dbPromise = null;
+    var chain = Promise.resolve();
+    var totalBytes = 0;
+    var bytesReady = false;
+
+    function done(tx) {
+      return new Promise(function (resolve, reject) {
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error || new Error("idb transaction failed")); };
+        tx.onabort = function () { reject(tx.error || new Error("idb transaction aborted")); };
+      });
+    }
+
+    function openDb() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise(function (resolve) {
+        var req;
+        try {
+          req = factory.open(THUMB_CACHE_DB, THUMB_CACHE_VERSION);
+        } catch (error) {
+          disabled = true;
+          resolve(null);
+          return;
+        }
+        if (!req) {
+          disabled = true;
+          resolve(null);
+          return;
+        }
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          try {
+            db.createObjectStore(THUMB_CACHE_DATA_STORE, { keyPath: "key" });
+          } catch (error) { /* 已存在 */ }
+          try {
+            var meta = db.createObjectStore(THUMB_CACHE_META_STORE, { keyPath: "key" });
+            meta.createIndex(THUMB_CACHE_META_INDEX, "lastUsed");
+          } catch (error) { /* 已存在 */ }
+        };
+        req.onsuccess = function () {
+          var db = req.result;
+          try {
+            db.onversionchange = function () {
+              try { db.close(); } catch (error) { /* 忽略 */ }
+              dbPromise = null;
+            };
+          } catch (error) { /* 忽略 */ }
+          resolve(db);
+        };
+        req.onerror = function () { disabled = true; resolve(null); };
+        req.onblocked = function () { disabled = true; resolve(null); };
+      });
+      return dbPromise;
+    }
+
+    function enqueue(task) {
+      chain = chain.then(task).catch(function () {});
+      return chain;
+    }
+
+    function scanBytes(db) {
+      return new Promise(function (resolve, reject) {
+        try {
+          var tx = db.transaction([THUMB_CACHE_META_STORE], "readonly");
+          var req = tx.objectStore(THUMB_CACHE_META_STORE).openCursor();
+          var sum = 0;
+          req.onsuccess = function () {
+            var cursor = req.result;
+            if (!cursor) { resolve(sum); return; }
+            sum += Number(cursor.value && cursor.value.size) || 0;
+            cursor.continue();
+          };
+          req.onerror = function () { reject(req.error || new Error("idb cursor failed")); };
+        } catch (error) { reject(error); }
+      });
+    }
+
+    function prune(db) {
+      if (totalBytes <= limit) return Promise.resolve();
+      return new Promise(function (resolve) {
+        var finished = false;
+        function finish() {
+          if (finished) return;
+          finished = true;
+          resolve();
+        }
+        try {
+          var tx = db.transaction([THUMB_CACHE_DATA_STORE, THUMB_CACHE_META_STORE], "readwrite");
+          tx.oncomplete = finish;
+          tx.onerror = function () { bytesReady = false; finish(); };
+          tx.onabort = function () { bytesReady = false; finish(); };
+          var dataStore = tx.objectStore(THUMB_CACHE_DATA_STORE);
+          var metaStore = tx.objectStore(THUMB_CACHE_META_STORE);
+          var req = metaStore.index(THUMB_CACHE_META_INDEX).openCursor();
+          req.onsuccess = function () {
+            var cursor = req.result;
+            if (!cursor || totalBytes <= limit) { finish(); return; }
+            var value = cursor.value || {};
+            var key = cursor.primaryKey !== undefined ? cursor.primaryKey : value.key;
+            var size = Number(value.size) || 0;
+            dataStore.delete(key);
+            metaStore.delete(key);
+            totalBytes = Math.max(0, totalBytes - size);
+            cursor.continue();
+          };
+          req.onerror = finish;
+        } catch (error) { finish(); }
+      });
+    }
+
+    function touch(key) {
+      enqueue(function () {
+        return openDb().then(function (db) {
+          if (!db || disabled) return;
+          try {
+            var tx = db.transaction([THUMB_CACHE_META_STORE], "readwrite");
+            var complete = done(tx);
+            var store = tx.objectStore(THUMB_CACHE_META_STORE);
+            var req = store.get(key);
+            req.onsuccess = function () {
+              var meta = req.result;
+              if (!meta) return;
+              meta.lastUsed = nextThumbStamp();
+              try { store.put(meta); } catch (error) { /* 忽略 */ }
+            };
+            req.onerror = function () { /* 忽略 */ };
+            return complete;
+          } catch (error) { /* 忽略 */ }
+        });
+      });
+    }
+
+    function get(key) {
+      if (disabled || !key) return Promise.resolve(null);
+      return openDb().then(function (db) {
+        if (!db || disabled) return null;
+        return new Promise(function (resolve) {
+          try {
+            var tx = db.transaction([THUMB_CACHE_DATA_STORE], "readonly");
+            var req = tx.objectStore(THUMB_CACHE_DATA_STORE).get(key);
+            req.onsuccess = function () {
+              var record = req.result;
+              if (!record || typeof record.data !== "string" || !record.data) { resolve(null); return; }
+              touch(key);
+              resolve({ mime: record.mime || "image/jpeg", base64: record.data });
+            };
+            req.onerror = function () { resolve(null); };
+          } catch (error) { resolve(null); }
+        });
+      }).catch(function () { return null; });
+    }
+
+    function put(key, mime, base64) {
+      if (disabled || !key || typeof base64 !== "string" || !base64) return;
+      var cleanMime = mime || "image/jpeg";
+      var size = base64.length + cleanMime.length;
+      if (size > limit) return;
+      enqueue(function () {
+        return openDb().then(function (db) {
+          if (!db || disabled) return null;
+          var prepare = bytesReady ? Promise.resolve() : scanBytes(db).then(function (sum) {
+            totalBytes = sum;
+            bytesReady = true;
+          }, function () { bytesReady = true; });
+          return prepare.then(function () {
+            if (disabled) return null;
+            var tx;
+            try {
+              tx = db.transaction([THUMB_CACHE_DATA_STORE, THUMB_CACHE_META_STORE], "readwrite");
+            } catch (error) { return null; }
+            var complete = done(tx);
+            var dataStore = tx.objectStore(THUMB_CACHE_DATA_STORE);
+            var metaStore = tx.objectStore(THUMB_CACHE_META_STORE);
+            var oldSize = 0;
+            var metaReq = metaStore.get(key);
+            metaReq.onsuccess = function () {
+              if (metaReq.result) oldSize = Number(metaReq.result.size) || 0;
+              try {
+                dataStore.put({ key: key, mime: cleanMime, data: base64 });
+                metaStore.put({ key: key, size: size, lastUsed: nextThumbStamp() });
+              } catch (error) { /* 忽略 */ }
+            };
+            metaReq.onerror = function () { /* 忽略 */ };
+            return complete.then(function () {
+              totalBytes = Math.max(0, totalBytes - oldSize + size);
+              return prune(db);
+            }, function () { return null; });
+          });
+        });
+      });
+    }
+
+    function remove(keys) {
+      if (disabled) return;
+      var list = (Array.isArray(keys) ? keys : []).filter(function (key) {
+        return typeof key === "string" && key;
+      });
+      if (!list.length) return;
+      enqueue(function () {
+        return openDb().then(function (db) {
+          if (!db || disabled) return;
+          try {
+            var tx = db.transaction([THUMB_CACHE_DATA_STORE, THUMB_CACHE_META_STORE], "readwrite");
+            var complete = done(tx);
+            var dataStore = tx.objectStore(THUMB_CACHE_DATA_STORE);
+            var metaStore = tx.objectStore(THUMB_CACHE_META_STORE);
+            list.forEach(function (key) {
+              var req = metaStore.get(key);
+              req.onsuccess = function () {
+                var meta = req.result;
+                if (meta && bytesReady) totalBytes = Math.max(0, totalBytes - (Number(meta.size) || 0));
+                dataStore.delete(key);
+                metaStore.delete(key);
+              };
+              req.onerror = function () { /* 忽略 */ };
+            });
+            return complete;
+          } catch (error) { /* 忽略 */ }
+        });
+      });
+    }
+
+    function clear() {
+      if (disabled) return;
+      enqueue(function () {
+        return openDb().then(function (db) {
+          if (!db || disabled) return;
+          try {
+            var tx = db.transaction([THUMB_CACHE_DATA_STORE, THUMB_CACHE_META_STORE], "readwrite");
+            var complete = done(tx);
+            tx.objectStore(THUMB_CACHE_DATA_STORE).clear();
+            tx.objectStore(THUMB_CACHE_META_STORE).clear();
+            return complete.then(function () {
+              totalBytes = 0;
+              bytesReady = true;
+            }, function () { /* 忽略 */ });
+          } catch (error) { /* 忽略 */ }
+        });
+      });
+    }
+
+    return { get: get, put: put, remove: remove, clear: clear };
+  }
+
   function create(options) {
     var opts = options || {};
     var api = opts.api;
+    var thumbCache = null;
+    if (!(api && api.isDemo === true)) {
+      var idbFactory = opts.indexedDB !== undefined
+        ? opts.indexedDB
+        : (typeof indexedDB !== "undefined" ? indexedDB : null);
+      if (idbFactory) thumbCache = createThumbCache(idbFactory, opts.thumbCacheMaxBytes);
+    }
     var getToken = typeof opts.getToken === "function" ? opts.getToken : function () { return null; };
     var onUnauthorized = typeof opts.onUnauthorized === "function" ? opts.onUnauthorized : function () {};
     var urls = opts.urls || (typeof window !== "undefined" ? window.URL : null);
@@ -124,6 +395,8 @@
     var observers = [];
     var boundImages = new WeakSet();
     var generation = 0;
+    var lazyQueue = [];
+    var lazyActive = 0;
 
     function isUnauthorizedError(error) {
       try {
@@ -202,6 +475,7 @@
             var url = createBlobUrl(thumb.base64, thumbMime);
             if (url) mediaUrls[key] = url;
           }
+          if (thumbCache) thumbCache.put(job.id, thumbMime, thumb.base64);
         } catch (error) {
           if (isUnauthorizedError(error)) notifyUnauthorized(error, job.gen);
         } finally {
@@ -226,6 +500,19 @@
       if (mediaPending[thumbKey]) return mediaPending[thumbKey];
       var pending = runAsync(async function () {
         try {
+          if (thumbCache) {
+            var cached = await thumbCache.get(id);
+            if (gen !== generation) return null;
+            if (cached && cached.base64) {
+              try {
+                var cachedUrl = createBlobUrl(cached.base64, cached.mime);
+                if (cachedUrl) {
+                  mediaUrls[thumbKey] = cachedUrl;
+                  return cachedUrl;
+                }
+              } catch (cachedError) { /* 缓存数据不可用，回退网络 */ }
+            }
+          }
           var thumb = lib.thumbId(id);
           if (thumb) {
             var res = null;
@@ -244,6 +531,7 @@
                 var thumbUrl = createBlobUrl(res.data, res.mime);
                 if (thumbUrl) {
                   mediaUrls[thumbKey] = thumbUrl;
+                  if (thumbCache) thumbCache.put(id, res.mime || "image/jpeg", res.data);
                   return thumbUrl;
                 }
               } catch (decodeError) {
@@ -340,11 +628,28 @@
       throw new Error("「" + file.name + "」压缩后仍然过大，请换一张照片。");
     }
 
+    function validateBasicFile(file) {
+      var name = file && file.name ? String(file.name) : "文件";
+      if (!file || typeof file.type !== "string" || file.type.indexOf("image/") !== 0) {
+        throw new Error("「" + name + "」不是图片文件。");
+      }
+      if (typeof file.size === "number") {
+        if (file.size > MAX_FILE_BYTES) throw new Error("「" + name + "」超过 25 MB，请压缩后再上传。");
+        if (file.type === "image/gif" && file.size > MAX_GIF_BYTES) {
+          throw new Error("「" + name + "」GIF 超过 2 MB，请压缩后再上传。");
+        }
+      }
+    }
+
     async function uploadFiles(files, onProgress) {
       var list = files ? Array.prototype.slice.call(files) : [];
-      if (!list.length) return [];
+      if (!list.length) return { ids: [], failed: [] };
       var token = getToken();
       if (!token) throw new Error("请先登录。");
+      /* 明显的文件问题在开始上传前一次性拦下，避免中途失败留下半批数据 */
+      for (var checkIndex = 0; checkIndex < list.length; checkIndex += 1) {
+        validateBasicFile(list[checkIndex]);
+      }
       var total = list.length;
       var gen = generation;
       var ids = [];
@@ -369,6 +674,7 @@
         if (gen !== generation) return;
         var thumb = prepared && prepared.thumb;
         if (!thumb || !thumb.base64) return;
+        if (thumbCache) thumbCache.put(id, thumb.mime || "image/jpeg", thumb.base64);
         var key = "t:" + id;
         if (mediaUrls[key]) return;
         var url = createBlobUrl(thumb.base64, thumb.mime || "image/jpeg");
@@ -376,41 +682,59 @@
       }
 
       function uploadOne(id, prepared) {
-        var tasks = [
-          api.uploadMedia(token, { id: id, mime: prepared.mime, base64: prepared.base64 }).then(function (saved) {
-            if (!saved || !saved.ok) throw new Error("照片上传失败，请重试。");
-          })
-        ];
         var thumb = prepared.thumb;
-        if (thumb && thumb.base64) {
-          var tid = lib.thumbId(id);
-          if (tid) {
-            tasks.push(
-              api.uploadMedia(token, { id: tid, mime: thumb.mime || "image/jpeg", base64: thumb.base64 }).catch(function (error) {
-                if (isUnauthorizedError(error)) notifyUnauthorized(error, gen);
-              })
-            );
-          }
+        var tid = thumb && thumb.base64 ? lib.thumbId(id) : "";
+        var fullTask = api.uploadMedia(token, { id: id, mime: prepared.mime, base64: prepared.base64 }).then(function (saved) {
+          if (!saved || !saved.ok) throw new Error("照片上传失败，请重试。");
+          return { ok: true };
+        }).then(function (result) {
+          return result;
+        }, function (error) {
+          return { ok: false, error: error };
+        });
+        var thumbTask = Promise.resolve({ ok: false });
+        if (tid) {
+          thumbTask = api.uploadMedia(token, { id: tid, mime: thumb.mime || "image/jpeg", base64: thumb.base64 }).then(function (saved) {
+            return { ok: !saved || saved.ok !== false };
+          }, function (error) {
+            if (isUnauthorizedError(error)) notifyUnauthorized(error, gen);
+            return { ok: false, error: error };
+          });
         }
-        return Promise.all(tasks);
+        return Promise.all([fullTask, thumbTask]).then(function (settled) {
+          var full = settled[0] || { ok: false, error: new Error("照片上传失败，请重试。") };
+          var thumbResult = settled[1] || { ok: false };
+          if (!full.ok) {
+            /* 整图失败但缩略图可能已上传成功：尽力清理，避免云端残留孤儿缩略图 */
+            if (thumbResult.ok && tid && api && typeof api.deleteMedia === "function") {
+              try {
+                Promise.resolve(api.deleteMedia(token, tid)).catch(function () {});
+              } catch (cleanupError) { /* 忽略 */ }
+            }
+            throw full.error || new Error("照片上传失败，请重试。");
+          }
+          return true;
+        });
       }
 
+      var results = new Array(total);
+      var failures = new Array(total);
       var completed = 0;
-      var failed = false;
+      var abortError = null;
       var pending = [];
-      function finishOne(id, prepared) {
-        return function () {
-          cacheThumb(id, prepared);
-          releaseSlot();
-          completed += 1;
-          if (typeof onProgress === "function") onProgress(completed, total);
-        };
+
+      function reportProgress() {
+        completed += 1;
+        if (typeof onProgress === "function") {
+          try { onProgress(completed, total); } catch (error) { /* 忽略回调异常 */ }
+        }
       }
+
       try {
         for (var i = 0; i < total; i += 1) {
-          if (failed) break;
+          if (abortError) break;
           await acquireSlot();
-          if (failed) {
+          if (abortError) {
             releaseSlot();
             break;
           }
@@ -419,25 +743,55 @@
             prepared = await preparePhotoFile(list[i]);
           } catch (error) {
             releaseSlot();
-            throw error;
+            if (isUnauthorizedError(error)) {
+              abortError = error;
+              notifyUnauthorized(error, gen);
+              break;
+            }
+            var prepName = list[i] && list[i].name ? String(list[i].name) : "照片";
+            failures[i] = {
+              name: prepName,
+              message: error && error.message ? String(error.message) : "上传失败，请重试。"
+            };
+            reportProgress();
+            continue;
           }
-          if (failed) {
+          if (abortError) {
             releaseSlot();
             break;
           }
-          var task = uploadOne(ids[i], prepared).then(finishOne(ids[i], prepared), function (error) {
-            failed = true;
-            releaseSlot();
-            throw error;
-          });
-          /* 错误由 Promise.all 统一上抛：先挂空 catch 防止提前触发未处理拒绝 */
-          task.catch(function () {});
-          pending.push(task);
+          (function (index, file, preparedData) {
+            var task = uploadOne(ids[index], preparedData).then(function () {
+              cacheThumb(ids[index], preparedData);
+              releaseSlot();
+              results[index] = ids[index];
+              reportProgress();
+            }, function (error) {
+              releaseSlot();
+              if (isUnauthorizedError(error)) {
+                abortError = error;
+                notifyUnauthorized(error, gen);
+                return;
+              }
+              var fileName = file && file.name ? String(file.name) : "照片";
+              failures[index] = {
+                name: fileName,
+                message: error && error.message ? String(error.message) : "上传失败，请重试。"
+              };
+              reportProgress();
+            });
+            task.catch(function () {});
+            pending.push(task);
+          })(i, list[i], prepared);
         }
         await Promise.all(pending);
-        return ids;
+        if (abortError) throw abortError;
+        return {
+          ids: results.filter(function (id) { return typeof id === "string" && id; }),
+          failed: failures.filter(Boolean)
+        };
       } catch (error) {
-        /* 等待其余并发上传收尾，避免抛出后仍有在途请求改变缓存 / 触发未处理拒绝 */
+        /* 等待并发上传收尾，避免抛出后仍有在途请求改变缓存 / 触发未处理拒绝 */
         await Promise.all(pending.map(function (task) {
           return task.catch(function () {});
         }));
@@ -447,14 +801,37 @@
 
     function loadLazyImage(img) {
       var id = img.getAttribute("data-media-id");
-      if (!id) return;
+      if (!id) return Promise.resolve();
       var variant = img.getAttribute("data-variant") === "full" ? "full" : "thumb";
-      mediaUrlFor(id, { variant: variant }).then(function (url) {
+      return mediaUrlFor(id, { variant: variant }).then(function (url) {
         if (!url) return;
         img.src = url;
         if (img.classList) img.classList.add("is-loaded");
         else img.className = (img.className ? img.className + " " : "") + "is-loaded";
       }).catch(function () { /* 失败保留骨架 */ });
+    }
+
+    /* 懒加载队列：限制同时拉取的缩略图数量，避免快速滚动时并发打满 RPC */
+    function pumpLazy() {
+      while (lazyActive < LAZY_CONCURRENCY && lazyQueue.length) {
+        var job = lazyQueue.shift();
+        lazyActive += 1;
+        runAsync(job.run).catch(function () { /* 忽略 */ }).then(function () {
+          lazyActive -= 1;
+          pumpLazy();
+        });
+      }
+    }
+
+    function enqueueLazy(img) {
+      var gen = generation;
+      lazyQueue.push({
+        run: function () {
+          if (gen !== generation) return null;
+          return loadLazyImage(img);
+        }
+      });
+      pumpLazy();
     }
 
     function mountLazy(rootEl) {
@@ -473,7 +850,7 @@
       var Observer = typeof IntersectionObserver !== "undefined" ? IntersectionObserver
         : (typeof window !== "undefined" ? window.IntersectionObserver : null);
       if (typeof Observer !== "function") {
-        fresh.forEach(function (node) { loadLazyImage(node); });
+        fresh.forEach(function (node) { enqueueLazy(node); });
         return;
       }
       var observer = new Observer(function (entries) {
@@ -481,7 +858,7 @@
           var entry = entries[k];
           if (!entry || !entry.isIntersecting) continue;
           try { observer.unobserve(entry.target); } catch (error) { /* 忽略 */ }
-          loadLazyImage(entry.target);
+          enqueueLazy(entry.target);
         }
       }, { rootMargin: LAZY_ROOT_MARGIN });
       observers.push(observer);
@@ -503,10 +880,12 @@
           delete backfillTried[mid];
         });
       });
+      if (thumbCache) thumbCache.remove(ids);
     }
 
     function revokeAll() {
       generation += 1;
+      lazyQueue = [];
       Object.keys(mediaUrls).forEach(function (key) {
         var url = mediaUrls[key];
         if (!url || !urls || typeof urls.revokeObjectURL !== "function") return;
@@ -521,6 +900,7 @@
       });
       observers = [];
       boundImages = new WeakSet();
+      if (thumbCache) thumbCache.clear();
     }
 
     return {

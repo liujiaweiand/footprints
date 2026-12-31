@@ -67,7 +67,15 @@
   }
 
   function setDreamAway(away) {
-    if (document.body) document.body.classList.toggle("dream-away", !!away);
+    var hide = !!away;
+    if (document.body) document.body.classList.toggle("dream-away", hide);
+    var dream = window.FootprintsDream;
+    if (!dream) return;
+    if (hide) {
+      if (typeof dream.stop === "function") dream.stop();
+    } else if (typeof dream.start === "function") {
+      dream.start();
+    }
   }
 
   function safeStorage() {
@@ -113,6 +121,7 @@
   var wallFlightTrigger = null;
   var wallFlightFocusBtn = null;
   var polish = { controller: null, requestId: 0, text: "", done: false, streaming: false };
+  var editor = { recordId: "", kind: "", mediaPaths: [] };
   var story = {
     controller: null, requestId: 0, raw: "", title: "", body: "",
     done: false, streaming: false, previousTitle: "", opener: null
@@ -152,6 +161,40 @@
     }
     btn.classList.remove("is-busy");
     btn.removeAttribute("aria-busy");
+  }
+
+  function uploadFailedNames(failed) {
+    var names = [];
+    (Array.isArray(failed) ? failed : []).forEach(function (item) {
+      var name = item && item.name ? String(item.name) : "";
+      if (name && names.indexOf(name) === -1) names.push(name);
+    });
+    return names;
+  }
+
+  function uploadFailureMessage(failed) {
+    var list = Array.isArray(failed) ? failed : [];
+    if (!list.length) return "照片上传失败，请重试。";
+    if (list.length === 1) {
+      var one = list[0] || {};
+      var msg = one.message ? String(one.message) : "";
+      if (one.name && (!msg || msg.indexOf(String(one.name)) === -1)) {
+        return "「" + one.name + "」上传失败，请重试。";
+      }
+      return msg || "上传失败，请重试。";
+    }
+    var names = uploadFailedNames(list);
+    return "有 " + list.length + " 张照片未上传" +
+      (names.length ? "：" + names.slice(0, 3).join("、") + (names.length > 3 ? " 等" : "") : "") +
+      "，请检查后重试。";
+  }
+
+  function uploadFailedSummary(failed) {
+    var list = Array.isArray(failed) ? failed : [];
+    if (!list.length) return "";
+    var names = uploadFailedNames(list);
+    return list.length + " 张未上传" +
+      (names.length ? "（" + names.slice(0, 2).join("、") + (names.length > 2 ? " 等" : "") + "）" : "");
   }
 
   function todayLocal() {
@@ -422,6 +465,8 @@
     /* 作废进行中的快捷上传并解除面板忙锁 */
     state.quickUploadToken += 1;
     setQuickUploading(false);
+    resetEditorState();
+    pendingDeleteRecordId = "";
     if (media && typeof media.revokeAll === "function") media.revokeAll();
     renderHomeLoading();
     /* 未登录不渲染任何记录：清掉隐藏视图里上一账号遗留的正文 / 标题与账号标签 */
@@ -586,18 +631,53 @@
     UI.openOverlay("quickUpload", opener);
   }
 
+  function resetEditorState() {
+    editor.recordId = "";
+    editor.kind = "";
+    editor.mediaPaths = [];
+  }
+
   function syncEntryFilesLabel() {
     var filesEl = $("entryFiles");
     var titleEl = $("entryFilesTitle");
     if (!titleEl) return;
     var count = filesEl && filesEl.files ? filesEl.files.length : 0;
+    if (editor.recordId) {
+      var existing = editor.mediaPaths.length;
+      if (count > 0) {
+        titleEl.textContent = "已选 " + count + " 张新照片" + (existing ? "（保留已有 " + existing + " 张）" : "");
+      } else if (existing > 0) {
+        titleEl.textContent = "已有 " + existing + " 张照片，可再选新照片追加";
+      } else {
+        titleEl.textContent = "点击选择照片，或把照片拖进来";
+      }
+      return;
+    }
     titleEl.textContent = count > 0
       ? "已选 " + count + " 张照片，点击可重新选择"
       : "点击选择照片，或把照片拖进来";
   }
 
+  function setEditorChrome(editing) {
+    var titleEl = $("editorTitle");
+    if (titleEl) titleEl.textContent = editing ? "编辑记录" : "记一笔";
+    var saveEl = $("editorSave");
+    if (saveEl) saveEl.textContent = editing ? "保存修改" : "保存记录";
+    var kindField = $("entryKindField");
+    if (kindField) kindField.classList.toggle("hidden", editing);
+    var kindEl = $("entryKind");
+    if (kindEl) kindEl.disabled = !!editing;
+  }
+
   function openEditor(kind, opener) {
     closeControlPopups();
+    resetEditorState();
+    var saveEl = $("editorSave");
+    if (saveEl) {
+      saveEl.disabled = false;
+      clearBusyButton(saveEl);
+    }
+    setEditorChrome(false);
     var kindEl = $("entryKind");
     if (kindEl) {
       kindEl.value = kind === "milestone" ? "milestone" : "diary";
@@ -613,11 +693,48 @@
       if (node) node.value = "";
     });
     syncEntryFilesLabel();
+    resetPolish();
+    notice($("editorNotice"), "");
+    UI.openOverlay("editorBackdrop", opener);
+  }
+
+  function openEditorForRecord(record, opener) {
+    if (!record || record.id === undefined || record.id === null || String(record.id) === "") return;
+    closeControlPopups();
+    var kind = record.kind === "milestone" || record.kind === "photo" ? record.kind : "diary";
+    editor.recordId = String(record.id);
+    editor.kind = kind;
+    editor.mediaPaths = Array.isArray(record.media_paths)
+      ? record.media_paths.filter(function (id) {
+        return id !== undefined && id !== null && String(id) !== "";
+      }).map(String)
+      : [];
     var saveEl = $("editorSave");
     if (saveEl) {
       saveEl.disabled = false;
       clearBusyButton(saveEl);
     }
+    setEditorChrome(true);
+
+    var dateEl = $("entryDate");
+    if (dateEl) {
+      dateEl.value = String(record.happened_on || "").slice(0, 10) || todayLocal();
+      syncControl(dateEl);
+    }
+    var titleEl = $("entryTitle");
+    if (titleEl) titleEl.value = record.title ? String(record.title) : "";
+    var contentEl = $("entryContent");
+    if (contentEl) contentEl.value = record.content === null || typeof record.content === "undefined" ? "" : String(record.content);
+    var tagsEl = $("entryTags");
+    if (tagsEl) {
+      var tags = Array.isArray(record.tags) ? record.tags : [];
+      tagsEl.value = tags.filter(function (tag) {
+        return tag !== null && typeof tag !== "undefined" && String(tag).trim() !== "";
+      }).map(function (tag) { return String(tag).trim(); }).join(", ");
+    }
+    var filesEl = $("entryFiles");
+    if (filesEl) filesEl.value = "";
+    syncEntryFilesLabel();
     resetPolish();
     notice($("editorNotice"), "");
     UI.openOverlay("editorBackdrop", opener);
@@ -1424,7 +1541,7 @@
     setBusyButton(submitBtn, "上传中 0 / " + total);
     busyNotice($("quickNotice"), "正在上传 " + total + " 张照片，全部完成后会自动贴进绘本…", 0);
     try {
-      var ids = await media.uploadFiles(state.quickFiles, function (done, total) {
+      var uploadResult = await media.uploadFiles(state.quickFiles, function (done, total) {
         var percent = Math.round((done / total) * 100);
         if (done < total) {
           setBusyButton(submitBtn, "上传中 " + done + " / " + total);
@@ -1434,6 +1551,9 @@
           busyNotice($("quickNotice"), "照片已全部上传，正在贴进绘本…", 100);
         }
       });
+      var ids = uploadResult && Array.isArray(uploadResult.ids) ? uploadResult.ids : [];
+      var failedUploads = uploadResult && Array.isArray(uploadResult.failed) ? uploadResult.failed : [];
+      if (!ids.length) throw new Error(uploadFailureMessage(failedUploads));
       var saved = await api.createRecord(token, {
         kind: "photo",
         title: title,
@@ -1451,7 +1571,8 @@
         /* 面板已收尾：立刻解锁，允许刷新期间重新打开；令牌保证旧提交不再干扰新面板 */
         setQuickUploading(false);
       }
-      UI.toast("已贴进照片墙");
+      if (failedUploads.length) UI.toast("已贴进照片墙，" + uploadFailedSummary(failedUploads), "error");
+      else UI.toast("已贴进照片墙");
       await loadAll();
       /* loadAll 会重渲染首页并 killAll：星光在刷新完成后再放，避免被立刻打断 */
       if (!state.session) return;
@@ -1490,9 +1611,13 @@
       return;
     }
     var token = state.session.token;
+    var editing = !!editor.recordId;
+    var editingId = editor.recordId;
+    var editingKind = editor.kind;
+    var existingMedia = editing ? editor.mediaPaths.slice() : [];
     var kindEl = $("entryKind");
-    var kind = kindEl ? kindEl.value : "diary";
-    if (kind !== "milestone" && kind !== "diary") kind = "diary";
+    var kind = editing ? editingKind : (kindEl ? kindEl.value : "diary");
+    if (!editing && kind !== "milestone" && kind !== "diary") kind = "diary";
     var dateEl = $("entryDate");
     var titleEl = $("entryTitle");
     var contentEl = $("entryContent");
@@ -1529,7 +1654,7 @@
     if (total) busyNotice($("editorNotice"), "正在上传 " + total + " 张照片，全部完成后会自动保存…", 0);
     else notice($("editorNotice"), "正在保存…", "ok");
     try {
-      var ids = await media.uploadFiles(files, function (done, total) {
+      var uploadResult = await media.uploadFiles(files, function (done, total) {
         var percent = Math.round((done / total) * 100);
         if (done < total) {
           setBusyButton(saveBtn, "上传中 " + done + " / " + total);
@@ -1539,6 +1664,31 @@
           busyNotice($("editorNotice"), "照片已全部上传，正在保存记录…", 100);
         }
       });
+      var ids = uploadResult && Array.isArray(uploadResult.ids) ? uploadResult.ids : [];
+      var failedUploads = uploadResult && Array.isArray(uploadResult.failed) ? uploadResult.failed : [];
+      if (files.length && !ids.length) throw new Error(uploadFailureMessage(failedUploads));
+      if (editing) {
+        var updated = await api.updateRecord(token, editingId, {
+          title: title,
+          content: content,
+          happenedOn: date,
+          tags: tags,
+          mediaPaths: existingMedia.concat(ids)
+        });
+        if (!updated || updated.ok === false) {
+          var failReason = updated && updated.reason ? String(updated.reason) : "";
+          if (failReason === "not_found") throw new Error("记录不存在或已被删除。");
+          throw new Error(failReason ? api.friendlyError(new Error(failReason), "保存失败，请重试。") : "保存失败，请重试。");
+        }
+        UI.closeOverlay("editorBackdrop");
+        UI.closeOverlay("lightbox");
+        if (failedUploads.length) UI.toast("记录已更新，" + uploadFailedSummary(failedUploads), "error");
+        else UI.toast("记录已更新");
+        await loadAll();
+        if (!state.session) return;
+        focusViewHeading(state.view);
+        return;
+      }
       var saved = await api.createRecord(token, {
         kind: kind,
         title: title,
@@ -1550,7 +1700,8 @@
       var created = Array.isArray(saved) ? saved[0] : saved;
       if (!created || !created.id) throw new Error("保存失败，请检查登录状态后重试。");
       UI.closeOverlay("editorBackdrop");
-      UI.toast("记录已保存");
+      if (failedUploads.length) UI.toast("记录已保存，" + uploadFailedSummary(failedUploads), "error");
+      else UI.toast("记录已保存");
       await loadAll();
       if (!state.session) return; /* 保存期间登录过期：已回到登录页，不再切视图 */
       var nextView = kind === "milestone" ? "timeline" : "diary";
@@ -1932,6 +2083,76 @@
     }
   }
 
+  /* ── 删除记录：时间轴 / 日记卡片发起，确认后调用 RPC 并刷新 ───── */
+  var pendingDeleteRecordId = "";
+
+  function findRecordById(recordId) {
+    if (recordId === undefined || recordId === null || String(recordId) === "") return null;
+    var id = String(recordId);
+    for (var i = 0; i < state.records.length; i += 1) {
+      var rec = state.records[i];
+      if (rec && rec.id !== undefined && rec.id !== null && String(rec.id) === id) return rec;
+    }
+    return null;
+  }
+
+  function askDeleteRecord(recordId) {
+    if (!state.session) return;
+    var record = findRecordById(recordId);
+    if (!record) return;
+    pendingDeleteRecordId = String(record.id);
+    var copyEl = $("deleteRecordCopy");
+    if (copyEl) {
+      var count = Array.isArray(record.media_paths)
+        ? record.media_paths.filter(function (p) { return p !== undefined && p !== null && String(p) !== ""; }).length
+        : 0;
+      copyEl.textContent = count > 0
+        ? "删除后这条记录和其中的 " + count + " 张照片将从绘本、相册与时间轴中彻底移除，无法恢复。"
+        : "删除后将从绘本、时间轴与日记中彻底移除，无法恢复。";
+    }
+    var confirmBtn = $("deleteRecordConfirm");
+    if (confirmBtn) confirmBtn.disabled = false;
+    notice($("deleteRecordNotice"), "");
+    UI.openOverlay("deleteRecordBackdrop");
+  }
+
+  async function confirmDeleteRecord() {
+    var recordId = pendingDeleteRecordId;
+    if (!recordId || !state.session) return;
+    var record = findRecordById(recordId);
+    var button = $("deleteRecordConfirm");
+    if (button) button.disabled = true;
+    notice($("deleteRecordNotice"), "正在删除…", "ok");
+    try {
+      var result = await api.deleteRecord(state.session.token, recordId);
+      if (!result || result.ok === false) {
+        notice($("deleteRecordNotice"), (result && result.reason === "not_found") ? "记录不存在或已被删除。" : "删除失败，请重试。", "error");
+        if (button) button.disabled = false;
+        return;
+      }
+      pendingDeleteRecordId = "";
+      notice($("deleteRecordNotice"), "");
+      if (M && typeof M.killAll === "function") M.killAll();
+      var mediaPaths = record && Array.isArray(record.media_paths) ? record.media_paths : [];
+      mediaPaths.forEach(function (mediaId) {
+        if (media && typeof media.revokeMedia === "function") media.revokeMedia(String(mediaId));
+      });
+      UI.closeOverlay("deleteRecordBackdrop");
+      UI.toast("记录已删除");
+      await loadAll();
+      if (!state.session) return;
+      focusViewHeading(state.view);
+    } catch (error) {
+      if (handleUnauthorized(error)) {
+        pendingDeleteRecordId = "";
+        UI.closeOverlay("deleteRecordBackdrop");
+        return;
+      }
+      notice($("deleteRecordNotice"), "删除失败，请检查网络后重试。", "error");
+      if (button) button.disabled = false;
+    }
+  }
+
   function bindEvents() {
     var form = $("loginForm");
     if (form) form.addEventListener("submit", submitLogin);
@@ -1984,10 +2205,11 @@
       });
     }
 
-    UI.onOverlayClose("editorBackdrop", function () { resetPolish(); closeControlPopups(); });
+    UI.onOverlayClose("editorBackdrop", function () { resetPolish(); closeControlPopups(); resetEditorState(); });
     UI.onOverlayClose("quickUpload", function () { closeControlPopups(); });
     UI.onOverlayClose("storyBackdrop", function () { resetStory(); });
     UI.onOverlayClose("lightbox", function () { cleanupWallFlightTrigger(); });
+    UI.onOverlayClose("deleteRecordBackdrop", function () { pendingDeleteRecordId = ""; });
 
     /* 设置页：退出登录走文档级 [data-action="sign-out"] 委托（#signOut） */
     var saveProfileBtn = $("saveProfile");
@@ -2001,6 +2223,9 @@
 
     var deletePhotoConfirm = $("deletePhotoConfirm");
     if (deletePhotoConfirm) deletePhotoConfirm.addEventListener("click", confirmDeletePhoto);
+
+    var deleteRecordConfirm = $("deleteRecordConfirm");
+    if (deleteRecordConfirm) deleteRecordConfirm.addEventListener("click", confirmDeleteRecord);
 
     var quickDropzone = $("quickDropzone");
     if (quickDropzone) {
@@ -2048,6 +2273,17 @@
         if (action === "open-editor") {
           event.preventDefault();
           openEditor(actionTrigger.getAttribute("data-kind"), actionTrigger);
+          return;
+        }
+        if (action === "edit-record") {
+          event.preventDefault();
+          var editRecord = findRecordById(actionTrigger.getAttribute("data-record-id") || "");
+          if (editRecord) openEditorForRecord(editRecord, actionTrigger);
+          return;
+        }
+        if (action === "delete-record") {
+          event.preventDefault();
+          askDeleteRecord(actionTrigger.getAttribute("data-record-id") || "");
           return;
         }
         if (action === "open-lightbox") {

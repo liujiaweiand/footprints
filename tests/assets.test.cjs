@@ -14,6 +14,22 @@ test("index.html wires motion.css, dream canvas and dream.js before app.js", () 
   assert.ok(html.indexOf("js/dream.js") < html.indexOf("js/app.js"));
 });
 
+test("setDreamAway stops the dream sky off-home and resumes it on return", () => {
+  const app = read("js/app.js");
+  const start = app.indexOf("function setDreamAway");
+  assert.ok(start > 0, "setDreamAway missing");
+  const end = app.indexOf("function safeStorage", start);
+  const body = app.slice(start, end > start ? end : start + 600);
+  assert.match(body, /classList\.toggle\("dream-away"/);
+  assert.match(body, /var dream = window\.FootprintsDream/);
+  assert.match(body, /typeof dream\.stop === "function"/);
+  assert.match(body, /typeof dream\.start === "function"/);
+  const stopAt = body.indexOf("dream.stop()");
+  const startAt = body.indexOf("dream.start()");
+  assert.ok(stopAt > 0, "off-home must call dream.stop()");
+  assert.ok(startAt > stopAt, "returning home must call dream.start()");
+});
+
 test("motion.css defines dream layer and dream-webgl overrides", () => {
   const css = read("css/motion.css");
   assert.match(css, /\.dream-canvas\s*\{[^}]*position:\s*fixed/);
@@ -395,4 +411,71 @@ test("handleUnauthorized kills motion flights after closeOpenOverlays and before
   assert.ok(closeAt >= 0 && killAt > closeAt, "M.killAll() must run after closeOpenOverlays()");
   assert.ok(resetAt > killAt, "M.killAll() must run before resetSession()");
   assert.ok(quickAt > closeAt, "resetQuickFiles() still runs");
+});
+
+test("records expose edit and delete actions across timeline, diary and lightbox caption", () => {
+  const html = read("index.html");
+  const views = read("js/views.js");
+  const app = read("js/app.js");
+  const ui = read("js/ui.js");
+  const api = read("js/api.js");
+  const viewsCss = read("css/views.css");
+  const shellCss = read("css/shell.css");
+  assert.match(html, /id="entryKindField"/);
+  assert.match(html, /id="deleteRecordBackdrop"/);
+  assert.match(html, /id="deleteRecordConfirm"/);
+  assert.match(html, /id="lbEditRecord"[^>]*data-action="edit-record"/);
+  assert.match(views, /setAttribute\("data-action", "edit-record"\)/);
+  assert.match(views, /setAttribute\("data-action", "delete-record"\)/);
+  assert.match(app, /function openEditorForRecord\(/);
+  assert.match(app, /function askDeleteRecord\(/);
+  assert.match(app, /function confirmDeleteRecord\(/);
+  assert.match(app, /api\.updateRecord\(token, editingId/);
+  assert.match(app, /api\.deleteRecord\(state\.session\.token, recordId\)/);
+  assert.match(app, /action === "edit-record"/);
+  assert.match(app, /action === "delete-record"/);
+  assert.match(ui, /lbEditRecord/);
+  assert.match(api, /app_update_record/);
+  assert.match(api, /app_delete_record/);
+  assert.match(viewsCss, /\.record-action\s*\{[^}]*min-height:\s*44px/);
+  assert.match(viewsCss, /@media \(hover: hover\)\s*\{\s*\.record-action:hover/);
+  assert.match(shellCss, /#editorBackdrop\s*\{[^}]*z-index:\s*56/);
+  assert.match(shellCss, /#deleteRecordBackdrop/);
+});
+
+test("record update and delete RPC migration checks ownership and cleans thumbnails", () => {
+  const sql = read("sql/2026-12-31-update-delete-record.sql");
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.app_update_record/);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.app_delete_record/);
+  assert.match(sql, /_app_auth\(p_token\)/);
+  assert.match(sql, /owner_id = v_owner/);
+  assert.match(sql, /array_remove\(media_paths, v_mid\)/);
+  assert.match(sql, /translate\(substr\(v_mid, 25\), '0123456789abcdef', '54760132dcfe98ba'\)/);
+});
+
+test("lightbox save/share button uses Web Share API with download fallback", () => {
+  const html = read("index.html");
+  const ui = read("js/ui.js");
+  const css = read("css/shell.css");
+  assert.match(html, /id="lbSave"[^>]*aria-label="保存或分享照片"/);
+  assert.match(html, /class="lb-actions"/);
+  assert.match(ui, /function saveLightboxPhoto\(/);
+  assert.match(ui, /navigator\.share/);
+  assert.match(ui, /canShare/);
+  assert.match(ui, /a\.download = filename/);
+  assert.match(css, /\.lb-edit-record,\s*\.lb-save\s*\{[^}]*min-height:\s*44px/);
+});
+
+test("upload flow tolerates partial failures and CI runs the test suite", () => {
+  const media = read("js/media.js");
+  const app = read("js/app.js");
+  const yml = read(".github/workflows/test.yml");
+  assert.match(media, /function validateBasicFile\(/);
+  assert.match(media, /failed: failures\.filter\(Boolean\)/);
+  assert.match(app, /uploadFailedSummary/);
+  assert.match(app, /已贴进照片墙，" \+ uploadFailedSummary/);
+  assert.match(app, /记录已保存，" \+ uploadFailedSummary/);
+  assert.match(app, /记录已更新，" \+ uploadFailedSummary/);
+  assert.match(yml, /node-version:\s*["']?22/);
+  assert.match(yml, /run:\s*node --test/);
 });

@@ -140,6 +140,7 @@ function uiNode(id, tag, className) {
   el.contains = (node) => node === el;
   el.focus = () => {};
   el.getClientRects = () => [];
+  el.click = (() => { el.clicked = (el.clicked || 0) + 1; });
   el.fire = (name, event) => {
     const list = (el.listeners[name] || []).slice();
     list.forEach((fn) => fn(event || {}));
@@ -227,7 +228,7 @@ function loadUI(opts) {
     flyOut: 0, flyIn: 0, flyInTarget: null, flyOutTarget: null, locked: [],
     books: [], flipNext: 0, flipPrev: 0, destroyed: 0,
     canvases: [], rafQueue: new Map(), rafNext: 1, cancelledRafs: [],
-    thumbRequests: [], fullRequests: [], windowListeners: {},
+    thumbRequests: [], fullRequests: [], windowListeners: {}, created: [],
   };
   const doc = {
     _byId: {},
@@ -238,6 +239,7 @@ function loadUI(opts) {
     getElementById(id) { return doc._byId[id] || null; },
     createElement(tag) {
       const node = uiNode("", tag);
+      calls.created.push(node);
       if (String(tag || "").toLowerCase() === "canvas") {
         calls.canvases.push(node);
         if (o.noCanvas2d) {
@@ -277,6 +279,7 @@ function loadUI(opts) {
     ["lbCount", "SPAN"],
     ["lbZoom", "DIV"], ["lbZoomStage", "DIV"], ["lbZoomCanvas", "DIV"], ["lbZoomImg", "IMG"],
     ["lbZoomSpinner", "DIV"], ["lbZoomClose", "BUTTON"], ["lbZoomOpen", "BUTTON"],
+    ["lbSave", "BUTTON"],
   ];
   ids.forEach(([id, tag]) => {
     const node = uiNode(id, tag);
@@ -422,7 +425,7 @@ function loadUI(opts) {
       return Promise.resolve(id ? "blob:full-" + id : "");
     },
   });
-  return { UI, doc, overlay, calls, motion, nodes: doc._byId, windowTarget };
+  return { UI, doc, overlay, calls, motion, nodes: doc._byId, windowTarget, sandbox };
 }
 
 function uiItems() {
@@ -1319,4 +1322,91 @@ test("single-photo fallback and explicit zoom button both open the zoom layer", 
   single.nodes.lbZoomClose.fire("click", { preventDefault() {} });
   assert.equal(single.nodes.lbZoom.classList.contains("is-open"), false);
   assert.equal(single.overlay.classList.contains("open"), true);
+});
+
+test("lightbox save shares a File through Web Share API when file sharing is available", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  const fetched = [];
+  env.sandbox.fetch = async (url) => {
+    fetched.push(url);
+    return { ok: true, blob: async () => ({ type: "image/png" }) };
+  };
+  env.sandbox.File = class FakeFile {
+    constructor(parts, name, opts) {
+      this.parts = parts;
+      this.name = name;
+      this.type = opts && opts.type ? opts.type : "";
+    }
+  };
+  const shared = [];
+  env.sandbox.navigator.canShare = (data) => !!(data && data.files && data.files.length === 1);
+  env.sandbox.navigator.share = async (data) => { shared.push(data); };
+  const ok = await env.UI.saveLightboxPhoto();
+  assert.equal(ok, true);
+  assert.deepEqual(fetched, ["blob:full-m1"]);
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].title, "标题一");
+  assert.equal(shared[0].files.length, 1);
+  assert.equal(shared[0].files[0].name, "标题一.png");
+  assert.equal(shared[0].files[0].type, "image/png");
+  assert.equal(env.nodes.lbSave.disabled, false);
+  const anchors = env.calls.created.filter((n) => n.tagName === "A" && n.href);
+  assert.equal(anchors.length, 0);
+});
+
+test("lightbox save falls back to a download anchor when Web Share files are unsupported", async () => {
+  const env = loadUI({});
+  const items = uiItems();
+  items[0].record.happened_on = "2026-12-20";
+  env.UI.openLightbox(items, 0);
+  await flushUi();
+  env.sandbox.fetch = async () => ({ ok: true, blob: async () => ({ type: "image/jpeg" }) });
+  const ok = await env.UI.saveLightboxPhoto();
+  assert.equal(ok, true);
+  const anchors = env.calls.created.filter((n) => n.tagName === "A" && n.href);
+  assert.equal(anchors.length, 1);
+  assert.equal(anchors[0].href, "blob:full-m1");
+  assert.equal(anchors[0].download, "标题一-2026-12-20.jpg");
+  assert.equal(anchors[0].clicked, 1);
+  assert.equal(env.nodes.lbSave.disabled, false);
+});
+
+test("lightbox save does not download when the user cancels the share sheet", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  env.sandbox.fetch = async () => ({ ok: true, blob: async () => ({ type: "image/jpeg" }) });
+  env.sandbox.File = class FakeFile {
+    constructor(parts, name, opts) { this.name = name; this.type = opts && opts.type; }
+  };
+  env.sandbox.navigator.canShare = () => true;
+  env.sandbox.navigator.share = async () => {
+    const error = new Error("cancel");
+    error.name = "AbortError";
+    throw error;
+  };
+  const ok = await env.UI.saveLightboxPhoto();
+  assert.equal(ok, false);
+  const anchors = env.calls.created.filter((n) => n.tagName === "A" && n.href);
+  assert.equal(anchors.length, 0);
+  assert.equal(env.nodes.lbSave.disabled, false);
+});
+
+test("lightbox save falls back to download when share rejects with a non-abort error", async () => {
+  const env = loadUI({});
+  env.UI.openLightbox(uiItems(), 0);
+  await flushUi();
+  env.sandbox.fetch = async () => ({ ok: true, blob: async () => ({ type: "image/jpeg" }) });
+  env.sandbox.File = class FakeFile {
+    constructor(parts, name, opts) { this.name = name; this.type = opts && opts.type; }
+  };
+  env.sandbox.navigator.canShare = () => true;
+  env.sandbox.navigator.share = async () => { throw new Error("NotAllowedError"); };
+  const ok = await env.UI.saveLightboxPhoto();
+  assert.equal(ok, true);
+  const anchors = env.calls.created.filter((n) => n.tagName === "A" && n.href);
+  assert.equal(anchors.length, 1);
+  assert.equal(anchors[0].clicked, 1);
 });

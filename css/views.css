@@ -1893,3 +1893,62 @@
     transform: none;
   }
 }
+
+/* ── 记录操作（编辑 / 删除）：时间轴卡片与日记手账页共用 ────────── */
+.record-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.record-action {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 16px;
+  border: 2px solid rgba(195, 185, 255, .55);
+  border-radius: 999px;
+  background: rgba(255, 251, 245, .9);
+  color: var(--plum);
+  font-family: var(--font-round);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: translate .22s var(--ease-spring), box-shadow .22s ease, background .22s ease;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.record-action-danger {
+  border-color: rgba(255, 142, 122, .5);
+  color: #B44E62;
+}
+
+.record-action:active {
+  translate: 0 1px;
+}
+
+.record-action:focus-visible {
+  outline: 3px solid var(--plum);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .record-action:hover {
+    translate: 0 -2px;
+    box-shadow: 0 4px 0 rgba(180, 160, 220, .22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-action {
+    transition: none;
+  }
+
+  .record-action:hover,
+  .record-action:active {
+    translate: none;
+  }
+}

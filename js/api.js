@@ -167,6 +167,34 @@
       });
     }
 
+    async function updateRecord(token, id, record) {
+      var data = record || {};
+      var tags = Array.isArray(data.tags) ? data.tags.slice() : [];
+      if (isDemo) {
+        return transport.updateRecord(token, id, {
+          title: data.title,
+          content: data.content,
+          happenedOn: data.happenedOn,
+          tags: tags,
+          mediaPaths: data.mediaPaths
+        });
+      }
+      return callRpc("app_update_record", {
+        p_token: token,
+        p_id: id,
+        p_title: data.title,
+        p_content: data.content,
+        p_happened_on: data.happenedOn,
+        p_tags: tags,
+        p_media_paths: data.mediaPaths
+      });
+    }
+
+    async function deleteRecord(token, id) {
+      if (isDemo) return transport.deleteRecord(token, id);
+      return callRpc("app_delete_record", { p_token: token, p_id: id });
+    }
+
     async function uploadMedia(token, media) {
       var data = media || {};
       if (isDemo) {
@@ -241,6 +269,8 @@
       getProfile: getProfile,
       saveProfile: saveProfile,
       createRecord: createRecord,
+      updateRecord: updateRecord,
+      deleteRecord: deleteRecord,
       uploadMedia: uploadMedia,
       getMedia: getMedia,
       deleteMedia: deleteMedia,
